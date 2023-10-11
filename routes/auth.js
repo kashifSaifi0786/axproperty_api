@@ -32,7 +32,9 @@ router.post("/register/:type", async (req, res) => {
     });
 
     const savedUser = await newUser.save();
-    res.status(201).json(savedUser);
+    const { password: pass, ...rest } = savedUser._doc;
+
+    res.status(201).json(rest);
   } catch (error) {
     console.log(error);
     res.status(500).json("Internal Server Error");

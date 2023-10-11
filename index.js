@@ -6,6 +6,7 @@ const mongoose = require("mongoose");
 const authRouter = require("./routes/auth");
 const userRouter = require("./routes/user");
 const teamRouter = require("./routes/team");
+const leadRouter = require("./routes/lead");
 
 dotenv.config();
 
@@ -25,6 +26,7 @@ app.use(express.json());
 app.use("/api/auth", authRouter);
 app.use("/api/user", userRouter);
 app.use("/api/team", teamRouter);
+app.use("/api/lead", leadRouter);
 
 app.listen(PORT, () => {
   console.log(`Server running on PORT:${PORT}`);
