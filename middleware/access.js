@@ -15,6 +15,26 @@ const verifyToken = (req, res, next) => {
   }
 };
 
+const isSupAdmin = (req, res, next) => {
+  verifyToken(req, res, () => {
+    if (req.user.role === "sup_admin") {
+      next();
+    } else {
+      return res.status(403).json("You are not allowed to do that.");
+    }
+  });
+};
+
+const isSupAndSubAdmin = (req, res, next) => {
+  verifyToken(req, res, () => {
+    if (req.user.role === "sup_admin" || req.user.role === "sub_admin") {
+      next();
+    } else {
+      return res.status(403).json("You are not allowed to do that.");
+    }
+  });
+};
+
 const isAdminAndSrManager = (req, res, next) => {
   verifyToken(req, res, () => {
     if (req.user.role === "admin" || req.user.role === "sr_manager") {
@@ -27,5 +47,7 @@ const isAdminAndSrManager = (req, res, next) => {
 
 module.exports = {
   verifyToken,
+  isSupAdmin,
+  isSupAndSubAdmin,
   isAdminAndSrManager,
 };

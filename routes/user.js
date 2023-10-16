@@ -2,9 +2,9 @@ const router = require("express").Router();
 const CryptoJs = require("crypto-js");
 const User = require("../model/user");
 const { generatePassword } = require("../utils/commonMethod");
-const { verifyToken, isAdminAndSrManager } = require("../middleware/access");
+const { isSupAndSubAdmin, verifyToken } = require("../middleware/access");
 
-router.post("/", isAdminAndSrManager, async (req, res) => {
+router.post("/", isSupAndSubAdmin, async (req, res) => {
   const { name, email, role } = req.body;
 
   if (!name || !email || !role)
@@ -21,7 +21,12 @@ router.post("/", isAdminAndSrManager, async (req, res) => {
       email,
       role,
       name,
-      password: CryptoJs.AES.encrypt(genPas, process.env.PAS_SEC).toString(),
+      // uncomment this
+      // password: CryptoJs.AES.encrypt(genPas, process.env.PAS_SEC).toString(),
+      password: CryptoJs.AES.encrypt(
+        "123456789",
+        process.env.PAS_SEC
+      ).toString(),
     });
 
     const savedUser = await user.save();
@@ -33,7 +38,20 @@ router.post("/", isAdminAndSrManager, async (req, res) => {
   }
 });
 
-router.put("/:id", isAdminAndSrManager, async (req, res) => {
+//changes needed
+router.get("/", isSupAndSubAdmin, async (req, res) => {
+  try {
+    const users = await User.find().select("-password").sort({ createdAt: -1 });
+
+    res.status(200).json(users);
+  } catch (err) {
+    console.log(err);
+    res.status(500).json("Internal server error");
+  }
+});
+
+//changes needed
+router.put("/:id", verifyToken, async (req, res) => {
   const { name, email, role } = req.body;
 
   if (!name || !email || !role)
@@ -59,7 +77,7 @@ router.put("/:id", isAdminAndSrManager, async (req, res) => {
   }
 });
 
-router.delete("/:id", isAdminAndSrManager, async (req, res) => {
+router.delete("/:id", isSupAndSubAdmin, async (req, res) => {
   try {
     await User.findByIdAndDelete(req.params.id);
 

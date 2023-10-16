@@ -8,13 +8,15 @@ const leadSchema = new mongoose.Schema(
     clientEmail: { type: "string", required: true },
     whatsapp: String,
     status: { type: "string", required: true },
-    statusInfo: { type: "string", required: true },
-    // comments: [],
-    agent: {
-      type: mongoose.Types.ObjectId,
-      ref: "User",
+    statusInfo: { type: "string" },
+    comments: { type: "string" },
+    type: String,
+    self: { type: "boolean", default: false },
+    team: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Team",
     },
-    sr_manager: {
+    assign: {
       type: mongoose.Types.ObjectId,
       ref: "User",
     },

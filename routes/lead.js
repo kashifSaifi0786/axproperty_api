@@ -1,18 +1,54 @@
 const router = require("express").Router();
 const Lead = require("../model/lead");
-const { verifyToken } = require("../middleware/access");
+const Team = require("../model/team");
+const { verifyToken, isSupAndSubAdmin } = require("../middleware/access");
 
 router.post("/", verifyToken, async (req, res) => {
   let lead;
 
+  //needs to change status to new
   try {
-    if (req.user.role === "admin") {
-      lead = await Lead.create(req.body);
+    if (req.user.role === "sup_admin" || req.user.role === "sub_admin") {
+      const { data, assign, srManager } = req.body;
+
+      //find team
+      const team = await Team.findOne({
+        $and: [
+          { srManager },
+          {
+            $or: [
+              { srManager: assign },
+              { manager: assign },
+              { teamLead: assign },
+              { agents: { $in: [assign] } },
+            ],
+          },
+        ],
+      });
+      if (!team) return res.status(401).json("Team not found");
+
+      if (data instanceof Array) {
+        lead = await Lead.create(
+          data.map((lead) => ({
+            ...lead,
+            team: team._id,
+            assign,
+            status: "new",
+          }))
+        );
+      } else {
+        lead = await Lead.create({
+          ...data,
+          team: team._id,
+          assign,
+          status: "new",
+        });
+      }
     } else {
       if (req.body instanceof Array) {
         return res.status(403).json("You are not allowed to do that.");
       } else {
-        lead = await Lead.create({ ...req.body, status: "self" });
+        lead = await Lead.create({ ...req.body, status: "new", self: true });
       }
     }
 
@@ -20,6 +56,90 @@ router.post("/", verifyToken, async (req, res) => {
   } catch (err) {
     console.log(err);
     res.status(500).json("Internal Server Error");
+  }
+});
+
+//create urgently so needs to recheck carefully
+router.get("/", verifyToken, async (req, res) => {
+  try {
+    let lead = [];
+
+    if (req.user.role === "sup_admin" || req.user.role === "sub_admin") {
+      lead = await Lead.find()
+        .populate("assign", "name")
+        .populate("team")
+        .sort({ createdAt: -1 });
+    } else if (req.user.role === "sr_manager") {
+      lead = await Lead.find().populate("team").sort({ createdAt: -1 });
+
+      lead = lead.filter((lead) => lead.team.srManager == req.user._id);
+    } else if (req.user.role === "manager") {
+      lead = await Lead.find().populate("team").sort({ createdAt: -1 });
+
+      lead = lead.filter((lead) => lead.team.manager == req.user._id);
+    } else if (req.user.role === "team_lead") {
+      lead = await Lead.find().populate("team").sort({ createdAt: -1 });
+
+      lead = lead.filter((lead) => lead.team.teamLead == req.user._id);
+    } else if (req.user.role === "agent") {
+      lead = await Lead.find({ assign: req.user._id })
+        .populate("team")
+        .sort({ createdAt: -1 });
+    }
+
+    res.status(200).json(lead);
+  } catch (err) {
+    console.log(err);
+    res.status(500).json("Internal Server Error");
+  }
+});
+
+router.delete("/:id", isSupAndSubAdmin, async (req, res) => {
+  try {
+    await Lead.findByIdAndDelete(req.params.id);
+
+    res.status(200).json("Lead successfully deleted.");
+  } catch (err) {
+    console.log(err);
+    res.status(500).json("Internal server error");
+  }
+});
+
+router.put("/leadAssignById", verifyToken, async (req, res) => {
+  const { assign, srManager, leads } = req.body;
+
+  try {
+    const team = await Team.findOne({
+      $and: [
+        { srManager },
+        {
+          $or: [
+            { srManager: assign },
+            { manager: assign },
+            { teamLead: assign },
+            { agents: { $in: [assign] } },
+          ],
+        },
+      ],
+    });
+    if (!team) return res.status(401).json("Team not found");
+
+    const updated = await Lead.updateMany(
+      { _id: { $in: leads } },
+      { $set: { team, assign, status: "assign" } }
+    );
+
+    //   const updated = await Lead.findByIdAndUpdate(req.params.id, {
+    //     $set: {
+    //       assign,
+    //       team,
+    //     },
+    //   });
+
+    res.status(200).json("Leads assigned successfully");
+  } catch (err) {
+    console.log(err);
+    res.status(500).json("Internal server error");
   }
 });
 

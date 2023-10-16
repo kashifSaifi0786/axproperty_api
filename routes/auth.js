@@ -28,7 +28,7 @@ router.post("/register/:type", async (req, res) => {
       name,
       email,
       password: CryptoJs.AES.encrypt(password, process.env.PAS_SEC).toString(),
-      role: "admin",
+      role: "sup_admin",
     });
 
     const savedUser = await newUser.save();

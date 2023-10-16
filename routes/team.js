@@ -1,9 +1,10 @@
 const router = require("express").Router();
 const Team = require("../model/team");
-const { isAdminAndSrManager, verifyToken } = require("../middleware/access");
+const { verifyToken, isSupAndSubAdmin } = require("../middleware/access");
 
-router.post("/", isAdminAndSrManager, async (req, res) => {
-  const { name, managerId, teamLeadId, agents, createdBy } = req.body;
+router.post("/", isSupAndSubAdmin, async (req, res) => {
+  const { name, srManagerId, managerId, teamLeadId, agents, createdBy } =
+    req.body;
 
   if (!name || !managerId || !teamLeadId || !createdBy) {
     return res.status(403).json("Fields are required");
@@ -12,8 +13,9 @@ router.post("/", isAdminAndSrManager, async (req, res) => {
   try {
     const team = new Team({
       name,
-      managerId,
-      teamLeadId,
+      srManager: srManagerId,
+      manager: managerId,
+      teamLead: teamLeadId,
       agents,
       createdBy,
     });
@@ -32,14 +34,19 @@ router.get("/", verifyToken, async (req, res) => {
     const user = req.user;
     let teams = [];
 
-    if (user.role === "admin" || user.role === "sr_manager") {
+    if (user.role === "sup_admin" || user.role === "sub_admin") {
       teams = await Team.find()
-        .populate("managerId", "name")
-        .populate("agents", "name");
+        .populate("srManager", "name")
+        .populate("manager", "name")
+        .populate("teamLead", "name")
+        .populate("agents", "name")
+        .sort({ createdAt: -1 });
+    } else if (user.role === "sr_manager") {
+      teams = await Team.find({ srManager: user._id });
     } else if (user.role === "manager") {
-      teams = await Team.find({ managerId: user._id });
+      teams = await Team.find({ manager: user._id });
     } else if (user.role === "team_lead") {
-      teams = await Team.find({ teamLeadId: user._id });
+      teams = await Team.find({ teamLead: user._id });
     } else if (user.role === "agent") {
       teams = await Team.find({
         agents: { $in: [user._id] },
@@ -53,7 +60,7 @@ router.get("/", verifyToken, async (req, res) => {
   }
 });
 
-router.delete("/:id", isAdminAndSrManager, async (req, res) => {
+router.delete("/:id", isSupAndSubAdmin, async (req, res) => {
   try {
     await Team.findByIdAndDelete(req.params.id);
 
