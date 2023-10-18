@@ -77,10 +77,29 @@ router.get("/", verifyToken, async (req, res) => {
       lead = await Lead.find().populate("team").sort({ createdAt: -1 });
 
       lead = lead.filter((lead) => lead.team.manager == req.user._id);
+      lead = lead.map((lead) => {
+        if (lead.assign == req.user._id) {
+          return lead;
+        } else {
+          const { clientEmail, clientMobile, whatsapp, ...rest } = lead._doc;
+          return rest;
+        }
+      });
     } else if (req.user.role === "team_lead") {
-      lead = await Lead.find().populate("team").sort({ createdAt: -1 });
+      lead = await Lead.find()
+        .populate("team")
+        .select()
+        .sort({ createdAt: -1 });
 
       lead = lead.filter((lead) => lead.team.teamLead == req.user._id);
+      lead = lead.map((lead) => {
+        if (lead.assign == req.user._id) {
+          return lead;
+        } else {
+          const { clientEmail, clientMobile, whatsapp, ...rest } = lead._doc;
+          return rest;
+        }
+      });
     } else if (req.user.role === "agent") {
       lead = await Lead.find({ assign: req.user._id })
         .populate("team")
@@ -129,14 +148,49 @@ router.put("/leadAssignById", verifyToken, async (req, res) => {
       { $set: { team, assign, status: "assign" } }
     );
 
-    //   const updated = await Lead.findByIdAndUpdate(req.params.id, {
-    //     $set: {
-    //       assign,
-    //       team,
-    //     },
-    //   });
-
     res.status(200).json("Leads assigned successfully");
+  } catch (err) {
+    console.log(err);
+    res.status(500).json("Internal server error");
+  }
+});
+
+router.post("/deleteLeadsByIds", isSupAndSubAdmin, async (req, res) => {
+  try {
+    const result = await Lead.deleteMany({
+      _id: {
+        $in: req.body,
+      },
+    });
+
+    res.status(200).json("Leads deleted successfully");
+  } catch (err) {
+    console.log(err);
+    res.status(500).json("Internal server error");
+  }
+});
+
+router.put("/leadUpdateById/:id", verifyToken, async (req, res) => {
+  try {
+    if (req.user.role === "sup_admin" || req.user.role === "sub_admin") {
+      const updated = await Lead.findByIdAndUpdate(
+        req.params.id,
+        {
+          $set: req.body,
+        },
+        { new: true }
+      );
+    } else {
+      const updated = await Lead.findByIdAndUpdate(req.params.id, {
+        $set: {
+          status: req.body.status,
+          statusInfo: req.body.statusInfo,
+          comments: req.body.comments,
+        },
+      });
+    }
+
+    res.status(200).json("Lead Updated successfully");
   } catch (err) {
     console.log(err);
     res.status(500).json("Internal server error");

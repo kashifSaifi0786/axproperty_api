@@ -2,7 +2,12 @@ const router = require("express").Router();
 const CryptoJs = require("crypto-js");
 const User = require("../model/user");
 const { generatePassword } = require("../utils/commonMethod");
-const { isSupAndSubAdmin, verifyToken } = require("../middleware/access");
+const {
+  isSupAndSubAdmin,
+  verifyToken,
+  isSupAdmin,
+} = require("../middleware/access");
+const Team = require("../model/team");
 
 router.post("/", isSupAndSubAdmin, async (req, res) => {
   const { name, email, role } = req.body;
@@ -39,9 +44,37 @@ router.post("/", isSupAndSubAdmin, async (req, res) => {
 });
 
 //changes needed
-router.get("/", isSupAndSubAdmin, async (req, res) => {
+router.get("/", verifyToken, async (req, res) => {
   try {
-    const users = await User.find().select("-password").sort({ createdAt: -1 });
+    let users = [];
+    if (req.user.role === "sup_admin" || req.user.role === "sub_admin") {
+      users = await User.find().select("-password").sort({ createdAt: -1 });
+    } else if (req.user.role === "sr_manager") {
+      const teams = await Team.find({ srManager: req.user._id });
+
+      let ids = [];
+
+      //itrate over teams and get unique users
+      teams.forEach((team) => {
+        if (!ids.includes(team.manager)) {
+          ids.push(team.manager);
+        }
+        if (!ids.includes(team.teamLead)) {
+          ids.push(team.teamLead);
+        }
+        team.agents.forEach((agent) => {
+          if (!ids.includes(agent)) {
+            ids.push(agent);
+          }
+        });
+      });
+
+      users = await User.find({
+        _id: {
+          $in: ids,
+        },
+      }).select("-password");
+    }
 
     res.status(200).json(users);
   } catch (err) {
