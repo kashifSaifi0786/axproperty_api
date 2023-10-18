@@ -66,7 +66,7 @@ router.get("/", verifyToken, async (req, res) => {
 
     if (req.user.role === "sup_admin" || req.user.role === "sub_admin") {
       lead = await Lead.find()
-        .populate("assign", "name")
+        .populate("assign", "name role")
         .populate("team")
         .sort({ createdAt: -1 });
     } else if (req.user.role === "sr_manager") {
@@ -74,7 +74,10 @@ router.get("/", verifyToken, async (req, res) => {
 
       lead = lead.filter((lead) => lead.team.srManager == req.user._id);
     } else if (req.user.role === "manager") {
-      lead = await Lead.find().populate("team").sort({ createdAt: -1 });
+      lead = await Lead.find()
+        .populate("team")
+        .populate("assign", "name role")
+        .sort({ createdAt: -1 });
 
       lead = lead.filter((lead) => lead.team.manager == req.user._id);
       lead = lead.map((lead) => {
@@ -88,6 +91,7 @@ router.get("/", verifyToken, async (req, res) => {
     } else if (req.user.role === "team_lead") {
       lead = await Lead.find()
         .populate("team")
+        .populate("assign", "name role")
         .select()
         .sort({ createdAt: -1 });
 
@@ -103,6 +107,7 @@ router.get("/", verifyToken, async (req, res) => {
     } else if (req.user.role === "agent") {
       lead = await Lead.find({ assign: req.user._id })
         .populate("team")
+        .populate("assign", "name role")
         .sort({ createdAt: -1 });
     }
 
