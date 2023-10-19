@@ -7,6 +7,7 @@ const authRouter = require("./routes/auth");
 const userRouter = require("./routes/user");
 const teamRouter = require("./routes/team");
 const leadRouter = require("./routes/lead");
+const meetingRouter = require("./routes/meeting");
 
 dotenv.config();
 
@@ -27,6 +28,7 @@ app.use("/api/auth", authRouter);
 app.use("/api/user", userRouter);
 app.use("/api/team", teamRouter);
 app.use("/api/lead", leadRouter);
+app.use("/api/meeting", meetingRouter);
 
 app.listen(PORT, () => {
   console.log(`Server running on PORT:${PORT}`);
