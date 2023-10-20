@@ -10,19 +10,22 @@ router.post("/", verifyToken, async (req, res) => {
     if (error) {
       return res.status(401).json(error.details[0].message);
     }
+    let team;
 
-    const { agents } = req.body;
+    if (!req.body.self) {
+      const { agents } = req.body;
 
-    const team = await Team.findOne({
-      agents: { $all: agents },
-    });
-    if (!team) {
-      return res.status(404).json("Team not found");
+      team = await Team.findOne({
+        agents: { $all: agents },
+      });
+      if (!team) {
+        return res.status(404).json("Team not found");
+      }
     }
 
     const meeting = new Meeting({
       ...req.body,
-      team: team._id,
+      team: !req.body.self ? team._id : null,
       createdBy: req.user._id,
     });
 
@@ -46,9 +49,23 @@ router.get("/", verifyToken, async (req, res) => {
       req.user.role === "manager" ||
       req.user.role === "team_lead"
     ) {
-      meetings = await Meeting.find().populate("team").sort({ createdAt: -1 });
+      const selfMeetings = await Meeting.find({
+        $and: [{ self: true }, { createdBy: req.user._id }],
+      }).sort({ createdAt: -1 });
 
-      meetings = lead.filter((lead) => lead.team.srManager == req.user._id);
+      const teamMeetings = await Meeting.find({ self: false })
+        .populate("team")
+        .sort({ createdAt: -1 });
+      //   meetings = await Meeting.find().populate("team").sort({ createdAt: -1 });
+
+      const filteredTM = teamMeetings.filter(
+        (lead) =>
+          lead.team.srManager == req.user._id ||
+          lead.team.manager == req.user._id ||
+          lead.team.teamLead == req.user._id
+      );
+
+      meetings = [...selfMeetings, ...filteredTM];
     } else {
       meetings = await Meeting.find({
         agents: {

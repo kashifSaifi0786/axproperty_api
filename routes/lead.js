@@ -70,7 +70,10 @@ router.get("/", verifyToken, async (req, res) => {
         .populate("team")
         .sort({ createdAt: -1 });
     } else if (req.user.role === "sr_manager") {
-      lead = await Lead.find().populate("team").sort({ createdAt: -1 });
+      lead = await Lead.find()
+        .populate("team")
+        .populate("assign", "name role")
+        .sort({ createdAt: -1 });
 
       lead = lead.filter((lead) => lead.team.srManager == req.user._id);
     } else if (req.user.role === "manager") {
@@ -81,7 +84,7 @@ router.get("/", verifyToken, async (req, res) => {
 
       lead = lead.filter((lead) => lead.team.manager == req.user._id);
       lead = lead.map((lead) => {
-        if (lead.assign == req.user._id) {
+        if (lead.assign._id == req.user._id) {
           return lead;
         } else {
           const { clientEmail, clientMobile, whatsapp, ...rest } = lead._doc;
@@ -97,7 +100,7 @@ router.get("/", verifyToken, async (req, res) => {
 
       lead = lead.filter((lead) => lead.team.teamLead == req.user._id);
       lead = lead.map((lead) => {
-        if (lead.assign == req.user._id) {
+        if (lead.assign._id == req.user._id) {
           return lead;
         } else {
           const { clientEmail, clientMobile, whatsapp, ...rest } = lead._doc;

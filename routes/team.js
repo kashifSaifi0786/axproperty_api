@@ -60,6 +60,19 @@ router.get("/", verifyToken, async (req, res) => {
   }
 });
 
+router.put("/teamUpdateById/:id", isSupAndSubAdmin, async (req, res) => {
+  try {
+    const saved = await Team.findByIdAndUpdate(req.params.id, {
+      $set: req.body,
+    });
+
+    res.status(200).json("Team updated successfully");
+  } catch (err) {
+    console.log(err);
+    res.status(500).json("Internal server error");
+  }
+});
+
 router.delete("/:id", isSupAndSubAdmin, async (req, res) => {
   try {
     await Team.findByIdAndDelete(req.params.id);

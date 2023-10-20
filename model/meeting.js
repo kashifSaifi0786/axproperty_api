@@ -10,8 +10,10 @@ const meetingSchema = new mongoose.Schema({
   productPitch: { type: "string", required: true },
   scheduleDate: Date,
   locationMeeting: { type: "string", required: true },
+  self: { type: "boolean", default: false },
   status: { type: "string" },
   remarks: { type: "string" },
+  assign: { type: mongoose.Types.ObjectId, ref: "User" },
   createdBy: {
     type: mongoose.Types.ObjectId,
     ref: "User",
