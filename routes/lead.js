@@ -45,10 +45,18 @@ router.post("/", verifyToken, async (req, res) => {
         });
       }
     } else {
-      if (req.body instanceof Array) {
+      const { data } = req.body;
+
+      if (data instanceof Array) {
         return res.status(403).json("You are not allowed to do that.");
       } else {
-        lead = await Lead.create({ ...req.body, status: "new", self: true });
+        console.log(req.body);
+        lead = await Lead.create({
+          ...data,
+          status: "new",
+          assign: req.user._id,
+          self: true,
+        });
       }
     }
 
@@ -76,7 +84,7 @@ router.get("/", verifyToken, async (req, res) => {
         .sort({ createdAt: -1 });
 
       lead = lead.filter((lead) => lead.team.srManager == req.user._id);
-    } else if (req.user.role === "manager") {
+    } /* else if (req.user.role === "manager") {
       lead = await Lead.find()
         .populate("team")
         .populate("assign", "name role")
@@ -91,15 +99,29 @@ router.get("/", verifyToken, async (req, res) => {
           return rest;
         }
       });
-    } else if (req.user.role === "team_lead") {
-      lead = await Lead.find()
+    } */ else if (
+      req.user.role === "team_lead" ||
+      req.user.role === "manager"
+    ) {
+      const selfLeads = await Lead.find({
+        $and: [{ self: true }, { assign: req.user._id }],
+      })
         .populate("team")
         .populate("assign", "name role")
-        .select()
         .sort({ createdAt: -1 });
 
-      lead = lead.filter((lead) => lead.team.teamLead == req.user._id);
-      lead = lead.map((lead) => {
+      const nonSelfLeads = await Lead.find({
+        self: false,
+      })
+        .populate("team")
+        .populate("assign", "name role")
+        .sort({ createdAt: -1 });
+
+      const filtered = nonSelfLeads.filter(
+        (lead) => lead.team.teamLead == req.user._id
+      );
+
+      const modified = filtered.map((lead) => {
         if (lead.assign._id == req.user._id) {
           return lead;
         } else {
@@ -107,6 +129,8 @@ router.get("/", verifyToken, async (req, res) => {
           return rest;
         }
       });
+
+      lead = [...selfLeads, ...modified];
     } else if (req.user.role === "agent") {
       lead = await Lead.find({ assign: req.user._id })
         .populate("team")

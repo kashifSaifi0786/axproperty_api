@@ -6,30 +6,37 @@ const { meetingValdation } = require("../utils/validations");
 
 router.post("/", verifyToken, async (req, res) => {
   try {
-    const { error } = meetingValdation.validate(req.body);
-    if (error) {
-      return res.status(401).json(error.details[0].message);
-    }
-    let team;
+    // const { error } = meetingValdation.validate(req.body);
+    // if (error) {
+    //   return res.status(401).json(error.details[0].message);
+    // }
+    // let team;
 
-    if (!req.body.self) {
-      const { agents } = req.body;
+    // if (!req.body.self) {
+    //   const { agents } = req.body;
 
-      team = await Team.findOne({
-        agents: { $all: agents },
-      });
-      if (!team) {
-        return res.status(404).json("Team not found");
-      }
-    }
+    //   team = await Team.findOne({
+    //     agents: { $all: agents },
+    //   });
+    //   if (!team) {
+    //     return res.status(404).json("Team not found");
+    //   }
+    // }
+
+    // const meeting = new Meeting({
+    //   ...req.body,
+    //   team: !req.body.self ? team._id : null,
+    //   createdBy: req.user._id,
+    // });
+
+    // const saved = await meeting.save();
 
     const meeting = new Meeting({
       ...req.body,
-      team: !req.body.self ? team._id : null,
-      createdBy: req.user._id,
+      agents: req.body.self ? [] : agents,
     });
 
-    const saved = await meeting.save();
+    await meeting.save();
 
     res.status(201).json("Meeting saved successfully");
   } catch (err) {
@@ -56,7 +63,6 @@ router.get("/", verifyToken, async (req, res) => {
       const teamMeetings = await Meeting.find({ self: false })
         .populate("team")
         .sort({ createdAt: -1 });
-      //   meetings = await Meeting.find().populate("team").sort({ createdAt: -1 });
 
       const filteredTM = teamMeetings.filter(
         (lead) =>
@@ -119,6 +125,14 @@ router.put("/updateMeetingById/:id", verifyToken, async (req, res) => {
     }
 
     res.status(200).json("Meeting updated successfully");
+  } catch (err) {
+    console.log(err);
+    res.status(500).json("Internal server error");
+  }
+});
+
+router.post("/conductById/:id", async (req, res) => {
+  try {
   } catch (err) {
     console.log(err);
     res.status(500).json("Internal server error");

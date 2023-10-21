@@ -36,21 +36,41 @@ router.get("/", verifyToken, async (req, res) => {
 
     if (user.role === "sup_admin" || user.role === "sub_admin") {
       teams = await Team.find()
-        .populate("srManager", "name")
-        .populate("manager", "name")
-        .populate("teamLead", "name")
-        .populate("agents", "name")
+        .populate("srManager", "name role")
+        .populate("manager", "name role")
+        .populate("teamLead", "name role")
+        .populate("agents", "name role")
         .sort({ createdAt: -1 });
     } else if (user.role === "sr_manager") {
-      teams = await Team.find({ srManager: user._id });
+      teams = await Team.find({ srManager: user._id })
+        .populate("srManager", "name role")
+        .populate("manager", "name role")
+        .populate("teamLead", "name role")
+        .populate("agents", "name role")
+        .sort({ createdAt: -1 });
     } else if (user.role === "manager") {
-      teams = await Team.find({ manager: user._id });
+      teams = await Team.find({ manager: user._id })
+        .populate("srManager", "name role")
+        .populate("manager", "name role")
+        .populate("teamLead", "name role")
+        .populate("agents", "name role")
+        .sort({ createdAt: -1 });
     } else if (user.role === "team_lead") {
-      teams = await Team.find({ teamLead: user._id });
+      teams = await Team.find({ teamLead: user._id })
+        .populate("srManager", "name role")
+        .populate("manager", "name role")
+        .populate("teamLead", "name role")
+        .populate("agents", "name role")
+        .sort({ createdAt: -1 });
     } else if (user.role === "agent") {
       teams = await Team.find({
         agents: { $in: [user._id] },
-      });
+      })
+        .populate("srManager", "name role")
+        .populate("manager", "name role")
+        .populate("teamLead", "name role")
+        .populate("agents", "name role")
+        .sort({ createdAt: -1 });
     }
 
     res.status(200).json(teams);
@@ -61,9 +81,17 @@ router.get("/", verifyToken, async (req, res) => {
 });
 
 router.put("/teamUpdateById/:id", isSupAndSubAdmin, async (req, res) => {
+  const { name, srManagerId, managerId, teamLeadId, agents } = req.body;
+
   try {
     const saved = await Team.findByIdAndUpdate(req.params.id, {
-      $set: req.body,
+      $set: {
+        name,
+        srManager: srManagerId,
+        manager: managerId,
+        teamLead: teamLeadId,
+        agents,
+      },
     });
 
     res.status(200).json("Team updated successfully");
