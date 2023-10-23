@@ -6,34 +6,15 @@ const { meetingValdation } = require("../utils/validations");
 
 router.post("/", verifyToken, async (req, res) => {
   try {
-    // const { error } = meetingValdation.validate(req.body);
-    // if (error) {
-    //   return res.status(401).json(error.details[0].message);
-    // }
-    // let team;
-
-    // if (!req.body.self) {
-    //   const { agents } = req.body;
-
-    //   team = await Team.findOne({
-    //     agents: { $all: agents },
-    //   });
-    //   if (!team) {
-    //     return res.status(404).json("Team not found");
-    //   }
-    // }
-
-    // const meeting = new Meeting({
-    //   ...req.body,
-    //   team: !req.body.self ? team._id : null,
-    //   createdBy: req.user._id,
-    // });
-
-    // const saved = await meeting.save();
+    const { error } = meetingValdation.validate(req.body);
+    if (error) {
+      return res.status(401).json(error.details[0].message);
+    }
 
     const meeting = new Meeting({
       ...req.body,
-      agents: req.body.self ? [] : agents,
+      createdBy: req.user._id,
+      agents: req.body.self ? [] : req.body.agents,
     });
 
     await meeting.save();
@@ -50,25 +31,108 @@ router.get("/", verifyToken, async (req, res) => {
     let meetings = [];
 
     if (req.user.role === "sup_admin" || req.user.role === "sub_admin") {
-      meetings = await Meeting.find();
-    } else if (
-      req.user.role === "sr_manager" ||
-      req.user.role === "manager" ||
-      req.user.role === "team_lead"
-    ) {
-      const selfMeetings = await Meeting.find({
-        $and: [{ self: true }, { createdBy: req.user._id }],
-      }).sort({ createdAt: -1 });
+      meetings = await Meeting.find()
+        .populate({
+          path: "lead",
+        })
+        .sort({ createdAt: -1 });
+    } else if (req.user.role === "sr_manager") {
+      let ids = [];
+      ids.push(req.user._id);
+      const teams = await Team.find({ srManager: req.user._id });
 
-      const teamMeetings = await Meeting.find({ self: false })
-        .populate("team")
+      //itrate over teams and get unique users
+      teams.forEach((team) => {
+        if (!ids.includes(team.manager)) {
+          ids.push(team.manager);
+        }
+        if (!ids.includes(team.teamLead)) {
+          ids.push(team.teamLead);
+        }
+        team.agents.forEach((agent) => {
+          if (!ids.includes(agent)) {
+            ids.push(agent);
+          }
+        });
+      });
+
+      const selfMeetings = await Meeting.find({
+        $and: [
+          { self: true },
+          {
+            createdBy: {
+              $in: ids,
+            },
+          },
+        ],
+      })
+        .populate({
+          path: "lead",
+          populate: [
+            {
+              path: "team",
+              select: "-agents",
+            },
+          ],
+        })
         .sort({ createdAt: -1 });
 
+      const teamMeetings = await Meeting.find({ self: false })
+        .populate("lead")
+        .populate({
+          path: "lead",
+          populate: [
+            {
+              path: "team",
+              select: "-agents",
+            },
+          ],
+        })
+        .sort({ createdAt: -1 });
+      console.log(teamMeetings[0].lead);
+
       const filteredTM = teamMeetings.filter(
-        (lead) =>
-          lead.team.srManager == req.user._id ||
-          lead.team.manager == req.user._id ||
-          lead.team.teamLead == req.user._id
+        (meet) =>
+          meet.lead.team.srManager == req.user._id ||
+          meet.lead.team.manager == req.user._id ||
+          meet.lead.team.teamLead == req.user._id
+      );
+
+      meetings = [...selfMeetings, ...filteredTM];
+    } else if (req.user.role === "manager" || req.user.role === "team_lead") {
+      const selfMeetings = await Meeting.find({
+        $and: [{ self: true }, { createdBy: req.user._id }],
+      })
+        .populate({
+          path: "lead",
+          populate: [
+            {
+              path: "team",
+              select: "-agents",
+            },
+          ],
+        })
+        .sort({ createdAt: -1 });
+
+      const teamMeetings = await Meeting.find({ self: false })
+        .populate("lead")
+        .populate({
+          path: "lead",
+          populate: [
+            {
+              path: "team",
+              select: "-agents",
+            },
+          ],
+        })
+        .sort({ createdAt: -1 });
+      console.log(selfMeetings);
+
+      const filteredTM = teamMeetings.filter(
+        (meet) =>
+          meet.lead.team.srManager == req.user._id ||
+          meet.lead.team.manager == req.user._id ||
+          meet.lead.team.teamLead == req.user._id
       );
 
       meetings = [...selfMeetings, ...filteredTM];
@@ -77,7 +141,7 @@ router.get("/", verifyToken, async (req, res) => {
         agents: {
           $in: [req.user._id],
         },
-      });
+      }).populate("lead", "name");
     }
 
     res.status(200).json(meetings);
@@ -94,32 +158,46 @@ router.put("/updateMeetingById/:id", verifyToken, async (req, res) => {
   }
 
   try {
-    if (req.user.role === "sub_admin" || req.user.role === "sub_admin") {
-      const { agents } = req.body;
+    // if (req.user.role === "sub_admin" || req.user.role === "sub_admin") {
+    //   const { agents } = req.body;
 
-      const team = await Team.findOne({
-        agents: { $all: agents },
-      });
-      if (!team) {
-        return res.status(404).json("Team not found");
-      }
+    //   const team = await Team.findOne({
+    //     agents: { $all: agents },
+    //   });
+    //   if (!team) {
+    //     return res.status(404).json("Team not found");
+    //   }
 
-      await Meeting.findByIdAndUpdate(req.params.id, {
-        $set: {
-          ...req.body,
-          team,
-        },
-      });
-    } else if (req.user.role === "sr_manager") {
+    //   await Meeting.findByIdAndUpdate(req.params.id, {
+    //     $set: {
+    //       ...req.body,
+    //       team,
+    //     },
+    //   });
+    // } else if (req.user.role === "sr_manager") {
+    //   await Meeting.findByIdAndUpdate(req.params.id, {
+    //     $set: req.body,
+    //   });
+    // } else {
+    //   await Meeting.findByIdAndUpdate(req.params.id, {
+    //     $set: {
+    //       status: req.body.status,
+    //       scheduleDate: req.body.scheduleDate,
+    //       remarks: req.body.remarks,
+    //     },
+    //   });
+    // }
+
+    if (req.user.role === "sup_admin" || req.user.role === "sr_manager") {
       await Meeting.findByIdAndUpdate(req.params.id, {
         $set: req.body,
       });
     } else {
       await Meeting.findByIdAndUpdate(req.params.id, {
         $set: {
+          remarks: req.body.remarks,
           status: req.body.status,
           scheduleDate: req.body.scheduleDate,
-          remarks: req.body.remarks,
         },
       });
     }

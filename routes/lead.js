@@ -78,12 +78,50 @@ router.get("/", verifyToken, async (req, res) => {
         .populate("team")
         .sort({ createdAt: -1 });
     } else if (req.user.role === "sr_manager") {
-      lead = await Lead.find()
+      const teams = await Team.find({ srManager: req.user._id });
+
+      let ids = [];
+
+      //itrate over teams and get unique users
+      teams.forEach((team) => {
+        if (!ids.includes(team.manager)) {
+          ids.push(team.manager);
+        }
+        if (!ids.includes(team.teamLead)) {
+          ids.push(team.teamLead);
+        }
+        team.agents.forEach((agent) => {
+          if (!ids.includes(agent)) {
+            ids.push(agent);
+          }
+        });
+      });
+
+      const teamSelfLeads = await Lead.find({
+        $and: [
+          { self: true },
+          {
+            assign: {
+              $in: ids,
+            },
+          },
+        ],
+      })
+        .populate("assign", "name role")
+        .sort({ createdAt: -1 });
+
+      const nonSelfLeads = await Lead.find({
+        self: false,
+      })
         .populate("team")
         .populate("assign", "name role")
         .sort({ createdAt: -1 });
 
-      lead = lead.filter((lead) => lead.team.srManager == req.user._id);
+      const filtered = nonSelfLeads.filter(
+        (lead) => lead.team.srManager == req.user._id
+      );
+
+      lead = [...teamSelfLeads, ...filtered];
     } /* else if (req.user.role === "manager") {
       lead = await Lead.find()
         .populate("team")
@@ -118,7 +156,9 @@ router.get("/", verifyToken, async (req, res) => {
         .sort({ createdAt: -1 });
 
       const filtered = nonSelfLeads.filter(
-        (lead) => lead.team.teamLead == req.user._id
+        (lead) =>
+          lead.team.teamLead == req.user._id ||
+          lead.team.manager == req.user._id
       );
 
       const modified = filtered.map((lead) => {
