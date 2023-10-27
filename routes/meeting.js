@@ -34,6 +34,12 @@ router.get("/", verifyToken, async (req, res) => {
       meetings = await Meeting.find()
         .populate({
           path: "lead",
+          populate: [
+            {
+              path: "team",
+              select: "-agents",
+            },
+          ],
         })
         .sort({ createdAt: -1 });
     } else if (req.user.role === "sr_manager") {
@@ -115,7 +121,6 @@ router.get("/", verifyToken, async (req, res) => {
         .sort({ createdAt: -1 });
 
       const teamMeetings = await Meeting.find({ self: false })
-        .populate("lead")
         .populate({
           path: "lead",
           populate: [
@@ -152,10 +157,10 @@ router.get("/", verifyToken, async (req, res) => {
 });
 
 router.put("/updateMeetingById/:id", verifyToken, async (req, res) => {
-  const { error } = meetingValdation.validate(req.body);
-  if (error) {
-    return res.status(401).json(error.details[0].message);
-  }
+  // const { error } = meetingValdation.validate(req.body);
+  // if (error) {
+  //   return res.status(401).json(error.details[0].message);
+  // }
 
   try {
     // if (req.user.role === "sub_admin" || req.user.role === "sub_admin") {
@@ -193,13 +198,22 @@ router.put("/updateMeetingById/:id", verifyToken, async (req, res) => {
         $set: req.body,
       });
     } else {
-      await Meeting.findByIdAndUpdate(req.params.id, {
-        $set: {
-          remarks: req.body.remarks,
-          status: req.body.status,
-          scheduleDate: req.body.scheduleDate,
-        },
-      });
+      if (req.body.status === "schedule") {
+        await Meeting.findByIdAndUpdate(req.params.id, {
+          $set: {
+            remarks: req.body.remarks,
+            status: req.body.status,
+            scheduleDate: req.body.scheduleDate,
+          },
+        });
+      } else {
+        await Meeting.findByIdAndUpdate(req.params.id, {
+          $set: {
+            remarks: req.body.remarks,
+            status: req.body.status,
+          },
+        });
+      }
     }
 
     res.status(200).json("Meeting updated successfully");

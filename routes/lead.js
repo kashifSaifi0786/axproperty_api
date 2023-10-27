@@ -217,7 +217,7 @@ router.put("/leadAssignById", verifyToken, async (req, res) => {
 
     const updated = await Lead.updateMany(
       { _id: { $in: leads } },
-      { $set: { team, assign, status: "assign" } }
+      { $set: { team, assign, status: "assign", statusInfo: "" } }
     );
 
     res.status(200).json("Leads assigned successfully");
