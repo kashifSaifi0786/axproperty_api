@@ -244,14 +244,45 @@ router.post("/deleteLeadsByIds", isSupAndSubAdmin, async (req, res) => {
 
 router.put("/leadUpdateById/:id", verifyToken, async (req, res) => {
   try {
+    const { data, assign, srManager } = req.body;
     if (req.user.role === "sup_admin" || req.user.role === "sub_admin") {
-      const updated = await Lead.findByIdAndUpdate(
-        req.params.id,
-        {
-          $set: req.body,
-        },
-        { new: true }
-      );
+      const lead = await Lead.findById(req.params.id).populate("team");
+
+      lead.name = data.name;
+      lead.clientName = data.clientName;
+      lead.clientMobile = data.clientMobile;
+      lead.clientEmail = data.clientEmail;
+      lead.whatsapp = data.whatsapp;
+
+      if (lead.team.srManager != srManager) {
+        const team = await Team.findOne({
+          $and: [
+            { srManager },
+            {
+              $or: [
+                { srManager: assign },
+                { manager: assign },
+                { teamLead: assign },
+                { agents: { $in: [assign] } },
+              ],
+            },
+          ],
+        });
+        if (!team) return res.status(401).json("Team not found");
+
+        lead.team = team._id;
+        lead.assign = srManager;
+      }
+
+      await lead.save();
+
+      // const updated = await Lead.findByIdAndUpdate(
+      //   req.params.id,
+      //   {
+      //     $set: req.body,
+      //   },
+      //   { new: true }
+      // );
     } else {
       const updated = await Lead.findByIdAndUpdate(req.params.id, {
         $set: {
