@@ -81,6 +81,7 @@ router.get("/", verifyToken, async (req, res) => {
       const teams = await Team.find({ srManager: req.user._id });
 
       let ids = [];
+      ids.push(req.user._id);
 
       //itrate over teams and get unique users
       teams.forEach((team) => {
@@ -253,6 +254,7 @@ router.put("/leadUpdateById/:id", verifyToken, async (req, res) => {
       lead.clientMobile = data.clientMobile;
       lead.clientEmail = data.clientEmail;
       lead.whatsapp = data.whatsapp;
+      lead.type = data.type;
 
       if (lead.team.srManager != srManager) {
         const team = await Team.findOne({

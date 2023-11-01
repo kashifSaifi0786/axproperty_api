@@ -1,5 +1,5 @@
 const router = require("express").Router();
-const { verifyToken } = require("../middleware/access");
+const { verifyToken, isSupAdmin } = require("../middleware/access");
 const Meeting = require("../model/meeting");
 const Team = require("../model/team");
 const { meetingValdation } = require("../utils/validations");
@@ -41,6 +41,7 @@ router.get("/", verifyToken, async (req, res) => {
             },
           ],
         })
+        .populate("createdBy", "name role")
         .sort({ createdAt: -1 });
     } else if (req.user.role === "sr_manager") {
       let ids = [];
@@ -81,6 +82,7 @@ router.get("/", verifyToken, async (req, res) => {
             },
           ],
         })
+        .populate("createdBy", "name role")
         .sort({ createdAt: -1 });
 
       const teamMeetings = await Meeting.find({ self: false })
@@ -94,6 +96,7 @@ router.get("/", verifyToken, async (req, res) => {
             },
           ],
         })
+        .populate("createdBy", "name role")
         .sort({ createdAt: -1 });
       console.log(teamMeetings[0].lead);
 
@@ -118,6 +121,7 @@ router.get("/", verifyToken, async (req, res) => {
             },
           ],
         })
+        .populate("createdBy", "name role")
         .sort({ createdAt: -1 });
 
       const teamMeetings = await Meeting.find({ self: false })
@@ -130,8 +134,8 @@ router.get("/", verifyToken, async (req, res) => {
             },
           ],
         })
+        .populate("createdBy", "name role")
         .sort({ createdAt: -1 });
-      console.log(selfMeetings);
 
       const filteredTM = teamMeetings.filter(
         (meet) =>
@@ -146,7 +150,17 @@ router.get("/", verifyToken, async (req, res) => {
         agents: {
           $in: [req.user._id],
         },
-      }).populate("lead", "name");
+      })
+        .populate({
+          path: "lead",
+          populate: [
+            {
+              path: "team",
+              select: "-agents",
+            },
+          ],
+        })
+        .populate("createdBy", "name role");
     }
 
     res.status(200).json(meetings);
@@ -225,6 +239,21 @@ router.put("/updateMeetingById/:id", verifyToken, async (req, res) => {
 
 router.post("/conductById/:id", async (req, res) => {
   try {
+  } catch (err) {
+    console.log(err);
+    res.status(500).json("Internal server error");
+  }
+});
+
+router.post("/deleteMeetingsById", isSupAdmin, async (req, res) => {
+  try {
+    await Meeting.deleteMany({
+      _id: {
+        $in: req.body,
+      },
+    });
+
+    res.status(200).json("Meetings deleted successfully");
   } catch (err) {
     console.log(err);
     res.status(500).json("Internal server error");
