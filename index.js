@@ -2,14 +2,22 @@ const express = require("express");
 const app = express();
 const cors = require("cors");
 const dotenv = require("dotenv");
+const cloudinary = require("cloudinary").v2;
 const mongoose = require("mongoose");
 const authRouter = require("./routes/auth");
 const userRouter = require("./routes/user");
 const teamRouter = require("./routes/team");
 const leadRouter = require("./routes/lead");
 const meetingRouter = require("./routes/meeting");
+const bookingRouter = require("./routes/booking");
 
 dotenv.config();
+
+cloudinary.config({
+  cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
+  api_key: process.env.CLOUDINARY_API_KEY,
+  api_secret: process.env.CLOUDINARY_API_SECRET,
+});
 
 mongoose
   .connect(process.env.MONGODB_URL)
@@ -29,6 +37,7 @@ app.use("/api/user", userRouter);
 app.use("/api/team", teamRouter);
 app.use("/api/lead", leadRouter);
 app.use("/api/meeting", meetingRouter);
+app.use("/api/booking", bookingRouter);
 
 app.listen(PORT, () => {
   console.log(`Server running on PORT:${PORT}`);

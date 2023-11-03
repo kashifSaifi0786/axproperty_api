@@ -1,0 +1,75 @@
+const router = require("express").Router();
+const Booking = require("../model/booking");
+const upload = require("../middleware/upload");
+const dataUri = require("../utils/dataUri");
+const { verifyToken } = require("../middleware/access");
+const cloudinary = require("cloudinary").v2;
+
+router.post(
+  "/",
+  [
+    upload.fields([
+      { name: "paymentProof", maxCount: 1 },
+      { name: "passport", maxCount: 1 },
+      { name: "emiratesID", maxCount: 1 },
+      { name: "visa", maxCount: 1 },
+    ]),
+    verifyToken,
+  ],
+  async (req, res) => {
+    const { data } = req.body;
+    const { paymentProof, passport, emiratesID, visa } = req.files;
+    const parsedData = JSON.parse(data);
+
+    try {
+      const booking = new Booking(parsedData);
+      if (paymentProof && paymentProof[0]) {
+        file = dataUri(paymentProof[0]);
+        const { secure_url } = await cloudinary.uploader.upload(file.content, {
+          folder: "Payment Proof",
+        });
+        booking.paymentProof = secure_url;
+      }
+      if (passport && passport[0]) {
+        file = dataUri(passport[0]);
+        const { secure_url } = await cloudinary.uploader.upload(file.content, {
+          folder: "Passport",
+        });
+        booking.passport = secure_url;
+      }
+      if (emiratesID && emiratesID[0]) {
+        file = dataUri(emiratesID[0]);
+        const { secure_url } = await cloudinary.uploader.upload(file.content, {
+          folder: "Emirates ID",
+        });
+        booking.emiratesID = secure_url;
+      }
+      if (visa && visa[0]) {
+        file = dataUri(visa[0]);
+        const { secure_url } = await cloudinary.uploader.upload(file.content, {
+          folder: "Visa",
+        });
+        booking.visa = secure_url;
+      }
+      console.log(parsedData);
+      await booking.save();
+      res.status(200).json("Booking saved successfully");
+    } catch (error) {
+      console.log(error);
+      res.status(500).json("Internal server error");
+    }
+  }
+);
+
+router.get("/", verifyToken, async (req, res) => {
+  try {
+    let bookings = await Booking.find().sort({ createdAt: -1 });
+
+    res.status(200).json(bookings);
+  } catch (error) {
+    console.log(error);
+    res.status(500).json("Internal server error");
+  }
+});
+
+module.exports = router;

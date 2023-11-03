@@ -1,0 +1,53 @@
+const mongoose = require("mongoose");
+
+const bookingSchema = new mongoose.Schema(
+  {
+    meeting: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Meeting",
+    },
+    projectName: String,
+    unit: Number,
+    areaSQFT: Number,
+    total: Number,
+    propertyDetails: String,
+    paymentPlan: String,
+    paymentMode: String,
+    token: {
+      type: "boolean",
+      default: false,
+    },
+    bookingAmount: Number,
+    passback: Number,
+    commission: Number,
+    date: Date,
+    inputStatus: String,
+    status: {
+      type: "string",
+      default: "pending",
+    },
+
+    paymentProof: String,
+    passport: String,
+    emiratesID: String,
+    visa: String,
+
+    agents: [
+      {
+        _id: {
+          type: "string",
+          required: true,
+        },
+        commission: {
+          type: "number",
+          required: true,
+        },
+      },
+    ],
+  },
+  {
+    timestamps: true,
+  }
+);
+
+module.exports = mongoose.model("Booking", bookingSchema);
