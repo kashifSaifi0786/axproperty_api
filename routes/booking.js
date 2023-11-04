@@ -1,5 +1,6 @@
 const router = require("express").Router();
 const Booking = require("../model/booking");
+const Team = require("../model/team");
 const upload = require("../middleware/upload");
 const dataUri = require("../utils/dataUri");
 const { verifyToken } = require("../middleware/access");
@@ -23,6 +24,7 @@ router.post(
 
     try {
       const booking = new Booking(parsedData);
+      booking.createdBy = req.user._id;
       if (paymentProof && paymentProof[0]) {
         file = dataUri(paymentProof[0]);
         const { secure_url } = await cloudinary.uploader.upload(file.content, {
@@ -63,7 +65,57 @@ router.post(
 
 router.get("/", verifyToken, async (req, res) => {
   try {
-    let bookings = await Booking.find().sort({ createdAt: -1 });
+    let bookings = [];
+
+    if (req.user.role === "sup_admin" || req.user.role === "sup_admin") {
+      bookings = await Booking.find()
+        .populate("meeting")
+        .populate({
+          path: "meeting",
+          populate: [
+            {
+              path: "lead",
+            },
+          ],
+        })
+        .sort({ createdAt: -1 });
+    } else if (req.user.role === "sr_manager") {
+      const teams = await Team.find({ srManager: req.user._id });
+
+      let ids = [];
+      ids.push(req.user._id);
+
+      //itrate over teams and get unique users
+      teams.forEach((team) => {
+        if (!ids.includes(team.manager)) {
+          ids.push(team.manager);
+        }
+        if (!ids.includes(team.teamLead)) {
+          ids.push(team.teamLead);
+        }
+        team.agents.forEach((agent) => {
+          if (!ids.includes(agent)) {
+            ids.push(agent);
+          }
+        });
+      });
+
+      bookings = await Booking.find({
+        createdBy: {
+          $in: ids,
+        },
+      })
+        .populate("meeting")
+        .populate({
+          path: "meeting",
+          populate: [
+            {
+              path: "lead",
+            },
+          ],
+        })
+        .sort({ createdAt: -1 });
+    }
 
     res.status(200).json(bookings);
   } catch (error) {

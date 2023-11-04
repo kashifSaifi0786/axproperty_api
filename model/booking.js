@@ -32,10 +32,16 @@ const bookingSchema = new mongoose.Schema(
     emiratesID: String,
     visa: String,
 
+    createdBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      required: true,
+    },
     agents: [
       {
         _id: {
-          type: "string",
+          type: mongoose.Schema.Types.ObjectId,
+          ref: "User",
           required: true,
         },
         commission: {
