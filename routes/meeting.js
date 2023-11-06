@@ -165,7 +165,8 @@ router.get("/", verifyToken, async (req, res) => {
             },
           ],
         })
-        .populate("createdBy", "name role");
+        .populate("createdBy", "name role")
+        .sort({ createdAt: -1 });
     }
 
     res.status(200).json(meetings);
