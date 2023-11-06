@@ -10,6 +10,7 @@ const teamRouter = require("./routes/team");
 const leadRouter = require("./routes/lead");
 const meetingRouter = require("./routes/meeting");
 const bookingRouter = require("./routes/booking");
+// const dailyUpdate = require("./dailyUpdate");
 
 dotenv.config();
 

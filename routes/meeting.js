@@ -1,8 +1,10 @@
 const router = require("express").Router();
-const { verifyToken, isSupAdmin } = require("../middleware/access");
 const Meeting = require("../model/meeting");
 const Team = require("../model/team");
+const User = require("../model/user");
+const { verifyToken, isSupAdmin } = require("../middleware/access");
 const { meetingValdation } = require("../utils/validations");
+const mailService = require("../mailService");
 
 router.post("/", verifyToken, async (req, res) => {
   try {
@@ -17,7 +19,44 @@ router.post("/", verifyToken, async (req, res) => {
       agents: req.body.self ? [] : req.body.agents,
     });
 
-    await meeting.save();
+    const saved = await meeting.save();
+
+    //collecting users for sending email
+    const team = await Team.findOne({
+      $or: [
+        { srManager: req.user._id },
+        { manager: req.user._id },
+        { teamLead: req.user._id },
+        {
+          agents: {
+            $in: [req.user._id],
+          },
+        },
+      ],
+    }).populate("srManager", "email");
+
+    const users = await User.find({
+      _id: {
+        $in: saved.agents,
+      },
+    }).select("name email");
+
+    let emails = [];
+    if (team) {
+      emails.push(team.srManager.email);
+    }
+
+    users.forEach((user) => {
+      emails.push(user.email);
+    });
+
+    const mailOptions = {
+      from: "mohdkashif1008@gmail.com", // Sender's email address
+      to: `${emails.join(", ")}`, // Recipient's email address
+      subject: "AXP Connect",
+      text: `Meeting scheduled at ${saved.locationMeeting} at ${saved.scheduleDate}`,
+    };
+    mailService(mailOptions);
 
     res.status(201).json("Meeting saved successfully");
   } catch (err) {

@@ -27,6 +27,9 @@ const bookingSchema = new mongoose.Schema(
       default: "pending",
     },
 
+    developer: String,
+    relationshipManager: String,
+
     paymentProof: String,
     passport: String,
     emiratesID: String,

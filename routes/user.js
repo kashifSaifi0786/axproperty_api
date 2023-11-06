@@ -1,9 +1,10 @@
 const router = require("express").Router();
+const Team = require("../model/team");
 const CryptoJs = require("crypto-js");
 const User = require("../model/user");
 const { generatePassword } = require("../utils/commonMethod");
 const { isSupAndSubAdmin, verifyToken } = require("../middleware/access");
-const Team = require("../model/team");
+const mailService = require("../mailService");
 
 router.post("/", isSupAndSubAdmin, async (req, res) => {
   const { name, email, role } = req.body;
@@ -16,7 +17,6 @@ router.post("/", isSupAndSubAdmin, async (req, res) => {
     if (existingUser) return res.status(401).json("Email Already exists.");
 
     const genPas = generatePassword();
-    console.log(genPas);
 
     const user = new User({
       email,
@@ -31,6 +31,13 @@ router.post("/", isSupAndSubAdmin, async (req, res) => {
     });
 
     await user.save();
+    const mailOptions = {
+      from: "mohdkashif1008@gmail.com", // Sender's email address
+      to: email, // Recipient's email address
+      subject: "AXP Connect",
+      text: `Your creadentials for login is email: ${email}, password: ${genPas}`,
+    };
+    mailService(mailOptions);
 
     return res.status(201).json("User created succesfully");
   } catch (err) {

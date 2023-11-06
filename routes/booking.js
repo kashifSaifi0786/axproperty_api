@@ -3,7 +3,7 @@ const Booking = require("../model/booking");
 const Team = require("../model/team");
 const upload = require("../middleware/upload");
 const dataUri = require("../utils/dataUri");
-const { verifyToken } = require("../middleware/access");
+const { verifyToken, isAdminAndSrManager } = require("../middleware/access");
 const cloudinary = require("cloudinary").v2;
 
 router.post(
@@ -70,14 +70,6 @@ router.get("/", verifyToken, async (req, res) => {
     if (req.user.role === "sup_admin" || req.user.role === "sup_admin") {
       bookings = await Booking.find()
         .populate("meeting")
-        .populate({
-          path: "meeting",
-          populate: [
-            {
-              path: "lead",
-            },
-          ],
-        })
         .sort({ createdAt: -1 });
     } else if (req.user.role === "sr_manager") {
       const teams = await Team.find({ srManager: req.user._id });
@@ -106,14 +98,31 @@ router.get("/", verifyToken, async (req, res) => {
         },
       })
         .populate("meeting")
-        .populate({
-          path: "meeting",
-          populate: [
-            {
-              path: "lead",
-            },
-          ],
-        })
+        .sort({ createdAt: -1 });
+    } else if (req.user.role === "manager") {
+      const teams = await Team.find({ manager: req.user._id });
+
+      let ids = [];
+      ids.push(req.user._id);
+
+      //itrate over teams and get unique users
+      teams.forEach((team) => {
+        if (!ids.includes(team.teamLead)) {
+          ids.push(team.teamLead);
+        }
+        team.agents.forEach((agent) => {
+          if (!ids.includes(agent)) {
+            ids.push(agent);
+          }
+        });
+      });
+
+      bookings = await Booking.find({
+        createdBy: {
+          $in: ids,
+        },
+      })
+        .populate("meeting")
         .sort({ createdAt: -1 });
     }
 
@@ -123,5 +132,99 @@ router.get("/", verifyToken, async (req, res) => {
     res.status(500).json("Internal server error");
   }
 });
+
+router.post(
+  "/bookingApprovedById/:id",
+  isAdminAndSrManager,
+  async (req, res) => {
+    try {
+      if (req.user.role === "sr_manager") {
+        const booking = await Booking.findById(req.params.id);
+        const teams = await Team.find({ srManager: req.user._id });
+
+        let ids = [];
+        ids.push(req.user._id);
+
+        //itrate over teams and get unique users
+        teams.forEach((team) => {
+          if (!ids.includes(team.manager)) {
+            ids.push(team.manager.toString());
+          }
+          if (!ids.includes(team.teamLead)) {
+            ids.push(team.teamLead.toString());
+          }
+          team.agents.forEach((agent) => {
+            if (!ids.includes(agent)) {
+              ids.push(agent.toString());
+            }
+          });
+        });
+
+        if (ids.includes(booking.createdBy.toString())) {
+          booking.status = "approved";
+          await booking.save();
+        } else {
+          return res.status(403).json("You are not allowed to do that");
+        }
+      } else {
+        const booking = await Booking.findById(req.params.id);
+        booking.status = "approved";
+        await booking.save();
+      }
+
+      res.status(200).json("Booking Approved");
+    } catch (error) {
+      console.log(error);
+      res.status(500).json("Internal server error");
+    }
+  }
+);
+
+router.post(
+  "/bookingRejectedById/:id",
+  isAdminAndSrManager,
+  async (req, res) => {
+    try {
+      if (req.user.role === "sr_manager") {
+        const booking = await Booking.findById(req.params.id);
+        const teams = await Team.find({ srManager: req.user._id });
+
+        let ids = [];
+        ids.push(req.user._id);
+
+        //itrate over teams and get unique users
+        teams.forEach((team) => {
+          if (!ids.includes(team.manager)) {
+            ids.push(team.manager.toString());
+          }
+          if (!ids.includes(team.teamLead)) {
+            ids.push(team.teamLead.toString());
+          }
+          team.agents.forEach((agent) => {
+            if (!ids.includes(agent)) {
+              ids.push(agent.toString());
+            }
+          });
+        });
+
+        if (ids.includes(booking.createdBy.toString())) {
+          booking.status = "rejected";
+          await booking.save();
+        } else {
+          return res.status(403).json("You are not allowed to do that");
+        }
+      } else {
+        const booking = await Booking.findById(req.params.id);
+        booking.status = "rejected";
+        await booking.save();
+      }
+
+      res.status(200).json("Booking Rejected");
+    } catch (error) {
+      console.log(error);
+      res.status(500).json("Internal server error");
+    }
+  }
+);
 
 module.exports = router;

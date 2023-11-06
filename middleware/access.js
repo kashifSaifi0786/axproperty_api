@@ -37,7 +37,21 @@ const isSupAndSubAdmin = (req, res, next) => {
 
 const isAdminAndSrManager = (req, res, next) => {
   verifyToken(req, res, () => {
-    if (req.user.role === "admin" || req.user.role === "sr_manager") {
+    if (
+      req.user.role === "sup_admin" ||
+      req.user.role === "sub_admin" ||
+      req.user.role === "sr_manager"
+    ) {
+      next();
+    } else {
+      return res.status(403).json("You are not allowed to do that.");
+    }
+  });
+};
+
+const isSrManager = (req, res, next) => {
+  verifyToken(req, res, () => {
+    if (req.user.role === "sr_manager") {
       next();
     } else {
       return res.status(403).json("You are not allowed to do that.");
@@ -49,5 +63,7 @@ module.exports = {
   verifyToken,
   isSupAdmin,
   isSupAndSubAdmin,
+  isSrManager,
   isAdminAndSrManager,
+  // isAdminAndSrManager,
 };
