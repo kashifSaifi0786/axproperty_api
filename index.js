@@ -40,6 +40,23 @@ app.use("/api/lead", leadRouter);
 app.use("/api/meeting", meetingRouter);
 app.use("/api/booking", bookingRouter);
 
-app.listen(PORT, () => {
+const server = app.listen(PORT, () => {
   console.log(`Server running on PORT:${PORT}`);
 });
+
+// const io = require("socket.io")(server, {
+//   cors: {
+//     origin: "*",
+//   },
+// });
+
+// io.on("connection", (socket) => {
+//   console.log("hii");
+//   socket.on("senior-to-lower", (roomId) => {
+//     console.log("Joined on the channel", roomId);
+//     socket.join(roomId);
+//     // io.to(channel).emit("greeting", `Hey there in the ${channel}`);
+//   });
+
+//   // socket.on("chat_question/", (request) => chatQuestionHandler(request, io));
+// });

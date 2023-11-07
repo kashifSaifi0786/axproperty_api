@@ -99,6 +99,34 @@ router.get("/", verifyToken, async (req, res) => {
   }
 });
 
+router.post("/changePassword/:id", verifyToken, async (req, res) => {
+  try {
+    const { oldPassword, newPassword } = req.body;
+    const user = await User.findById(req.params.id);
+
+    if (!user) return res.status(401).json("User not found");
+
+    const hashedPass = CryptoJs.AES.decrypt(user.password, process.env.PAS_SEC);
+    const originalPas = hashedPass.toString(CryptoJs.enc.Utf8);
+
+    if (oldPassword !== originalPas) {
+      return res.status(403).json("Wrong password");
+    }
+
+    user.password = CryptoJs.AES.encrypt(
+      newPassword,
+      process.env.PAS_SEC
+    ).toString();
+
+    await user.save();
+
+    res.status(200).json("Password changed successfully");
+  } catch (err) {
+    console.log(err);
+    res.status(500).json("Internal server error");
+  }
+});
+
 //changes needed
 router.put("/:id", verifyToken, async (req, res) => {
   const { name, email, role } = req.body;
