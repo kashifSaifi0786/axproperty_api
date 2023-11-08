@@ -3,7 +3,11 @@ const Booking = require("../model/booking");
 const Team = require("../model/team");
 const upload = require("../middleware/upload");
 const dataUri = require("../utils/dataUri");
-const { verifyToken, isAdminAndSrManager } = require("../middleware/access");
+const {
+  verifyToken,
+  isAdminAndSrManager,
+  isSupAdmin,
+} = require("../middleware/access");
 const cloudinary = require("cloudinary").v2;
 
 router.post(
@@ -91,6 +95,8 @@ router.get("/", verifyToken, async (req, res) => {
           }
         });
       });
+
+      console.log(ids);
 
       bookings = await Booking.find({
         createdBy: {
@@ -226,5 +232,20 @@ router.post(
     }
   }
 );
+
+router.post("/deleteBookingsById", isSupAdmin, async (req, res) => {
+  try {
+    await Booking.deleteMany({
+      _id: {
+        $in: req.body,
+      },
+    });
+
+    res.status(200).json("Bookings deleted successfully");
+  } catch (err) {
+    console.log(err);
+    res.status(500).json("Internal server error");
+  }
+});
 
 module.exports = router;

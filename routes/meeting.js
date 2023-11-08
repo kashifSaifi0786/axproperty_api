@@ -252,7 +252,7 @@ router.put("/updateMeetingById/:id", verifyToken, async (req, res) => {
     //   });
     // }
 
-    if (req.user.role === "sup_admin" || req.user.role === "sr_manager") {
+    if (req.user.role === "sup_admin") {
       await Meeting.findByIdAndUpdate(req.params.id, {
         $set: req.body,
       });
