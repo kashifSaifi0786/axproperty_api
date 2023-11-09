@@ -193,7 +193,14 @@ router.get("/", verifyToken, async (req, res) => {
 
       meetings = [...selfMeetings, ...filteredTM];
     } else {
-      meetings = await Meeting.find({
+      const selfMeetings = await Meeting.find({
+        $and: [{ self: true }, { createdBy: req.user._id }],
+      })
+        .populate("lead")
+        .populate("createdBy", "name role")
+        .sort({ createdAt: -1 });
+
+      const teamMeetings = await Meeting.find({
         agents: {
           $in: [req.user._id],
         },
@@ -209,6 +216,8 @@ router.get("/", verifyToken, async (req, res) => {
         })
         .populate("createdBy", "name role")
         .sort({ createdAt: -1 });
+
+      meetings = [...selfMeetings, ...teamMeetings];
     }
 
     res.status(200).json(meetings);
