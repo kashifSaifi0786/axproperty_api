@@ -57,7 +57,6 @@ router.post(
         });
         booking.visa = secure_url;
       }
-      console.log(parsedData);
       await booking.save();
       res.status(200).json("Booking saved successfully");
     } catch (error) {
@@ -96,8 +95,6 @@ router.get("/", verifyToken, async (req, res) => {
         });
       });
 
-      console.log(ids);
-
       bookings = await Booking.find({
         createdBy: {
           $in: ids,
@@ -127,6 +124,12 @@ router.get("/", verifyToken, async (req, res) => {
         createdBy: {
           $in: ids,
         },
+      })
+        .populate("meeting")
+        .sort({ createdAt: -1 });
+    } else if (req.user.role === "agent") {
+      bookings = await Booking.find({
+        $or: [{ createdBy: req.user._id }],
       })
         .populate("meeting")
         .sort({ createdAt: -1 });
