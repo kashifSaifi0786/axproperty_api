@@ -137,7 +137,6 @@ router.get("/", verifyToken, async (req, res) => {
         })
         .populate("createdBy", "name role")
         .sort({ createdAt: -1 });
-      console.log(teamMeetings[0].lead);
 
       const filteredTM = teamMeetings.filter((meet) => {
         if (meet.lead && meet.lead.team) {
@@ -181,12 +180,16 @@ router.get("/", verifyToken, async (req, res) => {
         .populate("createdBy", "name role")
         .sort({ createdAt: -1 });
 
-      const filteredTM = teamMeetings.filter(
-        (meet) =>
-          meet.lead.team.srManager == req.user._id ||
-          meet.lead.team.manager == req.user._id ||
-          meet.lead.team.teamLead == req.user._id
-      );
+      const filteredTM = teamMeetings.filter((meet) => {
+        if (meet.lead && meet.lead.team) {
+          if (
+            meet.lead.team.manager == req.user._id ||
+            meet.lead.team.teamLead == req.user._id
+          ) {
+            return meet;
+          }
+        }
+      });
 
       meetings = [...selfMeetings, ...filteredTM];
     } else {
