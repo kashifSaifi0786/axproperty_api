@@ -50,7 +50,6 @@ router.post("/", verifyToken, async (req, res) => {
       if (data instanceof Array) {
         return res.status(403).json("You are not allowed to do that.");
       } else {
-        console.log(req.body);
         lead = await Lead.create({
           ...data,
           status: "new",
@@ -118,34 +117,17 @@ router.get("/", verifyToken, async (req, res) => {
         .populate("assign", "name role")
         .sort({ createdAt: -1 });
 
-      const filtered = nonSelfLeads.filter(
-        (lead) => lead.team.srManager == req.user._id
-      );
-
-      lead = [...teamSelfLeads, ...filtered];
-    } /* else if (req.user.role === "manager") {
-      lead = await Lead.find()
-        .populate("team")
-        .populate("assign", "name role")
-        .sort({ createdAt: -1 });
-
-      lead = lead.filter((lead) => lead.team.manager == req.user._id);
-      lead = lead.map((lead) => {
-        if (lead.assign._id == req.user._id) {
+      const filtered = nonSelfLeads.filter((lead) => {
+        if (lead.team && lead.team.srManager == req.user._id) {
           return lead;
-        } else {
-          const { clientEmail, clientMobile, whatsapp, ...rest } = lead._doc;
-          return rest;
         }
       });
-    } */ else if (
-      req.user.role === "team_lead" ||
-      req.user.role === "manager"
-    ) {
+
+      lead = [...teamSelfLeads, ...filtered];
+    } else if (req.user.role === "team_lead" || req.user.role === "manager") {
       const selfLeads = await Lead.find({
         $and: [{ self: true }, { assign: req.user._id }],
       })
-        .populate("team")
         .populate("assign", "name role")
         .sort({ createdAt: -1 });
 
@@ -156,14 +138,21 @@ router.get("/", verifyToken, async (req, res) => {
         .populate("assign", "name role")
         .sort({ createdAt: -1 });
 
-      const filtered = nonSelfLeads.filter(
-        (lead) =>
-          lead.team.teamLead == req.user._id ||
-          lead.team.manager == req.user._id
-      );
+      const filtered = nonSelfLeads.filter((lead) => {
+        if (lead.team) {
+          if (
+            (lead.team.teamLead == req.user._id ||
+              lead.team.manager == req.user._id) &&
+            lead.assign &&
+            lead.assign.role !== "sr_manager"
+          ) {
+            return lead;
+          }
+        }
+      });
 
       const modified = filtered.map((lead) => {
-        if (lead.assign._id == req.user._id) {
+        if (lead.assign && lead.assign._id == req.user._id) {
           return lead;
         } else {
           const { clientEmail, clientMobile, whatsapp, ...rest } = lead._doc;
@@ -278,13 +267,7 @@ router.put("/leadUpdateById/:id", verifyToken, async (req, res) => {
 
       await lead.save();
 
-      // const updated = await Lead.findByIdAndUpdate(
-      //   req.params.id,
-      //   {
-      //     $set: req.body,
-      //   },
-      //   { new: true }
-      // );
+      F;
     } else {
       const updated = await Lead.findByIdAndUpdate(req.params.id, {
         $set: {

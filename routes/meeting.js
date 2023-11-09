@@ -140,7 +140,7 @@ router.get("/", verifyToken, async (req, res) => {
       console.log(teamMeetings[0].lead);
 
       const filteredTM = teamMeetings.filter((meet) => {
-        if (meet.lead.team) {
+        if (meet.lead && meet.lead.team) {
           if (
             meet.lead.team.srManager == req.user._id ||
             meet.lead.team.manager == req.user._id ||
