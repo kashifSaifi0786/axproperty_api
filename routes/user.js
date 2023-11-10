@@ -22,12 +22,7 @@ router.post("/", isSupAndSubAdmin, async (req, res) => {
       email,
       role,
       name,
-      // uncomment this
-      // password: CryptoJs.AES.encrypt(genPas, process.env.PAS_SEC).toString(),
-      password: CryptoJs.AES.encrypt(
-        "123456789",
-        process.env.PAS_SEC
-      ).toString(),
+      password: CryptoJs.AES.encrypt(genPas, process.env.PAS_SEC).toString(),
     });
 
     await user.save();
