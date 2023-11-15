@@ -4,6 +4,7 @@ const CryptoJs = require("crypto-js");
 const User = require("../model/user");
 const { generatePassword } = require("../utils/commonMethod");
 const { isSupAndSubAdmin, verifyToken } = require("../middleware/access");
+const jwt = require("jsonwebtoken");
 const mailService = require("../mailService");
 
 router.post("/", isSupAndSubAdmin, async (req, res) => {
@@ -120,6 +121,64 @@ router.post("/changePassword/:id", verifyToken, async (req, res) => {
     console.log(err);
     res.status(500).json("Internal server error");
   }
+});
+
+router.post("/forgetPassword", async (req, res) => {
+  const { email } = req.body;
+  try {
+    const user = await User.findOne({ email });
+    if (!user) return res.status(401).json("User not found");
+
+    const token = jwt.sign(
+      {
+        email,
+      },
+      process.env.JWT_SEC,
+      {
+        expiresIn: "5m",
+      }
+    );
+
+    const mailOptions = {
+      from: "mohdkashif1008@gmail.com", // Sender's email address
+      to: email, // Recipient's email address
+      subject: "AXP Connect",
+      text: `${process.env.CLIENT_URL}/auth/forget?token=${token}`,
+    };
+    mailService(mailOptions);
+    res.status(200).json("Link send to email");
+  } catch (err) {
+    console.log(err);
+    res.status(500).json("Internal server error");
+  }
+});
+
+router.post("/setPassword", async (req, res) => {
+  const { password, token } = req.body;
+
+  if (!token) return res.status(403).json("Token not provided");
+  if (!password || password.length < 8)
+    return res.status(403).json("Password too small");
+  let email;
+  jwt.verify(token, process.env.JWT_SEC, async (err, body) => {
+    if (err) return res.status(403).json("Link Expired");
+
+    const { email } = body;
+    try {
+      const user = await User.findOne({ email });
+
+      user.password = CryptoJs.AES.encrypt(
+        password,
+        process.env.PAS_SEC
+      ).toString();
+
+      await user.save();
+      res.status(200).json("Password changed successfully");
+    } catch (err) {
+      console.log(err);
+      res.status(500).json("Internal server error");
+    }
+  });
 });
 
 //changes needed
