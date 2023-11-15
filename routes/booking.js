@@ -102,11 +102,15 @@ router.get("/", verifyToken, async (req, res) => {
       })
         .populate("meeting")
         .sort({ createdAt: -1 });
-    } else if (req.user.role === "manager") {
-      const teams = await Team.find({ manager: req.user._id });
+    } else if (req.user.role === "manager" || req.user.role === "team_lead") {
+      const teams = await Team.find({
+        $or: [{ manager: req.user._id }, { teamLead: req.user._id }],
+      });
 
       let ids = [];
-      ids.push(req.user._id);
+      if (req.user.role === "manager") {
+        ids.push(req.user._id);
+      }
 
       //itrate over teams and get unique users
       teams.forEach((team) => {
@@ -129,7 +133,14 @@ router.get("/", verifyToken, async (req, res) => {
         .sort({ createdAt: -1 });
     } else if (req.user.role === "agent") {
       bookings = await Booking.find({
-        $or: [{ createdBy: req.user._id }],
+        $or: [
+          { createdBy: req.user._id },
+          {
+            "agents._id": {
+              $in: [req.user._id],
+            },
+          },
+        ],
       })
         .populate("meeting")
         .sort({ createdAt: -1 });
