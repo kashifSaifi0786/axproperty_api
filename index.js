@@ -23,6 +23,7 @@ cloudinary.config({
 mongoose
   .connect(process.env.MONGODB_URL)
   .then(() => {
+    console.log(process.env.MONGODB_URL);
     console.log("DB connected!");
   })
   .catch((err) => {
