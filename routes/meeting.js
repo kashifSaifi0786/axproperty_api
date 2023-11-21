@@ -15,6 +15,14 @@ router.post("/", verifyToken, async (req, res) => {
 
     const meeting = new Meeting({
       ...req.body,
+      meetings: [
+        {
+          scheduleDate: req.body.scheduleDate,
+          location: req.body.location,
+          remarks: req.body.remarks,
+          status: req.body.status,
+        },
+      ],
       createdBy: req.user._id,
       agents: req.body.self ? [] : req.body.agents,
     });
@@ -54,7 +62,7 @@ router.post("/", verifyToken, async (req, res) => {
       from: "mohdkashif1008@gmail.com", // Sender's email address
       to: `${emails.join(", ")}`, // Recipient's email address
       subject: "AXP Connect",
-      text: `Meeting scheduled at ${saved.locationMeeting} at ${saved.scheduleDate}`,
+      text: `Meeting scheduled at ${saved.meetings[0].location} at ${saved.scheduleDate}`,
     };
     mailService(mailOptions);
 
@@ -265,26 +273,26 @@ router.put("/updateMeetingById/:id", verifyToken, async (req, res) => {
     // }
 
     if (req.user.role === "sup_admin") {
-      await Meeting.findByIdAndUpdate(req.params.id, {
-        $set: req.body,
+      const { location, scheduleDate, remarks, status, ...rest } = req.body;
+
+      const team = await Team.findOne({
+        agents: { $all: req.body.agents },
       });
-    } else {
-      if (req.body.status === "schedule") {
-        await Meeting.findByIdAndUpdate(req.params.id, {
-          $set: {
-            remarks: req.body.remarks,
-            status: req.body.status,
-            scheduleDate: req.body.scheduleDate,
-          },
-        });
-      } else {
-        await Meeting.findByIdAndUpdate(req.params.id, {
-          $set: {
-            remarks: req.body.remarks,
-            status: req.body.status,
-          },
-        });
+      if (!team) {
+        return res.status(404).json("Team not found");
       }
+
+      const meeting = await Meeting.findById(req.params.id);
+      meeting.$set({ ...rest, scheduleDate, team });
+
+      meeting.meetings[0] = {
+        location,
+        scheduleDate,
+        status,
+        remarks,
+      };
+
+      await meeting.save();
     }
 
     res.status(200).json("Meeting updated successfully");
@@ -294,8 +302,50 @@ router.put("/updateMeetingById/:id", verifyToken, async (req, res) => {
   }
 });
 
+router.post("/reScheduleMeetingById/:id", async (req, res) => {
+  try {
+    const { scheduleDate, location, remarks } = req.body;
+
+    if (!scheduleDate || !location || !remarks) {
+      return res.status(403).json("Fields are required");
+    }
+
+    const meeting = await Meeting.findById(req.params.id);
+    if (!meeting) return res.status(404).json("Meeting not found");
+
+    meeting.meetings.push({
+      location,
+      remarks,
+      scheduleDate,
+      status: "schedule",
+    });
+    meeting.scheduleDate = scheduleDate;
+
+    await meeting.save();
+
+    res.status(200).json("Meeting Reschedule");
+  } catch (err) {
+    console.log(err);
+    res.status(500).json("Internal server error");
+  }
+});
+
 router.post("/conductById/:id", async (req, res) => {
   try {
+    const meeting = await Meeting.findById(req.params.id);
+    if (!meeting) return res.status(404).json("Meeting not found");
+
+    const { followUpId } = req.body;
+
+    meeting.meetings = meeting.meetings.map((meet) => {
+      return meet._id.toString() === followUpId
+        ? { ...meet, status: "conducted" }
+        : meet;
+    });
+
+    await meeting.save();
+
+    res.status(200).json("Meeting conducted");
   } catch (err) {
     console.log(err);
     res.status(500).json("Internal server error");
