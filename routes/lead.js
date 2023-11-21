@@ -1,7 +1,9 @@
 const router = require("express").Router();
 const Lead = require("../model/lead");
 const Team = require("../model/team");
+const User = require("../model/user");
 const { verifyToken, isSupAndSubAdmin } = require("../middleware/access");
+const mailService = require("../mailService");
 
 router.post("/", verifyToken, async (req, res) => {
   let lead;
@@ -57,6 +59,19 @@ router.post("/", verifyToken, async (req, res) => {
           self: true,
         });
       }
+    }
+
+    if (req.body.assign) {
+      const user = await User.findById(req.body.assign).select("name email");
+      if (!user) return res.status(404).json("User not found");
+
+      const mailOptions = {
+        from: "mohdkashif1008@gmail.com", // Sender's email address
+        to: user.email, // Recipient's email address
+        subject: "AXP Connect",
+        text: `New Lead Assigned`,
+      };
+      mailService(mailOptions);
     }
 
     res.status(201).json(lead);
@@ -204,11 +219,20 @@ router.put("/leadAssignById", verifyToken, async (req, res) => {
       ],
     });
     if (!team) return res.status(401).json("Team not found");
+    const user = await User.findById(assign).select("name email");
 
     const updated = await Lead.updateMany(
       { _id: { $in: leads } },
       { $set: { team, assign, status: "assign", statusInfo: "" } }
     );
+
+    const mailOptions = {
+      from: "mohdkashif1008@gmail.com", // Sender's email address
+      to: user.email, // Recipient's email address
+      subject: "AXP Connect",
+      text: `New Lead Assigned`,
+    };
+    mailService(mailOptions);
 
     res.status(200).json("Leads assigned successfully");
   } catch (err) {
