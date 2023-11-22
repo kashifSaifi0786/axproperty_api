@@ -235,7 +235,7 @@ router.get("/", verifyToken, async (req, res) => {
   }
 });
 
-router.put("/updateMeetingById/:id", verifyToken, async (req, res) => {
+router.put("/updateMeetingById/:id", isSupAdmin, async (req, res) => {
   // const { error } = meetingValdation.validate(req.body);
   // if (error) {
   //   return res.status(401).json(error.details[0].message);
@@ -302,7 +302,7 @@ router.put("/updateMeetingById/:id", verifyToken, async (req, res) => {
   }
 });
 
-router.post("/reScheduleMeetingById/:id", async (req, res) => {
+router.post("/reScheduleMeetingById/:id", verifyToken, async (req, res) => {
   try {
     const { scheduleDate, location, remarks } = req.body;
 
@@ -312,6 +312,9 @@ router.post("/reScheduleMeetingById/:id", async (req, res) => {
 
     const meeting = await Meeting.findById(req.params.id);
     if (!meeting) return res.status(404).json("Meeting not found");
+
+    if (meeting.createdBy.toString() !== req.user._id)
+      return res.status(401).json("You are not allowed to do that");
 
     meeting.meetings.push({
       location,
@@ -330,10 +333,13 @@ router.post("/reScheduleMeetingById/:id", async (req, res) => {
   }
 });
 
-router.post("/conductById/:id", async (req, res) => {
+router.post("/conductById/:id", verifyToken, async (req, res) => {
   try {
     const meeting = await Meeting.findById(req.params.id);
     if (!meeting) return res.status(404).json("Meeting not found");
+
+    if (meeting.createdBy.toString() !== req.user._id)
+      return res.status(401).json("You are not allowed to do that");
 
     const { followUpId } = req.body;
 
