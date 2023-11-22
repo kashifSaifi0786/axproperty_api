@@ -9,6 +9,14 @@ const userSchema = new mongoose.Schema(
     password: { type: String, required: true },
     mobile: { type: String },
     role: { type: String, required: true },
+    notifications: [
+      {
+        message: { type: String, required: true },
+        type: { type: String, required: true },
+        seen: { type: Boolean, default: false },
+        time: { type: Date, default: Date.now() },
+      },
+    ],
   },
   { timestamps: true }
 );

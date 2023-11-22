@@ -62,8 +62,14 @@ router.post("/", verifyToken, async (req, res) => {
     }
 
     if (req.body.assign) {
-      const user = await User.findById(req.body.assign).select("name email");
+      const user = await User.findById(req.body.assign).select(
+        "name email notifications"
+      );
       if (!user) return res.status(404).json("User not found");
+
+      //adding notification
+      user.notifications.unshift({ message: "New Lead Added", type: "lead" });
+      await user.save();
 
       const mailOptions = {
         from: "mohdkashif1008@gmail.com", // Sender's email address
@@ -219,12 +225,16 @@ router.put("/leadAssignById", verifyToken, async (req, res) => {
       ],
     });
     if (!team) return res.status(401).json("Team not found");
-    const user = await User.findById(assign).select("name email");
+    const user = await User.findById(assign).select("name email notifications");
 
     const updated = await Lead.updateMany(
       { _id: { $in: leads } },
       { $set: { team, assign, status: "assign", statusInfo: "" } }
     );
+
+    //adding notification
+    user.notifications.unshift({ message: "New Lead Assigned", type: "lead" });
+    await user.save();
 
     const mailOptions = {
       from: "mohdkashif1008@gmail.com", // Sender's email address

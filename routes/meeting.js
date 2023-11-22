@@ -44,18 +44,22 @@ router.post("/", verifyToken, async (req, res) => {
     }).populate("srManager", "email");
 
     const users = await User.find({
-      _id: {
-        $in: saved.agents,
-      },
-    }).select("name email");
+      $or: [
+        { _id: team.srManager._id },
+        {
+          _id: {
+            $in: saved.agents,
+          },
+        },
+      ],
+    }).select("name email notifications");
 
     let emails = [];
-    if (team) {
-      emails.push(team.srManager.email);
-    }
 
-    users.forEach((user) => {
+    users.forEach(async (user) => {
       emails.push(user.email);
+      user.notifications.unshift({ message: "New Meeting", type: "meeting" });
+      await user.save();
     });
 
     const mailOptions = {
@@ -320,11 +324,57 @@ router.post("/reScheduleMeetingById/:id", verifyToken, async (req, res) => {
       location,
       remarks,
       scheduleDate,
-      status: "schedule",
+      status: "reschedule",
     });
     meeting.scheduleDate = scheduleDate;
 
     await meeting.save();
+
+    //collecting users for sending email
+    const team = await Team.findOne({
+      $or: [
+        { srManager: req.user._id },
+        { manager: req.user._id },
+        { teamLead: req.user._id },
+        {
+          agents: {
+            $in: [req.user._id],
+          },
+        },
+      ],
+    });
+
+    const users = await User.find({
+      $or: [
+        { _id: team.srManager },
+        {
+          _id: {
+            $in: meeting.agents,
+          },
+        },
+      ],
+    }).select("name email notifications");
+
+    let emails = [];
+
+    users.forEach(async (user) => {
+      emails.push(user.email);
+      user.notifications.unshift({
+        message: "Meeting Rescheduled",
+        type: "meeting",
+      });
+      await user.save();
+    });
+
+    const mailOptions = {
+      from: "mohdkashif1008@gmail.com", // Sender's email address
+      to: `${emails.join(", ")}`, // Recipient's email address
+      subject: "AXP Connect",
+      text: `Meeting Rescheduled at ${
+        meeting.meetings[meeting.meetings.length - 1].location
+      } at ${meeting.meetings[meeting.meetings.length - 1].scheduleDate}`,
+    };
+    mailService(mailOptions);
 
     res.status(200).json("Meeting Reschedule");
   } catch (err) {
@@ -341,11 +391,11 @@ router.post("/conductById/:id", verifyToken, async (req, res) => {
     if (meeting.createdBy.toString() !== req.user._id)
       return res.status(401).json("You are not allowed to do that");
 
-    const { followUpId } = req.body;
+    const { followUpId, remarks } = req.body;
 
     meeting.meetings = meeting.meetings.map((meet) => {
       return meet._id.toString() === followUpId
-        ? { ...meet, status: "conducted" }
+        ? { ...meet, status: "conducted", remarks }
         : meet;
     });
 

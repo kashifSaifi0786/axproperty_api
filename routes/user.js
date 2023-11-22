@@ -219,4 +219,41 @@ router.delete("/:id", isSupAndSubAdmin, async (req, res) => {
   }
 });
 
+router.get("/getNotificationById/:id", verifyToken, async (req, res) => {
+  try {
+    const user = await User.findById(req.params.id);
+    if (user._id.toString() !== req.user._id)
+      return res.status(200).json("Unauthorized");
+    const notifications = user.notifications;
+
+    res.status(200).json(notifications);
+  } catch (err) {
+    console.log(err);
+    res.status(500).json("Internal server error");
+  }
+});
+
+router.post("/notificationSeenById/:id", verifyToken, async (req, res) => {
+  try {
+    const { notifyId } = req.body;
+    const user = await User.findById(req.params.id);
+    if (!user) return res.status(404).json("User not found");
+
+    user.notifications = user.notifications.map((notify) => {
+      if (notify._id.toString() === notifyId) {
+        return { ...notify, seen: true };
+      } else {
+        return notify;
+      }
+    });
+
+    await user.save();
+
+    res.status(200).json("Notification Seen");
+  } catch (err) {
+    console.log(err);
+    res.status(500).json("Internal server error");
+  }
+});
+
 module.exports = router;
