@@ -29,30 +29,63 @@ router.post("/", verifyToken, async (req, res) => {
 
     const saved = await meeting.save();
 
-    //collecting users for sending email
-    const team = await Team.findOne({
-      $or: [
-        { srManager: req.user._id },
-        { manager: req.user._id },
-        { teamLead: req.user._id },
-        {
-          agents: {
-            $in: [req.user._id],
-          },
-        },
-      ],
-    }).populate("srManager", "email");
+    //populate to find lead assign
+    const meetingWithLead = await saved.populate("lead");
+    //email and notifications section
+    const team =
+      req.user.role === "sup_admin" || req.user.role === "sub_admin"
+        ? await Team.findOne({
+            $or: [
+              // for self
+              { srManager: meetingWithLead.lead.assign },
+              { manager: meetingWithLead.lead.assign },
+              { teamLead: meetingWithLead.lead.assign },
+              // for non self
+              {
+                agents: {
+                  $in: saved.agents,
+                },
+              },
+            ],
+          })
+        : await Team.findOne({
+            $or: [
+              { srManager: req.user._id },
+              { manager: req.user._id },
+              { teamLead: req.user._id },
+              {
+                agents: {
+                  $in: [...saved.agents, req.user._id],
+                },
+              },
+            ],
+          });
 
-    const users = await User.find({
-      $or: [
-        { _id: team.srManager._id },
-        {
-          _id: {
-            $in: saved.agents,
-          },
-        },
-      ],
-    }).select("name email notifications");
+    const users =
+      team && !saved.self
+        ? await User.find({
+            $or: [
+              { _id: team.srManager },
+              { _id: saved.createdBy },
+              {
+                _id: {
+                  $in: saved.agents,
+                },
+              },
+            ],
+          }).select("name email notifications")
+        : team && saved.self && meetingWithLead.lead
+        ? await User.find({
+            $or: [
+              { _id: team.srManager },
+              { _id: meetingWithLead.lead.assign },
+            ],
+          }).select("name email notifications")
+        : await User.find({
+            _id: {
+              $in: saved.agents,
+            },
+          }).select("name email notifications");
 
     let emails = [];
 
@@ -346,7 +379,7 @@ router.post("/reScheduleMeetingById/:id", verifyToken, async (req, res) => {
 
     const users = await User.find({
       $or: [
-        { _id: team.srManager },
+        { _id: team ? team.srManager : meeting.createdBy },
         {
           _id: {
             $in: meeting.agents,
