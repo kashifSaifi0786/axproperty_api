@@ -10,9 +10,16 @@ router.post("/", verifyToken, async (req, res) => {
 
   //needs to change status to new
   try {
-    if (req.user.role === "sup_admin" || req.user.role === "sub_admin") {
-      const { data, assign, srManager } = req.body;
+    const { data, assign, srManager } = req.body;
 
+    //find user
+    const user = await User.findById(req.body.assign).select(
+      "name email notifications"
+    );
+    if (!user) return res.status(404).json("User not found");
+
+    //admin section
+    if (req.user.role === "sup_admin" || req.user.role === "sub_admin") {
       //find team
       const team = await Team.findOne({
         $and: [
@@ -46,7 +53,9 @@ router.post("/", verifyToken, async (req, res) => {
           status: "new",
         });
       }
-    } else {
+    }
+    //other than admin section
+    else {
       const { data } = req.body;
 
       if (data instanceof Array) {
@@ -61,24 +70,35 @@ router.post("/", verifyToken, async (req, res) => {
       }
     }
 
-    if (req.body.assign) {
-      const user = await User.findById(req.body.assign).select(
-        "name email notifications"
-      );
-      if (!user) return res.status(404).json("User not found");
+    //if operation not successfull
+    if (!lead) return res.status(401).json("Something went wrong");
 
-      //adding notification
-      user.notifications.unshift({ message: "New Lead Added", type: "lead" });
-      await user.save();
+    user.notifications.unshift({
+      message: `${
+        lead instanceof Array
+          ? lead.length > 1
+            ? lead.length + " " + "New Leads Assigned"
+            : "New Lead Assigned"
+          : "New Lead Assigned"
+      }`,
+      type: "Lead",
+    });
 
-      const mailOptions = {
-        from: "mohdkashif1008@gmail.com", // Sender's email address
-        to: user.email, // Recipient's email address
-        subject: "AXP Connect",
-        text: `New Lead Assigned`,
-      };
-      mailService(mailOptions);
-    }
+    await user.save();
+
+    const mailOptions = {
+      from: "mohdkashif1008@gmail.com", // Sender's email address
+      to: user.email, // Recipient's email address
+      subject: "AXP Connect",
+      text: `${
+        lead instanceof Array
+          ? lead.length > 1
+            ? lead.length + " " + "New Leads Assigned"
+            : "New Lead Assigned"
+          : "New Lead Assigned"
+      }`,
+    };
+    mailService(mailOptions);
 
     res.status(201).json(lead);
   } catch (err) {
@@ -211,6 +231,9 @@ router.put("/leadAssignById", verifyToken, async (req, res) => {
   const { assign, srManager, leads } = req.body;
 
   try {
+    const user = await User.findById(assign).select("name email notifications");
+    if (!user) return res.status(404).json("User not found");
+
     const team = await Team.findOne({
       $and: [
         { srManager },
@@ -225,7 +248,24 @@ router.put("/leadAssignById", verifyToken, async (req, res) => {
       ],
     });
     if (!team) return res.status(401).json("Team not found");
-    const user = await User.findById(assign).select("name email notifications");
+
+    const lds = await Lead.find({ _id: { $in: leads } });
+
+    lds.forEach(async (lead) => {
+      lead.team = team;
+      lead.assign = assign;
+      lead.status = "assign";
+      lead.statusInfo = "";
+
+      await lead.save();
+    });
+
+    user.notifications.unshift({
+      message: `${
+        leads.length > 1 ? leads.length + " " + "New Leads" : "New Lead"
+      } Assigned`,
+      type: "Lead",
+    });
 
     const updated = await Lead.updateMany(
       { _id: { $in: leads } },
@@ -233,14 +273,23 @@ router.put("/leadAssignById", verifyToken, async (req, res) => {
     );
 
     //adding notification
-    user.notifications.unshift({ message: "New Lead Assigned", type: "lead" });
+    // leads.forEach(async (lead) => {
+    //   user.notifications.unshift({
+    //     message: `New Lead Assigned ${lead.clientName}`,
+    //     type: "Lead",
+    //     dataId: lead,
+    //   });
+    // });
     await user.save();
 
+    //if you want multiple email then paste in loop
     const mailOptions = {
       from: "mohdkashif1008@gmail.com", // Sender's email address
       to: user.email, // Recipient's email address
       subject: "AXP Connect",
-      text: `New Lead Assigned`,
+      text: `${
+        leads.length > 1 ? leads.length + " " + "New Leads" : "New Lead"
+      } Assigned`,
     };
     mailService(mailOptions);
 

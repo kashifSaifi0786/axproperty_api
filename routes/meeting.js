@@ -91,7 +91,11 @@ router.post("/", verifyToken, async (req, res) => {
 
     users.forEach(async (user) => {
       emails.push(user.email);
-      user.notifications.unshift({ message: "New Meeting", type: "meeting" });
+      user.notifications.unshift({
+        message: `Meeting Scheduled at ${saved.meetings[0].location} at ${saved.scheduleDate}`,
+        type: "Meeting",
+        dataId: meeting._id.toString(),
+      });
       await user.save();
     });
 
@@ -99,7 +103,7 @@ router.post("/", verifyToken, async (req, res) => {
       from: "mohdkashif1008@gmail.com", // Sender's email address
       to: `${emails.join(", ")}`, // Recipient's email address
       subject: "AXP Connect",
-      text: `Meeting scheduled at ${saved.meetings[0].location} at ${saved.scheduleDate}`,
+      text: `Meeting Scheduled at ${saved.meetings[0].location} at ${saved.scheduleDate}`,
     };
     mailService(mailOptions);
 
@@ -353,16 +357,6 @@ router.post("/reScheduleMeetingById/:id", verifyToken, async (req, res) => {
     if (meeting.createdBy.toString() !== req.user._id)
       return res.status(401).json("You are not allowed to do that");
 
-    meeting.meetings.push({
-      location,
-      remarks,
-      scheduleDate,
-      status: "reschedule",
-    });
-    meeting.scheduleDate = scheduleDate;
-
-    await meeting.save();
-
     //collecting users for sending email
     const team = await Team.findOne({
       $or: [
@@ -388,13 +382,25 @@ router.post("/reScheduleMeetingById/:id", verifyToken, async (req, res) => {
       ],
     }).select("name email notifications");
 
+    //saving meeting
+    meeting.meetings.push({
+      location,
+      remarks,
+      scheduleDate,
+      status: "reschedule",
+    });
+    meeting.scheduleDate = scheduleDate;
+
+    await meeting.save();
+
     let emails = [];
 
     users.forEach(async (user) => {
       emails.push(user.email);
       user.notifications.unshift({
-        message: "Meeting Rescheduled",
-        type: "meeting",
+        message: `Meeting Rescheduled at ${location} at ${scheduleDate}`,
+        type: "Meeting",
+        dataId: meeting._id.toString(),
       });
       await user.save();
     });
@@ -403,9 +409,7 @@ router.post("/reScheduleMeetingById/:id", verifyToken, async (req, res) => {
       from: "mohdkashif1008@gmail.com", // Sender's email address
       to: `${emails.join(", ")}`, // Recipient's email address
       subject: "AXP Connect",
-      text: `Meeting Rescheduled at ${
-        meeting.meetings[meeting.meetings.length - 1].location
-      } at ${meeting.meetings[meeting.meetings.length - 1].scheduleDate}`,
+      text: `Meeting Rescheduled at ${location} at ${scheduleDate}`,
     };
     mailService(mailOptions);
 

@@ -1,6 +1,7 @@
 const router = require("express").Router();
 const Booking = require("../model/booking");
 const Team = require("../model/team");
+const User = require("../model/user");
 const upload = require("../middleware/upload");
 const dataUri = require("../utils/dataUri");
 const {
@@ -9,6 +10,7 @@ const {
   isSupAdmin,
 } = require("../middleware/access");
 const cloudinary = require("cloudinary").v2;
+const mailService = require("../mailService");
 
 router.post(
   "/",
@@ -29,6 +31,45 @@ router.post(
     try {
       const booking = new Booking(parsedData);
       booking.createdBy = req.user._id;
+      const team =
+        req.user.role !== "sup_admin" && req.user.role !== "sub_admin"
+          ? await Team.findOne({
+              $or: [
+                { srManager: req.user._id },
+                { manager: req.user._id },
+                { teamLead: req.user._id },
+                {
+                  agents: {
+                    $in: [req.user._id],
+                  },
+                },
+              ],
+            })
+          : null;
+
+      const users = team
+        ? await User.find({
+            $or: [
+              { _id: req.user._id },
+              { _id: team.srManager },
+              {
+                _id: {
+                  $in: booking.agents.map((agent) => agent._id),
+                },
+              },
+            ],
+          })
+        : await User.find({
+            $or: [
+              { _id: req.user._id },
+              {
+                _id: {
+                  $in: booking.agents.map((agent) => agent._id),
+                },
+              },
+            ],
+          });
+
       if (paymentProof && paymentProof[0]) {
         file = dataUri(paymentProof[0]);
         const { secure_url } = await cloudinary.uploader.upload(file.content, {
@@ -58,6 +99,27 @@ router.post(
         booking.visa = secure_url;
       }
       await booking.save();
+
+      let emails = [];
+
+      users.forEach(async (user) => {
+        emails.push(user.email);
+        user.notifications.unshift({
+          message: "New Booking",
+          type: "Booking",
+          dataId: booking._id.toString(),
+        });
+        await user.save();
+      });
+
+      const mailOptions = {
+        from: "mohdkashif1008@gmail.com", // Sender's email address
+        to: `${emails.join(", ")}`, // Recipient's email address
+        subject: "AXP Connect",
+        text: `New Booking`,
+      };
+      mailService(mailOptions);
+
       res.status(200).json("Booking saved successfully");
     } catch (error) {
       console.log(error);

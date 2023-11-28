@@ -13,8 +13,9 @@ const userSchema = new mongoose.Schema(
       {
         message: { type: String, required: true },
         type: { type: String, required: true },
+        dataId: { type: String },
         seen: { type: Boolean, default: false },
-        time: { type: Date, default: Date.now() },
+        time: { type: Date, default: Date.now },
       },
     ],
   },
