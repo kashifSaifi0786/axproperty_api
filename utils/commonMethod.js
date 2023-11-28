@@ -8,6 +8,16 @@ function generatePassword() {
   return val;
 }
 
+function publicIdGenerator(url) {
+  const splitArr = url.split("/");
+  const folder = splitArr[splitArr.length - 2];
+  const publicId = splitArr[splitArr.length - 1];
+  const publicIdWithoutExt = publicId.substring(0, publicId.indexOf("."));
+
+  return [folder, publicIdWithoutExt];
+}
+
 module.exports = {
   generatePassword,
+  publicIdGenerator,
 };

@@ -11,6 +11,7 @@ const {
 } = require("../middleware/access");
 const cloudinary = require("cloudinary").v2;
 const mailService = require("../mailService");
+const { publicIdGenerator } = require("../utils/commonMethod");
 
 router.post(
   "/",
@@ -214,6 +215,94 @@ router.get("/", verifyToken, async (req, res) => {
     res.status(500).json("Internal server error");
   }
 });
+
+router.post(
+  "/updateBookingById/:id",
+  [
+    upload.fields([
+      { name: "paymentProof", maxCount: 1 },
+      { name: "passport", maxCount: 1 },
+      { name: "emiratesID", maxCount: 1 },
+      { name: "visa", maxCount: 1 },
+    ]),
+    verifyToken,
+  ],
+  async (req, res) => {
+    const { data } = req.body;
+    const { paymentProof, passport, emiratesID, visa } = req.files;
+    const parsedData = JSON.parse(data);
+
+    try {
+      const booking = await Booking.findById(req.params.id);
+
+      if (
+        (req.user.role !== "sup_admin" &&
+          req.user.role !== "sub_admin" &&
+          booking.createdBy.toString() !== req.user._id) ||
+        booking.status === "approved"
+      )
+        return res.status(403).json("You are not allowed to do that");
+
+      booking.$set(parsedData);
+      if (passport && passport[0]) {
+        const [folder, publicId] = publicIdGenerator(booking.passport);
+
+        file = dataUri(passport[0]);
+        const { secure_url } = await cloudinary.uploader.upload(file.content, {
+          public_id: `${folder}/${publicId}`,
+          overwrite: true,
+        });
+        booking.passport = secure_url;
+        console.log(booking.passport);
+      }
+      if (emiratesID && emiratesID[0]) {
+        const [folder, publicId] = publicIdGenerator(booking.emiratesID);
+
+        file = dataUri(emiratesID[0]);
+        const { secure_url } = await cloudinary.uploader.upload(file.content, {
+          public_id: `${folder}/${publicId}`,
+          overwrite: true,
+        });
+        booking.emiratesID = secure_url;
+      }
+      if (visa && visa[0]) {
+        const [folder, publicId] = publicIdGenerator(booking.visa);
+
+        file = dataUri(visa[0]);
+        const { secure_url } = await cloudinary.uploader.upload(file.content, {
+          public_id: `${folder}/${publicId}`,
+          overwrite: true,
+        });
+        booking.visa = secure_url;
+      }
+      if (paymentProof && paymentProof[0]) {
+        let folder, publicId;
+        if (booking.paymentProof) {
+          folder = publicIdGenerator(booking.paymentProof)[0];
+          publicId = publicIdGenerator(booking.paymentProof)[1];
+        }
+
+        file = dataUri(paymentProof[0]);
+        const { secure_url } = booking.paymentProof
+          ? await cloudinary.uploader.upload(file.content, {
+              public_id: `${folder}/${publicId}`,
+              overwrite: true,
+            })
+          : await cloudinary.uploader.upload(file.content, {
+              folder: "Payment Proof",
+            });
+
+        booking.paymentProof = secure_url;
+      }
+
+      await booking.save();
+      res.status(200).json("Booking updated successfully");
+    } catch (err) {
+      console.log(err);
+      res.status(500).json("Internal server error");
+    }
+  }
+);
 
 router.post(
   "/bookingApprovedById/:id",
