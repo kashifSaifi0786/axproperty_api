@@ -8,6 +8,13 @@ function generatePassword() {
   return val;
 }
 
+function uniqueId(previosId = "AXP0001") {
+  const lastNumber = previosId.split("P")[1];
+  const updatedNumber = (parseInt(lastNumber) + 1).toString();
+
+  return `AXP${updatedNumber.padStart(4, 0)}`;
+}
+
 function publicIdGenerator(url) {
   const splitArr = url.split("/");
   const folder = splitArr[splitArr.length - 2];
@@ -20,4 +27,5 @@ function publicIdGenerator(url) {
 module.exports = {
   generatePassword,
   publicIdGenerator,
+  uniqueId,
 };

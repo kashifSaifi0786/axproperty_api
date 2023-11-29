@@ -2,7 +2,7 @@ const router = require("express").Router();
 const Team = require("../model/team");
 const CryptoJs = require("crypto-js");
 const User = require("../model/user");
-const { generatePassword } = require("../utils/commonMethod");
+const { generatePassword, uniqueId } = require("../utils/commonMethod");
 const { isSupAndSubAdmin, verifyToken } = require("../middleware/access");
 const jwt = require("jsonwebtoken");
 const mailService = require("../mailService");
@@ -18,11 +18,16 @@ router.post("/", isSupAndSubAdmin, async (req, res) => {
     if (existingUser) return res.status(401).json("Email Already exists.");
 
     const genPas = generatePassword();
+    const lastUser = await User.find().sort({ createdAt: -1 }).limit(1);
+    const customId = uniqueId(
+      lastUser.length > 0 ? lastUser[0].customId : "AXP0001"
+    );
 
     const user = new User({
       email,
       role,
       name,
+      customId,
       password: CryptoJs.AES.encrypt(genPas, process.env.PAS_SEC).toString(),
     });
 
