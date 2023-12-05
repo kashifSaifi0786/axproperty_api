@@ -13,7 +13,7 @@ router.post("/", verifyToken, async (req, res) => {
     const { data, assign, srManager } = req.body;
 
     //find user
-    const user = await User.findById(req.body.assign).select(
+    const user = await User.findById(assign ? assign : req.user._id).select(
       "name email notifications"
     );
     if (!user) return res.status(404).json("User not found");

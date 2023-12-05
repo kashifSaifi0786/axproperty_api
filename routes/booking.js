@@ -413,4 +413,66 @@ router.post("/deleteBookingsById", isSupAdmin, async (req, res) => {
   }
 });
 
+// router.get("/getCommissionData", async (req, res) => {
+//   try {
+//     const monthlyCommission = await Booking.aggregate([
+//       {
+//         $group: {
+//           _id: {
+//             year: { $year: "$createdAt" },
+//             month: { $month: "$createdAt" },
+//           },
+//           totalCommission: { $sum: "$commission" },
+//         },
+//       },
+//       {
+//         $project: {
+//           _id: 0,
+//           year: "$_id.year",
+//           month: "$_id.month",
+//           totalCommission: 1,
+//         },
+//       },
+//       {
+//         $sort: {
+//           year: 1,
+//           month: 1,
+//         },
+//       },
+//     ]);
+
+//     // Get yearly commission data
+//     const yearlyCommission = await Booking.aggregate([
+//       {
+//         $group: {
+//           _id: {
+//             year: { $year: "$createdAt" },
+//           },
+//           totalCommission: { $sum: "$commission" },
+//         },
+//       },
+//       {
+//         $project: {
+//           _id: 0,
+//           year: "$_id.year",
+//           totalCommission: 1,
+//         },
+//       },
+//       {
+//         $sort: {
+//           year: 1,
+//         },
+//       },
+//     ]);
+
+//     console.log("Monthly Commission:", monthlyCommission);
+//     console.log("Yearly Commission:", yearlyCommission);
+
+//     res.status(200).json("Success");
+//   } catch (err) {
+//     console.log(err);
+//     res.status(500).json("Internal server error");
+//   }
+// });
+
 module.exports = router;
