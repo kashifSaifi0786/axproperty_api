@@ -349,8 +349,6 @@ router.put("/leadUpdateById/:id", verifyToken, async (req, res) => {
       }
 
       await lead.save();
-
-      F;
     } else {
       const updated = await Lead.findByIdAndUpdate(req.params.id, {
         $set: {

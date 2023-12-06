@@ -413,57 +413,84 @@ router.post("/deleteBookingsById", isSupAdmin, async (req, res) => {
   }
 });
 
-// router.get("/getCommissionData", async (req, res) => {
+// router.get("/getCommissionData", verifyToken, async (req, res) => {
+//   const commonMonthlyPipeline = [
+//     {
+//       $group: {
+//         _id: {
+//           year: { $year: "$createdAt" },
+//           month: { $month: "$createdAt" },
+//         },
+//         totalCommission: { $sum: "$commission" },
+//       },
+//     },
+//     {
+//       $project: {
+//         _id: 0,
+//         year: "$_id.year",
+//         month: "$_id.month",
+//         totalCommission: 1,
+//       },
+//     },
+//     {
+//       $sort: {
+//         year: 1,
+//         month: 1,
+//       },
+//     },
+//   ];
+
+//   const commonYearlyPipeline = [
+//     {
+//       $group: {
+//         _id: {
+//           year: { $year: "$createdAt" },
+//         },
+//         totalCommission: { $sum: "$commission" },
+//       },
+//     },
+//     {
+//       $project: {
+//         _id: 0,
+//         year: "$_id.year",
+//         totalCommission: 1,
+//       },
+//     },
+//     {
+//       $sort: {
+//         year: 1,
+//       },
+//     },
+//   ];
+//   // commonMonthlyPipeline.unshift({ $match: {} });
+//   console.log(req.user.role);
+//   if (req.user.role === "sup_admin" || req.user.role === "sub_admin") {
+//   } else if(req.user.role === 'sr_manager'){
+//     const teams = await Team.find({ srManager: req.user._id });
+
+//       let ids = [];
+//       ids.push(req.user._id);
+
+//       //itrate over teams and get unique users
+//       teams.forEach((team) => {
+//         if (!ids.includes(team.manager)) {
+//           ids.push(team.manager);
+//         }
+//         if (!ids.includes(team.teamLead)) {
+//           ids.push(team.teamLead);
+//         }
+//         team.agents.forEach((agent) => {
+//           if (!ids.includes(agent)) {
+//             ids.push(agent);
+//           }
+//         });
+//       });
+//   }
 //   try {
-//     const monthlyCommission = await Booking.aggregate([
-//       {
-//         $group: {
-//           _id: {
-//             year: { $year: "$createdAt" },
-//             month: { $month: "$createdAt" },
-//           },
-//           totalCommission: { $sum: "$commission" },
-//         },
-//       },
-//       {
-//         $project: {
-//           _id: 0,
-//           year: "$_id.year",
-//           month: "$_id.month",
-//           totalCommission: 1,
-//         },
-//       },
-//       {
-//         $sort: {
-//           year: 1,
-//           month: 1,
-//         },
-//       },
-//     ]);
+//     const monthlyCommission = await Booking.aggregate(commonMonthlyPipeline);
 
 //     // Get yearly commission data
-//     const yearlyCommission = await Booking.aggregate([
-//       {
-//         $group: {
-//           _id: {
-//             year: { $year: "$createdAt" },
-//           },
-//           totalCommission: { $sum: "$commission" },
-//         },
-//       },
-//       {
-//         $project: {
-//           _id: 0,
-//           year: "$_id.year",
-//           totalCommission: 1,
-//         },
-//       },
-//       {
-//         $sort: {
-//           year: 1,
-//         },
-//       },
-//     ]);
+//     const yearlyCommission = await Booking.aggregate(commonYearlyPipeline);
 
 //     console.log("Monthly Commission:", monthlyCommission);
 //     console.log("Yearly Commission:", yearlyCommission);
