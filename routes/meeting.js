@@ -100,7 +100,7 @@ router.post("/", verifyToken, async (req, res) => {
     });
 
     const mailOptions = {
-      from: "mohdkashif1008@gmail.com", // Sender's email address
+      from: process.env.SMTP_EMAIL, // Sender's email address
       to: `${emails.join(", ")}`, // Recipient's email address
       subject: "AXP Connect",
       text: `Meeting Scheduled at ${saved.meetings[0].location} at ${saved.scheduleDate}`,
@@ -406,7 +406,7 @@ router.post("/reScheduleMeetingById/:id", verifyToken, async (req, res) => {
     });
 
     const mailOptions = {
-      from: "mohdkashif1008@gmail.com", // Sender's email address
+      from: process.env.SMTP_EMAIL, // Sender's email address
       to: `${emails.join(", ")}`, // Recipient's email address
       subject: "AXP Connect",
       text: `Meeting Rescheduled at ${location} at ${scheduleDate}`,

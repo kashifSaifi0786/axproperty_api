@@ -2,7 +2,11 @@ const router = require("express").Router();
 const Lead = require("../model/lead");
 const Team = require("../model/team");
 const User = require("../model/user");
-const { verifyToken, isSupAndSubAdmin } = require("../middleware/access");
+const {
+  verifyToken,
+  isSupAndSubAdmin,
+  isSupAdmin,
+} = require("../middleware/access");
 const mailService = require("../mailService");
 
 router.post("/", verifyToken, async (req, res) => {
@@ -87,7 +91,7 @@ router.post("/", verifyToken, async (req, res) => {
     await user.save();
 
     const mailOptions = {
-      from: "mohdkashif1008@gmail.com", // Sender's email address
+      from: process.env.SMTP_EMAIL, // Sender's email address
       to: user.email, // Recipient's email address
       subject: "AXP Connect",
       text: `${
@@ -284,7 +288,7 @@ router.put("/leadAssignById", verifyToken, async (req, res) => {
 
     //if you want multiple email then paste in loop
     const mailOptions = {
-      from: "mohdkashif1008@gmail.com", // Sender's email address
+      from: process.env.SMTP_EMAIL, // Sender's email address
       to: user.email, // Recipient's email address
       subject: "AXP Connect",
       text: `${
@@ -315,51 +319,63 @@ router.post("/deleteLeadsByIds", isSupAndSubAdmin, async (req, res) => {
   }
 });
 
-router.put("/leadUpdateById/:id", verifyToken, async (req, res) => {
+router.put("/leadUpdateById/:id", isSupAdmin, async (req, res) => {
   try {
     const { data, assign, srManager } = req.body;
-    if (req.user.role === "sup_admin" || req.user.role === "sub_admin") {
-      const lead = await Lead.findById(req.params.id).populate("team");
+    const lead = await Lead.findById(req.params.id).populate("team");
 
-      lead.name = data.name;
-      lead.clientName = data.clientName;
-      lead.clientMobile = data.clientMobile;
-      lead.clientEmail = data.clientEmail;
-      lead.whatsapp = data.whatsapp;
-      lead.type = data.type;
+    lead.name = data.name;
+    lead.clientName = data.clientName;
+    lead.clientMobile = data.clientMobile;
+    lead.clientEmail = data.clientEmail;
+    lead.whatsapp = data.whatsapp;
+    lead.type = data.type;
 
-      if (lead.team.srManager != srManager) {
-        const team = await Team.findOne({
-          $and: [
-            { srManager },
-            {
-              $or: [
-                { srManager: assign },
-                { manager: assign },
-                { teamLead: assign },
-                { agents: { $in: [assign] } },
-              ],
-            },
-          ],
-        });
-        if (!team) return res.status(401).json("Team not found");
-
-        lead.team = team._id;
-        lead.assign = srManager;
-      }
-
-      await lead.save();
-    } else {
-      const updated = await Lead.findByIdAndUpdate(req.params.id, {
-        $set: {
-          status: req.body.status,
-          statusInfo: req.body.statusInfo,
-          comments: req.body.comments,
-        },
+    if (lead.team.srManager != srManager) {
+      const team = await Team.findOne({
+        $and: [
+          { srManager },
+          {
+            $or: [
+              { srManager: assign },
+              { manager: assign },
+              { teamLead: assign },
+              { agents: { $in: [assign] } },
+            ],
+          },
+        ],
       });
+      if (!team) return res.status(401).json("Team not found");
+
+      lead.team = team._id;
+      lead.assign = srManager;
     }
 
+    await lead.save();
+
     res.status(200).json("Lead Updated successfully");
+  } catch (err) {
+    console.log(err);
+    res.status(500).json("Internal server error");
+  }
+});
+
+router.post("/statusUpdateById/:id", verifyToken, async (req, res) => {
+  try {
+    const lead = await Lead.findById(req.params.id);
+
+    if (
+      req.user.role !== "sup_admin" &&
+      req.user._id !== lead.assign.toString()
+    ) {
+      return res.status(403).json("You are not allowed to do that");
+    }
+    lead.status = req.body.status;
+    lead.statusInfo = req.body.statusInfo;
+    lead.comments = req.body.comments;
+
+    await lead.save();
+    res.status(200).json("Lead updated successfully");
   } catch (err) {
     console.log(err);
     res.status(500).json("Internal server error");

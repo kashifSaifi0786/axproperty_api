@@ -116,7 +116,7 @@ router.post(
       });
 
       const mailOptions = {
-        from: "mohdkashif1008@gmail.com", // Sender's email address
+        from: process.env.SMTP_EMAIL, // Sender's email address
         to: `${emails.join(", ")}`, // Recipient's email address
         subject: "AXP Connect",
         text: `New Booking`,

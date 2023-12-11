@@ -3,7 +3,11 @@ const Team = require("../model/team");
 const CryptoJs = require("crypto-js");
 const User = require("../model/user");
 const { generatePassword, uniqueId } = require("../utils/commonMethod");
-const { isSupAndSubAdmin, verifyToken } = require("../middleware/access");
+const {
+  isSupAndSubAdmin,
+  verifyToken,
+  isSupAdmin,
+} = require("../middleware/access");
 const jwt = require("jsonwebtoken");
 const mailService = require("../mailService");
 
@@ -32,8 +36,9 @@ router.post("/", isSupAndSubAdmin, async (req, res) => {
     });
 
     await user.save();
+    console.log(process.env.SMTP_EMAIL);
     const mailOptions = {
-      from: "mohdkashif1008@gmail.com", // Sender's email address
+      from: process.env.SMTP_EMAIL, // Sender's email address
       to: email, // Recipient's email address
       subject: "AXP Connect",
       text: `Your creadentials for login is email: ${email}, password: ${genPas}`,
@@ -145,7 +150,7 @@ router.post("/forgetPassword", async (req, res) => {
     );
 
     const mailOptions = {
-      from: "mohdkashif1008@gmail.com", // Sender's email address
+      from: process.env.SMTP_EMAIL, // Sender's email address
       to: email, // Recipient's email address
       subject: "AXP Connect",
       text: `${process.env.CLIENT_URL}/auth/forget?token=${token}`,
@@ -186,25 +191,41 @@ router.post("/setPassword", async (req, res) => {
   });
 });
 
-//changes needed
-router.put("/:id", verifyToken, async (req, res) => {
+router.post("/userUpdateById/:id", isSupAndSubAdmin, async (req, res) => {
   const { name, email, role } = req.body;
 
   if (!name || !email || !role)
     return res.status(401).json("Fields are required.");
 
   try {
-    const updatedUser = await User.findByIdAndUpdate(
-      req.params.id,
-      {
-        $set: {
-          name,
-          email,
-          role,
-        },
-      },
-      { new: true }
-    );
+    const user = await User.findById(req.params.id);
+
+    if (user.email !== email) {
+      const genPas = generatePassword();
+
+      user.name = name;
+      user.email = email;
+      user.role = role;
+      user.password = CryptoJs.AES.encrypt(
+        genPas,
+        process.env.PAS_SEC
+      ).toString();
+
+      await user.save();
+
+      const mailOptions = {
+        from: process.env.SMTP_EMAIL, // Sender's email address
+        to: email, // Recipient's email address
+        subject: "AXP Connect",
+        text: `Your creadentials for login is email: ${email}, password: ${genPas}`,
+      };
+      mailService(mailOptions);
+    } else {
+      user.name = name;
+      user.role = role;
+
+      await user.save();
+    }
 
     return res.status(201).json("User updated succesfully");
   } catch (err) {

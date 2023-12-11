@@ -1,17 +1,18 @@
 const nodemailer = require("nodemailer");
+const dotenv = require("dotenv");
+dotenv.config();
 
 const transporter = nodemailer.createTransport({
   host: "smtp.gmail.com",
-  port: 587,
-  secure: false, // TLS
+  port: 465,
+  secure: true, // TLS
   auth: {
-    user: "support@gleampay.com",
-    pass: "grrdiiuwxgyjiooa",
+    user: process.env.SMTP_EMAIL,
+    pass: process.env.SMTP_EMAIL_PASS,
   },
 });
 
 // Send the email
-
 const sender = (mailOptions) => {
   transporter.sendMail(mailOptions, (error, info) => {
     if (error) {
