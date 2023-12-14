@@ -87,12 +87,15 @@ router.post("/", verifyToken, async (req, res) => {
             },
           }).select("name email notifications");
 
+    const date = new Date(saved.scheduleDate);
     let emails = [];
 
     users.forEach(async (user) => {
       emails.push(user.email);
       user.notifications.unshift({
-        message: `Meeting Scheduled at ${saved.meetings[0].location} at ${saved.scheduleDate}`,
+        message: `Meeting Scheduled at ${
+          saved.meetings[0].location
+        } at ${date.toLocaleString("en-US")}`,
         type: "Meeting",
         dataId: meeting._id.toString(),
       });
@@ -103,7 +106,9 @@ router.post("/", verifyToken, async (req, res) => {
       from: process.env.SMTP_EMAIL, // Sender's email address
       to: `${emails.join(", ")}`, // Recipient's email address
       subject: "AXP Connect",
-      text: `Meeting Scheduled at ${saved.meetings[0].location} at ${saved.scheduleDate}`,
+      text: `Meeting Scheduled at ${
+        saved.meetings[0].location
+      } at ${date.toLocaleString("en-US")}`,
     };
     mailService(mailOptions);
 
@@ -394,11 +399,14 @@ router.post("/reScheduleMeetingById/:id", verifyToken, async (req, res) => {
     await meeting.save();
 
     let emails = [];
+    const date = new Date(scheduleDate);
 
     users.forEach(async (user) => {
       emails.push(user.email);
       user.notifications.unshift({
-        message: `Meeting Rescheduled at ${location} at ${scheduleDate}`,
+        message: `Meeting Rescheduled at ${location} at ${date.toLocaleString(
+          "en-US"
+        )}`,
         type: "Meeting",
         dataId: meeting._id.toString(),
       });
@@ -409,7 +417,9 @@ router.post("/reScheduleMeetingById/:id", verifyToken, async (req, res) => {
       from: process.env.SMTP_EMAIL, // Sender's email address
       to: `${emails.join(", ")}`, // Recipient's email address
       subject: "AXP Connect",
-      text: `Meeting Rescheduled at ${location} at ${scheduleDate}`,
+      text: `Meeting Rescheduled at ${location} at ${date.toLocaleString(
+        "en-US"
+      )}`,
     };
     mailService(mailOptions);
 

@@ -10,10 +10,10 @@ const meetingsCheck = async () => {
   meetings.forEach(async (meet) => {
     const schDate = new Date(meet.scheduleDate);
     const dateNow = new Date(Date.now());
-    const diffTime = Math.abs(schDate - dateNow);
+    const diffTime = schDate - dateNow;
     const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-    console.log(diffDays);
-    if (diffDays === 3) {
+
+    if (diffDays === 3 || diffDays === 1) {
       const team = await Team.findOne({
         $or: [
           { srManager: meet.createdBy },
@@ -34,6 +34,8 @@ const meetingsCheck = async () => {
       }).select("name email");
 
       let emails = [];
+      const date = new Date(meet.scheduleDate);
+
       if (team) {
         emails.push(team.srManager.email);
       }
@@ -41,18 +43,20 @@ const meetingsCheck = async () => {
       users.forEach((user) => {
         emails.push(user.email);
       });
-
+      console.log(emails);
       const mailOptions = {
         from: "mohdkashif1008@gmail.com", // Sender's email address
         to: `${emails.join(", ")}`, // Recipient's email address
-        subject: "AXP Connect",
-        text: `Meeting scheduled at ${meet.locationMeeting} at ${meet.scheduleDate}`,
+        subject: "Meeting Reminder",
+        text: `Meeting scheduled at ${
+          meet.meetings[meet.meetings.length - 1].location
+        } at ${date.toLocaleString("en-US")}`,
       };
       mailService(mailOptions);
     }
   });
 };
 
-cron.schedule("*/30 * * * * *", meetingsCheck);
+cron.schedule("0 10 * * * *", meetingsCheck);
 
 module.exports = cron;
