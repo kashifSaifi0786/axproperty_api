@@ -84,17 +84,22 @@ router.get("/", verifyToken, async (req, res) => {
         if (!ids.includes(team.teamLead)) {
           ids.push(team.teamLead);
         }
-        team.agents.forEach((agent) => {
-          if (!ids.includes(agent)) {
-            ids.push(agent);
-          }
-        });
+        // team.agents.forEach((agent) => {
+        //   if (!ids.includes(agent)) {
+        //     ids.push(agent);
+        //   }
+        // });
       });
 
       users = await User.find({
-        _id: {
-          $in: ids,
-        },
+        $or: [
+          { role: "agent" },
+          {
+            _id: {
+              $in: ids,
+            },
+          },
+        ],
       }).select("-password");
     }
 

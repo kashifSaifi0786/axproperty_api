@@ -402,6 +402,24 @@ router.post(
 
 router.post("/deleteBookingsById", isSupAdmin, async (req, res) => {
   try {
+    const bookings = await Booking.find({
+      _id: {
+        $in: req.body,
+      },
+    });
+
+    const imageUrls = bookings.flatMap((booking) => [
+      booking.paymentProof,
+      booking.passport,
+      booking.emiratesID,
+      booking.visa,
+    ]);
+
+    for (const image of imageUrls) {
+      const [folder, publicId] = publicIdGenerator(image);
+      await cloudinary.uploader.destroy(`${folder}/${publicId}`);
+    }
+
     await Booking.deleteMany({
       _id: {
         $in: req.body,
