@@ -95,7 +95,13 @@ router.post("/", verifyToken, async (req, res) => {
       user.notifications.unshift({
         message: `Meeting Scheduled at ${
           saved.meetings[0].location
-        } at ${date.toLocaleString("en-US")}`,
+        } at ${date.toLocaleString("en-US", {
+          month: "2-digit",
+          day: "2-digit",
+          year: "numeric",
+          hour: "2-digit",
+          minute: "2-digit",
+        })}`,
         type: "Meeting",
         dataId: meeting._id.toString(),
       });
@@ -108,7 +114,13 @@ router.post("/", verifyToken, async (req, res) => {
       subject: "AXP Connect",
       text: `Meeting Scheduled at ${
         saved.meetings[0].location
-      } at ${date.toLocaleString("en-US")}`,
+      } at ${date.toLocaleString("en-US", {
+        month: "2-digit",
+        day: "2-digit",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+      })}`,
     };
     mailService(mailOptions);
 
@@ -405,7 +417,14 @@ router.post("/reScheduleMeetingById/:id", verifyToken, async (req, res) => {
       emails.push(user.email);
       user.notifications.unshift({
         message: `Meeting Rescheduled at ${location} at ${date.toLocaleString(
-          "en-US"
+          "en-US",
+          {
+            month: "2-digit",
+            day: "2-digit",
+            year: "numeric",
+            hour: "2-digit",
+            minute: "2-digit",
+          }
         )}`,
         type: "Meeting",
         dataId: meeting._id.toString(),
@@ -418,7 +437,14 @@ router.post("/reScheduleMeetingById/:id", verifyToken, async (req, res) => {
       to: `${emails.join(", ")}`, // Recipient's email address
       subject: "AXP Connect",
       text: `Meeting Rescheduled at ${location} at ${date.toLocaleString(
-        "en-US"
+        "en-US",
+        {
+          month: "2-digit",
+          day: "2-digit",
+          year: "numeric",
+          hour: "2-digit",
+          minute: "2-digit",
+        }
       )}`,
     };
     mailService(mailOptions);
@@ -431,6 +457,8 @@ router.post("/reScheduleMeetingById/:id", verifyToken, async (req, res) => {
 });
 
 router.post("/conductById/:id", verifyToken, async (req, res) => {
+  const date = new Date();
+
   try {
     const meeting = await Meeting.findById(req.params.id);
     if (!meeting) return res.status(404).json("Meeting not found");
@@ -440,11 +468,21 @@ router.post("/conductById/:id", verifyToken, async (req, res) => {
 
     const { followUpId, remarks } = req.body;
 
-    meeting.meetings = meeting.meetings.map((meet) => {
-      return meet._id.toString() === followUpId
-        ? { ...meet, status: "conducted", remarks }
-        : meet;
-    });
+    // meeting.meetings = meeting.meetings.map((meet) => {
+    //   return meet._id.toString() === followUpId
+    //     ? { ...meet, status: "conducted", remarks }
+    //     : meet;
+    // });
+    const followUp = meeting.meetings[meeting.meetings.length - 1];
+
+    if (
+      followUp._id.toString() !== followUpId ||
+      date.toDateString() !== followUp.scheduleDate.toDateString()
+    ) {
+      return res.status(403).json("You are trying to conduct wrong meeting");
+    }
+    const conducted = { ...followUp._doc, status: "conducted", remarks };
+    meeting.meetings[meeting.meetings.length - 1] = conducted;
 
     await meeting.save();
 
