@@ -5,8 +5,11 @@ const User = require("../model/user");
 const { verifyToken, isSupAdmin } = require("../middleware/access");
 const { meetingValdation } = require("../utils/validations");
 const mailService = require("../mailService");
+const socket = require("../socket");
 
 router.post("/", verifyToken, async (req, res) => {
+  const connection = socket.connection();
+
   try {
     const { error } = meetingValdation.validate(req.body);
     if (error) {
@@ -122,6 +125,10 @@ router.post("/", verifyToken, async (req, res) => {
         minute: "2-digit",
       })}`,
     };
+
+    if (connection) {
+      connection.globalEmit("Add Meeting");
+    }
     mailService(mailOptions);
 
     res.status(201).json("Meeting saved successfully");
@@ -294,6 +301,8 @@ router.get("/", verifyToken, async (req, res) => {
 });
 
 router.put("/updateMeetingById/:id", isSupAdmin, async (req, res) => {
+  const connection = socket.connection();
+
   // const { error } = meetingValdation.validate(req.body);
   // if (error) {
   //   return res.status(401).json(error.details[0].message);
@@ -353,6 +362,9 @@ router.put("/updateMeetingById/:id", isSupAdmin, async (req, res) => {
       await meeting.save();
     }
 
+    if (connection) {
+      connection.globalEmit("Update Meeting");
+    }
     res.status(200).json("Meeting updated successfully");
   } catch (err) {
     console.log(err);
@@ -361,6 +373,8 @@ router.put("/updateMeetingById/:id", isSupAdmin, async (req, res) => {
 });
 
 router.post("/reScheduleMeetingById/:id", verifyToken, async (req, res) => {
+  const connection = socket.connection();
+
   try {
     const { scheduleDate, location, remarks } = req.body;
 
@@ -447,6 +461,10 @@ router.post("/reScheduleMeetingById/:id", verifyToken, async (req, res) => {
         }
       )}`,
     };
+
+    if (connection) {
+      connection.globalEmit("Update Meeting");
+    }
     mailService(mailOptions);
 
     res.status(200).json("Meeting Reschedule");
@@ -458,6 +476,7 @@ router.post("/reScheduleMeetingById/:id", verifyToken, async (req, res) => {
 
 router.post("/conductById/:id", verifyToken, async (req, res) => {
   const date = new Date();
+  const connection = socket.connection();
 
   try {
     const meeting = await Meeting.findById(req.params.id);
@@ -485,6 +504,9 @@ router.post("/conductById/:id", verifyToken, async (req, res) => {
     meeting.meetings[meeting.meetings.length - 1] = conducted;
 
     await meeting.save();
+    if (connection) {
+      connection.globalEmit("Update Meeting");
+    }
 
     res.status(200).json("Meeting conducted");
   } catch (err) {
@@ -494,6 +516,8 @@ router.post("/conductById/:id", verifyToken, async (req, res) => {
 });
 
 router.post("/deleteMeetingsById", isSupAdmin, async (req, res) => {
+  const connection = socket.connection();
+
   try {
     await Meeting.deleteMany({
       _id: {
@@ -501,6 +525,9 @@ router.post("/deleteMeetingsById", isSupAdmin, async (req, res) => {
       },
     });
 
+    if (connection) {
+      connection.globalEmit("Delete Meeting");
+    }
     res.status(200).json("Meetings deleted successfully");
   } catch (err) {
     console.log(err);

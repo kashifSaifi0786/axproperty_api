@@ -14,6 +14,7 @@ const mailService = require("../mailService");
 const { publicIdGenerator } = require("../utils/commonMethod");
 const mongoose = require("mongoose");
 const ObjectId = mongoose.Types.ObjectId;
+const socket = require("../socket");
 
 router.post(
   "/",
@@ -30,6 +31,7 @@ router.post(
     const { data } = req.body;
     const { paymentProof, passport, emiratesID, visa } = req.files;
     const parsedData = JSON.parse(data);
+    const connection = socket.connection();
 
     try {
       const booking = new Booking(parsedData);
@@ -121,6 +123,8 @@ router.post(
         subject: "AXP Connect",
         text: `New Booking`,
       };
+
+      connection.globalEmit("Add Booking");
       mailService(mailOptions);
 
       res.status(200).json("Booking saved successfully");
@@ -233,6 +237,7 @@ router.post(
     const { data } = req.body;
     const { paymentProof, passport, emiratesID, visa } = req.files;
     const parsedData = JSON.parse(data);
+    const connection = socket.connection();
 
     try {
       const booking = await Booking.findById(req.params.id);
@@ -298,6 +303,8 @@ router.post(
       }
 
       await booking.save();
+      connection.globalEmit("Update Booking");
+
       res.status(200).json("Booking updated successfully");
     } catch (err) {
       console.log(err);
@@ -310,6 +317,8 @@ router.post(
   "/bookingApprovedById/:id",
   isAdminAndSrManager,
   async (req, res) => {
+    const connection = socket.connection();
+
     try {
       if (req.user.role === "sr_manager") {
         const booking = await Booking.findById(req.params.id);
@@ -345,6 +354,7 @@ router.post(
         await booking.save();
       }
 
+      connection.globalEmit("Approve Booking");
       res.status(200).json("Booking Approved");
     } catch (error) {
       console.log(error);
@@ -357,6 +367,8 @@ router.post(
   "/bookingRejectedById/:id",
   isAdminAndSrManager,
   async (req, res) => {
+    const connection = socket.connection();
+
     try {
       if (req.user.role === "sr_manager") {
         const booking = await Booking.findById(req.params.id);
@@ -392,6 +404,7 @@ router.post(
         await booking.save();
       }
 
+      connection.globalEmit("Reject Booking");
       res.status(200).json("Booking Rejected");
     } catch (error) {
       console.log(error);
@@ -401,6 +414,8 @@ router.post(
 );
 
 router.post("/deleteBookingsById", isSupAdmin, async (req, res) => {
+  const connection = socket.connection();
+
   try {
     const bookings = await Booking.find({
       _id: {
@@ -426,6 +441,7 @@ router.post("/deleteBookingsById", isSupAdmin, async (req, res) => {
       },
     });
 
+    connection.globalEmit("Delete Booking");
     res.status(200).json("Bookings deleted successfully");
   } catch (err) {
     console.log(err);

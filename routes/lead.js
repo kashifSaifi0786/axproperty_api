@@ -8,9 +8,11 @@ const {
   isSupAdmin,
 } = require("../middleware/access");
 const mailService = require("../mailService");
+const socket = require("../socket");
 
 router.post("/", verifyToken, async (req, res) => {
   let lead;
+  const connection = socket.connection();
 
   //needs to change status to new
   try {
@@ -102,6 +104,9 @@ router.post("/", verifyToken, async (req, res) => {
           : "New Lead Assigned"
       }`,
     };
+    if (connection) {
+      connection.globalEmit("Add Lead", [req.user._id]);
+    }
     mailService(mailOptions);
 
     res.status(201).json(lead);
@@ -221,8 +226,14 @@ router.get("/", verifyToken, async (req, res) => {
 });
 
 router.delete("/:id", isSupAndSubAdmin, async (req, res) => {
+  const connection = socket.connection();
+
   try {
     await Lead.findByIdAndDelete(req.params.id);
+
+    if (connection) {
+      connection.globalEmit("Delete Lead", [req.user._id]);
+    }
 
     res.status(200).json("Lead successfully deleted.");
   } catch (err) {
@@ -233,6 +244,7 @@ router.delete("/:id", isSupAndSubAdmin, async (req, res) => {
 
 router.put("/leadAssignById", verifyToken, async (req, res) => {
   const { assign, srManager, leads } = req.body;
+  const connection = socket.connection();
 
   try {
     const user = await User.findById(assign).select("name email notifications");
@@ -295,6 +307,9 @@ router.put("/leadAssignById", verifyToken, async (req, res) => {
         leads.length > 1 ? leads.length + " " + "New Leads" : "New Lead"
       } Assigned`,
     };
+    if (connection) {
+      connection.globalEmit("Assign Lead", [req.user._id]);
+    }
     mailService(mailOptions);
 
     res.status(200).json("Leads assigned successfully");
@@ -305,12 +320,18 @@ router.put("/leadAssignById", verifyToken, async (req, res) => {
 });
 
 router.post("/deleteLeadsByIds", isSupAndSubAdmin, async (req, res) => {
+  const connection = socket.connection();
+
   try {
     const result = await Lead.deleteMany({
       _id: {
         $in: req.body,
       },
     });
+
+    if (connection) {
+      connection.globalEmit("Delete Lead", [req.user._id]);
+    }
 
     res.status(200).json("Leads deleted successfully");
   } catch (err) {
@@ -320,6 +341,8 @@ router.post("/deleteLeadsByIds", isSupAndSubAdmin, async (req, res) => {
 });
 
 router.put("/leadUpdateById/:id", isSupAdmin, async (req, res) => {
+  const connection = socket.connection();
+
   try {
     const { data, assign, srManager } = req.body;
     const lead = await Lead.findById(req.params.id).populate("team");
@@ -352,6 +375,9 @@ router.put("/leadUpdateById/:id", isSupAdmin, async (req, res) => {
     }
 
     await lead.save();
+    if (connection) {
+      connection.globalEmit("Update Lead", [req.user._id]);
+    }
 
     res.status(200).json("Lead Updated successfully");
   } catch (err) {
@@ -361,6 +387,8 @@ router.put("/leadUpdateById/:id", isSupAdmin, async (req, res) => {
 });
 
 router.post("/statusUpdateById/:id", verifyToken, async (req, res) => {
+  const connection = socket.connection();
+
   try {
     const lead = await Lead.findById(req.params.id);
 
@@ -375,6 +403,11 @@ router.post("/statusUpdateById/:id", verifyToken, async (req, res) => {
     lead.comments = req.body.comments;
 
     await lead.save();
+    console.log(connection);
+    if (connection) {
+      connection.globalEmit("Update Lead", [req.user._id]);
+    }
+
     res.status(200).json("Lead updated successfully");
   } catch (err) {
     console.log(err);

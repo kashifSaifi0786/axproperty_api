@@ -11,6 +11,7 @@ const leadRouter = require("./routes/lead");
 const meetingRouter = require("./routes/meeting");
 const bookingRouter = require("./routes/booking");
 // const dailyUpdate = require("./dailyUpdate");
+const socket = require("./socket");
 
 dotenv.config();
 
@@ -44,6 +45,8 @@ app.use("/api/booking", bookingRouter);
 const server = app.listen(PORT, () => {
   console.log(`Server running on PORT:${PORT}`);
 });
+
+socket.connect(server);
 
 // const io = require("socket.io")(server, {
 //   cors: {
