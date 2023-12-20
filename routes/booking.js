@@ -124,7 +124,9 @@ router.post(
         text: `New Booking`,
       };
 
-      connection.globalEmit("Add Booking");
+      if (connection) {
+        connection.emit("Add Booking", [req.user._id]);
+      }
       mailService(mailOptions);
 
       res.status(200).json("Booking saved successfully");
@@ -303,7 +305,9 @@ router.post(
       }
 
       await booking.save();
-      connection.globalEmit("Update Booking");
+      if (connection) {
+        connection.emit("Update Booking", [req.user._id]);
+      }
 
       res.status(200).json("Booking updated successfully");
     } catch (err) {
@@ -354,7 +358,9 @@ router.post(
         await booking.save();
       }
 
-      connection.globalEmit("Approve Booking");
+      if (connection) {
+        connection.emit("Approve Booking", [req.user._id]);
+      }
       res.status(200).json("Booking Approved");
     } catch (error) {
       console.log(error);
@@ -404,7 +410,9 @@ router.post(
         await booking.save();
       }
 
-      connection.globalEmit("Reject Booking");
+      if (connection) {
+        connection.emit("Reject Booking", [req.user._id]);
+      }
       res.status(200).json("Booking Rejected");
     } catch (error) {
       console.log(error);
@@ -441,7 +449,9 @@ router.post("/deleteBookingsById", isSupAdmin, async (req, res) => {
       },
     });
 
-    connection.globalEmit("Delete Booking");
+    if (connection) {
+      connection.emit("Delete Booking", [req.user._id]);
+    }
     res.status(200).json("Bookings deleted successfully");
   } catch (err) {
     console.log(err);

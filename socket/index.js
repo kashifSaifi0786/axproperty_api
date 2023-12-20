@@ -3,8 +3,10 @@ let connection = null;
 
 class Socket {
   socket;
+  ioGlobal;
   constructor() {
     this.socket = null;
+    this.ioGlobal = null;
   }
   connect(server) {
     const io = require("socket.io")(server, {
@@ -13,26 +15,21 @@ class Socket {
         origin: "*",
       },
     });
+    this.ioGlobal = io;
     io.on("connection", (socket) => {
       this.socket = socket;
       console.log("User connected", socket.id);
-      //create a room for broadcast
-      socket.join(config.globalRoom);
+
       socket.on("disconnect", (reason) => {
         console.log(reason);
       });
     });
   }
   emit(event, data) {
-    this.socket.emit(event, data);
-  }
-  globalEmit(event, data) {
-    if (this.socket) {
-      this.socket.to(config.globalRoom).emit(event, data);
-    } else {
-      console.error("Socket is null in globalEmit");
-    }
-    // this.socket.to(config.globalRoom).emit(event, data);
+    console.log("start");
+    console.log(data);
+    this.ioGlobal.emit(event, data);
+    console.log("end");
   }
   static init(server) {
     if (!connection) {

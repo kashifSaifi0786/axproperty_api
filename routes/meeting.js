@@ -127,7 +127,7 @@ router.post("/", verifyToken, async (req, res) => {
     };
 
     if (connection) {
-      connection.globalEmit("Add Meeting");
+      connection.emit("Add Meeting", [req.user._id]);
     }
     mailService(mailOptions);
 
@@ -363,7 +363,7 @@ router.put("/updateMeetingById/:id", isSupAdmin, async (req, res) => {
     }
 
     if (connection) {
-      connection.globalEmit("Update Meeting");
+      connection.emit("Update Meeting", [req.user._id]);
     }
     res.status(200).json("Meeting updated successfully");
   } catch (err) {
@@ -463,7 +463,7 @@ router.post("/reScheduleMeetingById/:id", verifyToken, async (req, res) => {
     };
 
     if (connection) {
-      connection.globalEmit("Update Meeting");
+      connection.emit("Update Meeting", [req.user._id]);
     }
     mailService(mailOptions);
 
@@ -505,7 +505,7 @@ router.post("/conductById/:id", verifyToken, async (req, res) => {
 
     await meeting.save();
     if (connection) {
-      connection.globalEmit("Update Meeting");
+      connection.emit("Update Meeting", [req.user._id]);
     }
 
     res.status(200).json("Meeting conducted");
@@ -526,7 +526,7 @@ router.post("/deleteMeetingsById", isSupAdmin, async (req, res) => {
     });
 
     if (connection) {
-      connection.globalEmit("Delete Meeting");
+      connection.emit("Delete Meeting", [req.user._id]);
     }
     res.status(200).json("Meetings deleted successfully");
   } catch (err) {

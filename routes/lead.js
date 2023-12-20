@@ -105,7 +105,7 @@ router.post("/", verifyToken, async (req, res) => {
       }`,
     };
     if (connection) {
-      connection.globalEmit("Add Lead", [req.user._id]);
+      connection.emit("Add Lead", [req.user._id]);
     }
     mailService(mailOptions);
 
@@ -232,7 +232,7 @@ router.delete("/:id", isSupAndSubAdmin, async (req, res) => {
     await Lead.findByIdAndDelete(req.params.id);
 
     if (connection) {
-      connection.globalEmit("Delete Lead", [req.user._id]);
+      connection.emit("Delete Lead", [req.user._id]);
     }
 
     res.status(200).json("Lead successfully deleted.");
@@ -308,7 +308,7 @@ router.put("/leadAssignById", verifyToken, async (req, res) => {
       } Assigned`,
     };
     if (connection) {
-      connection.globalEmit("Assign Lead", [req.user._id]);
+      connection.emit("Assign Lead", [req.user._id]);
     }
     mailService(mailOptions);
 
@@ -330,7 +330,7 @@ router.post("/deleteLeadsByIds", isSupAndSubAdmin, async (req, res) => {
     });
 
     if (connection) {
-      connection.globalEmit("Delete Lead", [req.user._id]);
+      connection.emit("Delete Lead", [req.user._id]);
     }
 
     res.status(200).json("Leads deleted successfully");
@@ -376,7 +376,7 @@ router.put("/leadUpdateById/:id", isSupAdmin, async (req, res) => {
 
     await lead.save();
     if (connection) {
-      connection.globalEmit("Update Lead", [req.user._id]);
+      connection.emit("Update Lead", [req.user._id]);
     }
 
     res.status(200).json("Lead Updated successfully");
@@ -403,9 +403,8 @@ router.post("/statusUpdateById/:id", verifyToken, async (req, res) => {
     lead.comments = req.body.comments;
 
     await lead.save();
-    console.log(connection);
     if (connection) {
-      connection.globalEmit("Update Lead", [req.user._id]);
+      connection.emit("Update Lead", [req.user._id]);
     }
 
     res.status(200).json("Lead updated successfully");
@@ -414,5 +413,16 @@ router.post("/statusUpdateById/:id", verifyToken, async (req, res) => {
     res.status(500).json("Internal server error");
   }
 });
+
+// router.post("/filterLeads", verifyToken, async (req, res) => {
+//   try {
+//     const leads = await Lead.aggregate([{ type: "lead" }]);
+
+//     res.status(200).json(leads);
+//   } catch (err) {
+//     console.log(err);
+//     res.status(500).json("Internal server error");
+//   }
+// });
 
 module.exports = router;
