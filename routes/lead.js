@@ -8,6 +8,8 @@ const {
   isSupAdmin,
 } = require("../middleware/access");
 const mailService = require("../mailService");
+const mongoose = require("mongoose");
+const ObjectId = mongoose.Types.ObjectId;
 const socket = require("../socket");
 
 router.post("/", verifyToken, async (req, res) => {
@@ -414,15 +416,192 @@ router.post("/statusUpdateById/:id", verifyToken, async (req, res) => {
   }
 });
 
-// router.post("/filterLeads", verifyToken, async (req, res) => {
-//   try {
-//     const leads = await Lead.aggregate([{ type: "lead" }]);
+router.post("/filterLeads", verifyToken, async (req, res) => {
+  const { type, startDate, endDate, srManager, manager, teamLead, agent } =
+    req.body;
+  const match = [];
+  const userIds = [];
 
-//     res.status(200).json(leads);
-//   } catch (err) {
-//     console.log(err);
-//     res.status(500).json("Internal server error");
-//   }
-// });
+  match.push({
+    $match: {
+      createdAt: { $gte: new Date(startDate), $lte: new Date(endDate) },
+    },
+  });
+  if (type) {
+    match.push({
+      $match: {
+        type,
+      },
+    });
+  }
+  console.log(req.user);
+
+  try {
+    if (req.user.role === "sup_admin" || req.user.role === "sub_admin") {
+      if (agent) {
+        userIds.push(new ObjectId(agent));
+      } else if (teamLead) {
+        userIds.push(new ObjectId(teamLead));
+      } else if (manager) {
+        userIds.push(new ObjectId(manager));
+      } else if (srManager) {
+        userIds.push(new ObjectId(srManager));
+      }
+
+      console.log(userIds);
+      if (userIds.length > 0) {
+        match.push({
+          $match: {
+            assign: {
+              $in: userIds,
+            },
+          },
+        });
+      }
+    } else if (req.user.role === "sr_manager") {
+      const usersInTeam = [];
+      usersInTeam.push(req.user._id);
+      const teams = await Team.aggregate([
+        {
+          $match: {
+            srManager: new ObjectId(req.user._id),
+          },
+        },
+      ]);
+
+      teams.forEach((team) => {
+        if (!usersInTeam.includes(team.manager.toString())) {
+          usersInTeam.push(team.manager.toString());
+        }
+        if (!usersInTeam.includes(team.teamLead.toString())) {
+          usersInTeam.push(team.teamLead.toString());
+        }
+        team.agents.map((agent) => {
+          if (!usersInTeam.includes(agent.toString())) {
+            usersInTeam.push(agent.toString());
+          }
+        });
+      });
+
+      if (agent) {
+        if (usersInTeam.includes(agent)) {
+          userIds.push(new ObjectId(agent));
+        }
+      } else if (teamLead) {
+        if (usersInTeam.includes(teamLead)) {
+          userIds.push(new ObjectId(teamLead));
+        }
+      } else if (manager) {
+        if (usersInTeam.includes(manager)) {
+          userIds.push(new ObjectId(manager));
+        }
+      } else {
+        usersInTeam.forEach((user) => userIds.push(new ObjectId(user)));
+      }
+      match.push({
+        $match: {
+          assign: {
+            $in: userIds,
+          },
+        },
+      });
+    } else if (req.user.role === "manager") {
+      const usersInTeam = [];
+      usersInTeam.push(req.user._id);
+      const teams = await Team.aggregate([
+        {
+          $match: {
+            manager: new ObjectId(req.user._id),
+          },
+        },
+      ]);
+
+      teams.forEach((team) => {
+        if (!usersInTeam.includes(team.teamLead.toString())) {
+          usersInTeam.push(team.teamLead.toString());
+        }
+        team.agents.map((agent) => {
+          if (!usersInTeam.includes(agent.toString())) {
+            usersInTeam.push(agent.toString());
+          }
+        });
+      });
+
+      if (agent) {
+        if (usersInTeam.includes(agent)) {
+          userIds.push(new ObjectId(agent));
+        }
+      } else if (teamLead) {
+        console.log("team lead");
+        if (usersInTeam.includes(teamLead)) {
+          userIds.push(new ObjectId(teamLead));
+        }
+      } else {
+        usersInTeam.forEach((user) => userIds.push(new ObjectId(user)));
+      }
+      match.push({
+        $match: {
+          assign: {
+            $in: userIds,
+          },
+        },
+      });
+    } else if (req.user.role === "team_lead") {
+      const usersInTeam = [];
+      usersInTeam.push(req.user._id);
+
+      const teams = await Team.aggregate([
+        {
+          $match: {
+            teamLead: new ObjectId(req.user._id),
+          },
+        },
+      ]);
+
+      teams.forEach((team) => {
+        team.agents.map((agent) => {
+          if (!usersInTeam.includes(agent.toString())) {
+            usersInTeam.push(agent.toString());
+          }
+        });
+      });
+
+      if (agent) {
+        if (usersInTeam.includes(agent)) {
+          userIds.push(new ObjectId(agent));
+        }
+      } else {
+        usersInTeam.forEach((user) => userIds.push(new ObjectId(user)));
+      }
+      match.push({
+        $match: {
+          assign: {
+            $in: userIds,
+          },
+        },
+      });
+    } else if (req.user.role === "agent") {
+      match.push({
+        $match: {
+          assign: new ObjectId(req.user._id),
+        },
+      });
+    }
+
+    match.push({
+      $sort: {
+        createdAt: -1,
+      },
+    });
+    console.log(match);
+
+    const leads = await Lead.aggregate(match);
+
+    res.status(200).json(leads);
+  } catch (err) {
+    console.log(err);
+    res.status(500).json("Internal server error");
+  }
+});
 
 module.exports = router;
