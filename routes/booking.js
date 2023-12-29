@@ -141,7 +141,7 @@ router.get("/", verifyToken, async (req, res) => {
   try {
     let bookings = [];
 
-    if (req.user.role === "sup_admin" || req.user.role === "sup_admin") {
+    if (req.user.role === "sup_admin" || req.user.role === "sub_admin") {
       bookings = await Booking.find()
         .populate("meeting")
         .sort({ createdAt: -1 });
