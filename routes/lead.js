@@ -417,8 +417,16 @@ router.post("/statusUpdateById/:id", verifyToken, async (req, res) => {
 });
 
 router.post("/filterLeads", verifyToken, async (req, res) => {
-  const { type, startDate, endDate, srManager, manager, teamLead, agent } =
-    req.body;
+  const {
+    type,
+    startDate,
+    status,
+    endDate,
+    srManager,
+    manager,
+    teamLead,
+    agent,
+  } = req.body;
   const match = [];
 
   match.push({
@@ -430,6 +438,9 @@ router.post("/filterLeads", verifyToken, async (req, res) => {
 
   if (type) {
     match.push({ type });
+  }
+  if (status) {
+    match.push({ status });
   }
 
   try {

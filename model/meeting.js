@@ -7,6 +7,7 @@ const meetingSchema = new mongoose.Schema(
     clientAddress: { type: "string", required: true },
     productPitch: { type: "string", required: true },
     scheduleDate: Date,
+    otp: { type: "string" },
     // locationMeeting: { type: "string", required: true },
     self: { type: "boolean", default: false },
     // status: { type: "string" },

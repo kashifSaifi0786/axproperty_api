@@ -1,10 +1,13 @@
 const router = require("express").Router();
+const Lead = require("../model/lead");
 const Meeting = require("../model/meeting");
 const Team = require("../model/team");
 const User = require("../model/user");
 const { verifyToken, isSupAdmin } = require("../middleware/access");
+const jwt = require("jsonwebtoken");
 const { meetingValdation } = require("../utils/validations");
 const mailService = require("../mailService");
+const { generateOTP } = require("../utils/commonMethod");
 const mongoose = require("mongoose");
 const ObjectId = mongoose.Types.ObjectId;
 const socket = require("../socket");
@@ -16,6 +19,12 @@ router.post("/", verifyToken, async (req, res) => {
     const { error } = meetingValdation.validate(req.body);
     if (error) {
       return res.status(401).json(error.details[0].message);
+    }
+
+    const lead = await Lead.findById(req.body.lead);
+
+    if (!lead) {
+      return res.status(403).json("Lead not found");
     }
 
     const meeting = new Meeting({
@@ -35,20 +44,20 @@ router.post("/", verifyToken, async (req, res) => {
     const saved = await meeting.save();
 
     //populate to find lead assign
-    const meetingWithLead = await saved.populate("lead");
+    // const meetingWithLead = await saved.populate("lead");
     //email and notifications section
     const team =
       req.user.role === "sup_admin" || req.user.role === "sub_admin"
         ? await Team.findOne({
             $or: [
               // for self
-              { srManager: meetingWithLead.lead.assign },
-              { manager: meetingWithLead.lead.assign },
-              { teamLead: meetingWithLead.lead.assign },
+              { srManager: lead.assign },
+              { manager: lead.assign },
+              { teamLead: lead.assign },
               // for non self
               {
                 agents: {
-                  $in: saved.agents,
+                  $in: [lead.assign],
                 },
               },
             ],
@@ -60,7 +69,7 @@ router.post("/", verifyToken, async (req, res) => {
               { teamLead: req.user._id },
               {
                 agents: {
-                  $in: [...saved.agents, req.user._id],
+                  $in: [req.user._id],
                 },
               },
             ],
@@ -79,12 +88,9 @@ router.post("/", verifyToken, async (req, res) => {
               },
             ],
           }).select("name email notifications")
-        : team && saved.self && meetingWithLead.lead
+        : team && saved.self
         ? await User.find({
-            $or: [
-              { _id: team.srManager },
-              { _id: meetingWithLead.lead.assign },
-            ],
+            $or: [{ _id: team.srManager }, { _id: lead.assign }],
           }).select("name email notifications")
         : await User.find({
             _id: {
@@ -116,7 +122,7 @@ router.post("/", verifyToken, async (req, res) => {
     const mailOptions = {
       from: process.env.SMTP_EMAIL, // Sender's email address
       to: `${emails.join(", ")}`, // Recipient's email address
-      subject: "AXP Connect",
+      subject: "Meeting Schedule",
       text: `Meeting Scheduled at ${
         saved.meetings[0].location
       } at ${date.toLocaleString("en-US", {
@@ -302,6 +308,81 @@ router.get("/", verifyToken, async (req, res) => {
   }
 });
 
+router.post("/meetingOtpGenerate/:id", verifyToken, async (req, res) => {
+  const date = new Date();
+
+  // const { followUpId } = req.body;
+
+  try {
+    const meeting = await Meeting.findById(req.params.id).populate("lead");
+    if (!meeting) return res.status(404).json("Meeting not found");
+
+    if (meeting.createdBy.toString() !== req.user._id)
+      return res.status(401).json("You are not allowed to do that");
+
+    const followUp = meeting.meetings[meeting.meetings.length - 1];
+
+    if (
+      // followUp._id.toString() !== followUpId ||
+      date.toDateString() !== followUp.scheduleDate.toDateString()
+    ) {
+      return res.status(403).json("Wrong meeting");
+    }
+
+    const otp = generateOTP();
+    meeting.otp = otp;
+
+    const clientEmail =
+      meeting.lead && meeting.lead.clientEmail ? meeting.lead.clientEmail : "";
+
+    const mailOptionsClient = {
+      from: process.env.SMTP_EMAIL, // Sender's email address
+      to: clientEmail, // Recipient's email address
+      subject: "OTP Validation",
+      text: `Meeting Rescheduled at ${
+        followUp.location
+      } at ${followUp.scheduleDate.toLocaleString("en-US", {
+        month: "2-digit",
+        day: "2-digit",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+      })}, OTP to conduct meeting is ${otp}`,
+    };
+
+    await meeting.save();
+    mailService(mailOptionsClient);
+
+    res.status(200).json("Otp generated");
+  } catch (err) {
+    console.log(err);
+    res.status(500).json("Internal server error");
+  }
+});
+
+router.post("/meetingOtpVerify/:id", verifyToken, async (req, res) => {
+  try {
+    const meeting = await Meeting.findById(req.params.id);
+    if (!meeting) return res.status(404).json("Meeting not found");
+
+    if (meeting.createdBy.toString() !== req.user._id)
+      return res.status(401).json("You are not allowed to do that");
+
+    if (meeting.otp !== req.body.otp) {
+      return res.status(403).json("Invalid OTP");
+    }
+
+    const token = jwt.sign({ id: meeting._id }, process.env.JWT_SEC, {
+      expiresIn: "5m",
+    });
+
+    return res.status(200).json({ token });
+  } catch (err) {
+    console.log(err);
+    res.status(500).json("Internal server error");
+  }
+});
+
 router.put("/updateMeetingById/:id", isSupAdmin, async (req, res) => {
   const connection = socket.connection();
 
@@ -311,36 +392,6 @@ router.put("/updateMeetingById/:id", isSupAdmin, async (req, res) => {
   // }
 
   try {
-    // if (req.user.role === "sub_admin" || req.user.role === "sub_admin") {
-    //   const { agents } = req.body;
-
-    //   const team = await Team.findOne({
-    //     agents: { $all: agents },
-    //   });
-    //   if (!team) {
-    //     return res.status(404).json("Team not found");
-    //   }
-
-    //   await Meeting.findByIdAndUpdate(req.params.id, {
-    //     $set: {
-    //       ...req.body,
-    //       team,
-    //     },
-    //   });
-    // } else if (req.user.role === "sr_manager") {
-    //   await Meeting.findByIdAndUpdate(req.params.id, {
-    //     $set: req.body,
-    //   });
-    // } else {
-    //   await Meeting.findByIdAndUpdate(req.params.id, {
-    //     $set: {
-    //       status: req.body.status,
-    //       scheduleDate: req.body.scheduleDate,
-    //       remarks: req.body.remarks,
-    //     },
-    //   });
-    // }
-
     if (req.user.role === "sup_admin") {
       const { location, scheduleDate, remarks, status, ...rest } = req.body;
 
@@ -479,42 +530,50 @@ router.post("/reScheduleMeetingById/:id", verifyToken, async (req, res) => {
 router.post("/conductById/:id", verifyToken, async (req, res) => {
   const date = new Date();
   const connection = socket.connection();
+  const { followUpId, remarks, token } = req.body;
 
-  try {
-    const meeting = await Meeting.findById(req.params.id);
-    if (!meeting) return res.status(404).json("Meeting not found");
+  if (!token) return res.status(403).json("Token not provided");
 
-    if (meeting.createdBy.toString() !== req.user._id)
-      return res.status(401).json("You are not allowed to do that");
+  jwt.verify(token, process.env.JWT_SEC, async (err, body) => {
+    if (err) return res.status(403).json("Link Expired");
 
-    const { followUpId, remarks } = req.body;
+    try {
+      if (req.params.id !== body.id)
+        return res.status(401).json("You are not allowed to do that");
 
-    // meeting.meetings = meeting.meetings.map((meet) => {
-    //   return meet._id.toString() === followUpId
-    //     ? { ...meet, status: "conducted", remarks }
-    //     : meet;
-    // });
-    const followUp = meeting.meetings[meeting.meetings.length - 1];
+      const meeting = await Meeting.findById(req.params.id);
+      if (!meeting) return res.status(404).json("Meeting not found");
 
-    if (
-      followUp._id.toString() !== followUpId ||
-      date.toDateString() !== followUp.scheduleDate.toDateString()
-    ) {
-      return res.status(403).json("You are trying to conduct wrong meeting");
+      if (meeting.createdBy.toString() !== req.user._id)
+        return res.status(401).json("You are not allowed to do that");
+
+      // meeting.meetings = meeting.meetings.map((meet) => {
+      //   return meet._id.toString() === followUpId
+      //     ? { ...meet, status: "conducted", remarks }
+      //     : meet;
+      // });
+      const followUp = meeting.meetings[meeting.meetings.length - 1];
+
+      if (
+        followUp._id.toString() !== followUpId ||
+        date.toDateString() !== followUp.scheduleDate.toDateString()
+      ) {
+        return res.status(403).json("You are trying to conduct wrong meeting");
+      }
+      const conducted = { ...followUp._doc, status: "conducted", remarks };
+      meeting.meetings[meeting.meetings.length - 1] = conducted;
+
+      await meeting.save();
+      if (connection) {
+        connection.emit("Update Meeting", [req.user._id]);
+      }
+
+      res.status(200).json("Meeting conducted");
+    } catch (err) {
+      console.log(err);
+      res.status(500).json("Internal server error");
     }
-    const conducted = { ...followUp._doc, status: "conducted", remarks };
-    meeting.meetings[meeting.meetings.length - 1] = conducted;
-
-    await meeting.save();
-    if (connection) {
-      connection.emit("Update Meeting", [req.user._id]);
-    }
-
-    res.status(200).json("Meeting conducted");
-  } catch (err) {
-    console.log(err);
-    res.status(500).json("Internal server error");
-  }
+  });
 });
 
 router.post("/deleteMeetingsById", isSupAdmin, async (req, res) => {
