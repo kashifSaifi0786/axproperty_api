@@ -6,19 +6,24 @@ router.post("/", isSupAndSubAdmin, async (req, res) => {
   const { name, srManagerId, managerId, teamLeadId, agents, createdBy } =
     req.body;
 
-  if (!name || !managerId || !teamLeadId || !createdBy) {
+  if (!name || !managerId /*|| !teamLeadId */ || !createdBy) {
     return res.status(403).json("Fields are required");
   }
 
+  let teamObj = {
+    name,
+    srManager: srManagerId,
+    manager: managerId,
+    agents,
+    createdBy,
+  };
+
+  if (teamLeadId) {
+    teamObj = { ...teamObj, teamLead: teamLeadId };
+  }
+
   try {
-    const team = new Team({
-      name,
-      srManager: srManagerId,
-      manager: managerId,
-      teamLead: teamLeadId,
-      agents,
-      createdBy,
-    });
+    const team = new Team(teamObj);
 
     await team.save();
 
@@ -83,15 +88,20 @@ router.get("/", verifyToken, async (req, res) => {
 router.put("/teamUpdateById/:id", isSupAndSubAdmin, async (req, res) => {
   const { name, srManagerId, managerId, teamLeadId, agents } = req.body;
 
+  let teamObj = {
+    name,
+    srManager: srManagerId,
+    manager: managerId,
+    agents,
+  };
+
+  if (teamLeadId) {
+    teamObj = { ...teamObj, teamLead: teamLeadId };
+  }
+
   try {
     const saved = await Team.findByIdAndUpdate(req.params.id, {
-      $set: {
-        name,
-        srManager: srManagerId,
-        manager: managerId,
-        teamLead: teamLeadId,
-        agents,
-      },
+      $set: teamObj,
     });
 
     res.status(200).json("Team updated successfully");

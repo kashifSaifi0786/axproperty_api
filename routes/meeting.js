@@ -396,15 +396,15 @@ router.put("/updateMeetingById/:id", isSupAdmin, async (req, res) => {
     if (req.user.role === "sup_admin") {
       const { location, scheduleDate, remarks, status, ...rest } = req.body;
 
-      const team = await Team.findOne({
-        agents: { $all: req.body.agents },
-      });
-      if (!team) {
-        return res.status(404).json("Team not found");
-      }
+      // const team = await Team.findOne({
+      //   agents: { $all: req.body.agents },
+      // });
+      // if (!team) {
+      //   return res.status(404).json("Team not found");
+      // }
 
       const meeting = await Meeting.findById(req.params.id);
-      meeting.$set({ ...rest, scheduleDate, team });
+      meeting.$set({ ...rest, scheduleDate });
 
       meeting.meetings[0] = {
         location,
