@@ -100,6 +100,7 @@ router.post("/", verifyToken, async (req, res) => {
 
     const date = new Date(saved.scheduleDate);
     let emails = [];
+    emails.push(lead.clientEmail);
 
     users.forEach(async (user) => {
       emails.push(user.email);
@@ -435,7 +436,7 @@ router.post("/reScheduleMeetingById/:id", verifyToken, async (req, res) => {
       return res.status(403).json("Fields are required");
     }
 
-    const meeting = await Meeting.findById(req.params.id);
+    const meeting = await Meeting.findById(req.params.id).populate("lead");
     if (!meeting) return res.status(404).json("Meeting not found");
 
     if (meeting.createdBy.toString() !== req.user._id)
@@ -479,6 +480,10 @@ router.post("/reScheduleMeetingById/:id", verifyToken, async (req, res) => {
 
     let emails = [];
     const date = new Date(scheduleDate);
+
+    if (meeting.lead && meeting.lead.clientEmail) {
+      emails.push(meeting.lead.clientEmail);
+    }
 
     users.forEach(async (user) => {
       emails.push(user.email);

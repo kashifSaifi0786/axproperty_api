@@ -5,7 +5,7 @@ const User = require("../model/user");
 const mailService = require("../mailService");
 
 const meetingsCheck = async () => {
-  const meetings = await Meeting.find();
+  const meetings = await Meeting.find().populate("lead");
   //code for node crone
   meetings.forEach(async (meet) => {
     const schDate = new Date(meet.scheduleDate);
@@ -40,23 +40,33 @@ const meetingsCheck = async () => {
         emails.push(team.srManager.email);
       }
 
+      if (meet.lead && meet.lead.clientEmail) {
+        emails.push(meet.lead.clientEmail);
+      }
+
       users.forEach((user) => {
         emails.push(user.email);
       });
       console.log(emails);
       const mailOptions = {
-        from: "mohdkashif1008@gmail.com", // Sender's email address
+        from: process.env.SMTP_EMAIL, // Sender's email address
         to: `${emails.join(", ")}`, // Recipient's email address
         subject: "Meeting Reminder",
         text: `Meeting scheduled at ${
           meet.meetings[meet.meetings.length - 1].location
-        } at ${date.toLocaleString("en-US")}`,
+        } at ${date.toLocaleString("en-US", {
+          month: "2-digit",
+          day: "2-digit",
+          year: "numeric",
+          hour: "2-digit",
+          minute: "2-digit",
+        })}`,
       };
       mailService(mailOptions);
     }
   });
 };
 
-cron.schedule("0 10 * * * *", meetingsCheck);
+cron.schedule("0 10  * * *", meetingsCheck);
 
 module.exports = cron;
