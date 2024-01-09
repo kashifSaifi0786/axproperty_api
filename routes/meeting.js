@@ -38,7 +38,7 @@ router.post("/", verifyToken, async (req, res) => {
         },
       ],
       createdBy: req.user._id,
-      agents: req.body.self ? [] : req.body.agents,
+      agents: req.body.agents,
     });
 
     const saved = await meeting.save();
@@ -75,32 +75,56 @@ router.post("/", verifyToken, async (req, res) => {
             ],
           });
 
-    const users =
-      team && !saved.self
-        ? await User.find({
-            $or: [
-              { _id: team.srManager },
-              { _id: saved.createdBy },
-              {
-                _id: {
-                  $in: saved.agents,
-                },
+    //Im updating this code if it runs find then remove the commented code.
+    // const users =
+    //   team && !saved.self
+    //     ? await User.find({
+    //         $or: [
+    //           { _id: team.srManager },
+    //           { _id: saved.createdBy },
+    //           {
+    //             _id: {
+    //               $in: saved.agents,
+    //             },
+    //           },
+    //         ],
+    //       }).select("name email notifications")
+    //     : team && saved.self
+    //     ? await User.find({
+    //         $or: [{ _id: team.srManager }, { _id: lead.assign }],
+    //       }).select("name email notifications")
+    //     : await User.find({
+    //         _id: {
+    //           $in: saved.agents,
+    //         },
+    //       }).select("name email notifications");
+    const users = team
+      ? await User.find({
+          $or: [
+            { _id: team.manager },
+            { _id: team.teamLead },
+            { _id: saved.createdBy },
+            {
+              _id: {
+                $in: saved.agents,
               },
-            ],
-          }).select("name email notifications")
-        : team && saved.self
-        ? await User.find({
-            $or: [{ _id: team.srManager }, { _id: lead.assign }],
-          }).select("name email notifications")
-        : await User.find({
-            _id: {
-              $in: saved.agents,
             },
-          }).select("name email notifications");
+          ],
+        }).select("name email notifications")
+      : await User.find({
+          $or: [
+            { _id: lead.assign },
+            { _id: saved.createdBy },
+            {
+              _id: {
+                $in: saved.agents,
+              },
+            },
+          ],
+        }).select("name email notifications");
 
     const date = new Date(saved.scheduleDate);
     let emails = [];
-    emails.push(lead.clientEmail);
 
     users.forEach(async (user) => {
       emails.push(user.email);
@@ -122,7 +146,8 @@ router.post("/", verifyToken, async (req, res) => {
 
     const mailOptions = {
       from: process.env.SMTP_EMAIL, // Sender's email address
-      to: `${emails.join(", ")}`, // Recipient's email address
+      to: lead.clientEmail, // Recipient's email address
+      cc: `${emails.join(", ")}`,
       subject: "Meeting Schedule",
       text: `Meeting Scheduled at ${
         saved.meetings[0].location
@@ -283,9 +308,21 @@ router.get("/", verifyToken, async (req, res) => {
         .sort({ createdAt: -1 });
 
       const teamMeetings = await Meeting.find({
-        agents: {
-          $in: [req.user._id],
-        },
+        $and: [
+          {
+            $or: [
+              { createdBy: req.user._id },
+              {
+                agents: {
+                  $in: [req.user._id],
+                },
+              },
+            ],
+          },
+          {
+            self: false,
+          },
+        ],
       })
         .populate({
           path: "lead",
@@ -458,7 +495,8 @@ router.post("/reScheduleMeetingById/:id", verifyToken, async (req, res) => {
 
     const users = await User.find({
       $or: [
-        { _id: team ? team.srManager : meeting.createdBy },
+        { _id: team ? team.manager : meeting.createdBy },
+        { _id: team ? team.teamLead : meeting.createdBy },
         {
           _id: {
             $in: meeting.agents,
@@ -479,10 +517,11 @@ router.post("/reScheduleMeetingById/:id", verifyToken, async (req, res) => {
     await meeting.save();
 
     let emails = [];
+    let clientMail = "";
     const date = new Date(scheduleDate);
 
     if (meeting.lead && meeting.lead.clientEmail) {
-      emails.push(meeting.lead.clientEmail);
+      clientMail = meeting.lead.clientEmail;
     }
 
     users.forEach(async (user) => {
@@ -506,7 +545,8 @@ router.post("/reScheduleMeetingById/:id", verifyToken, async (req, res) => {
 
     const mailOptions = {
       from: process.env.SMTP_EMAIL, // Sender's email address
-      to: `${emails.join(", ")}`, // Recipient's email address
+      to: clientMail,
+      cc: `${emails.join(", ")}`, // Recipient's email address
       subject: "AXP Connect",
       text: `Meeting Rescheduled at ${location} at ${date.toLocaleString(
         "en-US",
@@ -807,9 +847,17 @@ router.post("/filterMeetings", verifyToken, async (req, res) => {
         $and: [
           ...match,
           {
-            agents: {
-              $in: [req.user._id],
-            },
+            $or: [
+              { createdBy: req.user._id },
+              {
+                agents: {
+                  $in: [req.user._id],
+                },
+              },
+            ],
+          },
+          {
+            self: false,
           },
         ],
       })

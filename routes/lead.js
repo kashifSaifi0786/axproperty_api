@@ -601,7 +601,7 @@ router.post("/filterLeads", verifyToken, async (req, res) => {
       lead = [...selfLeads, ...modified];
     } else if (req.user.role === "agent") {
       lead = await Lead.find({
-        $or: [...match, { assign: req.user._id }],
+        $and: [...match, { assign: req.user._id }],
       })
         .populate("team")
         .populate("assign", "name role")
