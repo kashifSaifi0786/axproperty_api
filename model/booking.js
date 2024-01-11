@@ -22,6 +22,8 @@ const bookingSchema = new mongoose.Schema(
     commission: Number,
     date: Date,
     inputStatus: String,
+    paymentStatus: String,
+    remarks: String,
     status: {
       type: "string",
       default: "pending",
