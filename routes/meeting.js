@@ -157,7 +157,6 @@ I hope this message finds you well. We are excited to extend an invitation for a
         {
           hour: "2-digit",
           minute: "2-digit",
-          timeZone: "Asia/Calcutta",
         }
       )} in ${
         saved.meetings[0].location
