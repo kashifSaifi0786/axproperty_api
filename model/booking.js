@@ -31,9 +31,13 @@ const bookingSchema = new mongoose.Schema(
     relationshipManager: String,
 
     paymentProof: String,
+    paymentProof2: String,
     passport: String,
+    passport2: String,
     emiratesID: String,
+    emiratesID2: String,
     visa: String,
+    visa2: String,
 
     createdBy: {
       type: mongoose.Schema.Types.ObjectId,

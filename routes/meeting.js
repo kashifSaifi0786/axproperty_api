@@ -148,16 +148,45 @@ router.post("/", verifyToken, async (req, res) => {
       from: process.env.SMTP_EMAIL, // Sender's email address
       to: lead.clientEmail, // Recipient's email address
       cc: `${emails.join(", ")}`,
-      subject: "Meeting Schedule",
-      text: `Meeting Scheduled at ${
+      subject: `Meeting Invitation - ${lead.clientName} and ${req.user.name}`,
+      text: `
+Dear ${lead.clientName},
+
+I hope this message finds you well. We are excited to extend an invitation for a meeting on ${date.toLocaleDateString()} at ${date.toLocaleTimeString(
+        "en-US",
+        {
+          hour: "2-digit",
+          minute: "2-digit",
+        }
+      )} in ${
         saved.meetings[0].location
-      } at ${date.toLocaleString("en-US", {
-        month: "2-digit",
+      }. Your insights and feedback are invaluable to us, and we believe this meeting will be a great opportunity to align our goals and ensure a successful collaboration.
+
+Meeting Details:
+
+Date: ${date.toLocaleDateString("en-US", {
         day: "2-digit",
-        year: "numeric",
+        month: "2-digit",
+        year: "2-digit",
+      })}
+Time: ${date.toLocaleDateString()} at ${date.toLocaleTimeString("en-US", {
         hour: "2-digit",
         minute: "2-digit",
-      })}`,
+      })}
+Location: ${saved.meetings[0].location}
+
+We are committed to ensuring that this meeting is productive and meaningful. Your participation is crucial for the success of our collaboration, and we look forward to your insights and contributions.
+
+Please confirm your attendance
+
+Thank you, and we look forward to meeting with you.
+
+Best regards,
+AX Property Real Estate Broker LLC
+.
+.
+Meeting Invitation
+      `,
     };
 
     if (connection) {
@@ -372,20 +401,24 @@ router.post("/meetingOtpGenerate/:id", verifyToken, async (req, res) => {
 
     const clientEmail =
       meeting.lead && meeting.lead.clientEmail ? meeting.lead.clientEmail : "";
+    const clientName =
+      meeting.lead && meeting.lead.clientName ? meeting.lead.clientName : "";
 
     const mailOptionsClient = {
       from: process.env.SMTP_EMAIL, // Sender's email address
       to: clientEmail, // Recipient's email address
       subject: "OTP Validation",
-      text: `Meeting Rescheduled at ${
-        followUp.location
-      } at ${followUp.scheduleDate.toLocaleString("en-US", {
-        month: "2-digit",
-        day: "2-digit",
-        year: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-      })}, OTP to conduct meeting is ${otp}`,
+      text: `
+Hello ${clientName},
+
+Thank you for joining the meeting with our agents. To ensure the security of your meeting, we have generated a one-time password (OTP) for verification.
+
+Your OTP is: ${otp}
+
+Please give this OTP to our agent to confirm your presence in the meeting. If you have any issue please feel free to contact our support (+971555075487)
+Thank you,
+AX Property
+      `,
     };
 
     await meeting.save();

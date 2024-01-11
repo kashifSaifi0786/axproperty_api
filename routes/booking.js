@@ -14,6 +14,7 @@ const mailService = require("../mailService");
 const { publicIdGenerator } = require("../utils/commonMethod");
 const mongoose = require("mongoose");
 const ObjectId = mongoose.Types.ObjectId;
+const uploadImage = require("../utils/uploadImage");
 const socket = require("../socket");
 
 router.post(
@@ -21,15 +22,28 @@ router.post(
   [
     upload.fields([
       { name: "paymentProof", maxCount: 1 },
+      { name: "paymentProof2", maxCount: 1 },
       { name: "passport", maxCount: 1 },
+      { name: "passport2", maxCount: 1 },
       { name: "emiratesID", maxCount: 1 },
+      { name: "emiratesID2", maxCount: 1 },
       { name: "visa", maxCount: 1 },
+      { name: "visa2", maxCount: 1 },
     ]),
     verifyToken,
   ],
   async (req, res) => {
     const { data } = req.body;
-    const { paymentProof, passport, emiratesID, visa } = req.files;
+    const {
+      paymentProof,
+      paymentProof2,
+      passport,
+      passport2,
+      emiratesID,
+      emiratesID2,
+      visa,
+      visa2,
+    } = req.files;
     const parsedData = JSON.parse(data);
     const connection = socket.connection();
 
@@ -56,7 +70,7 @@ router.post(
         ? await User.find({
             $or: [
               { _id: req.user._id },
-              { _id: team.srManager },
+              // { _id: team.srManager },
               {
                 _id: {
                   $in: booking.agents.map((agent) => agent._id),
@@ -76,36 +90,54 @@ router.post(
           });
 
       if (paymentProof && paymentProof[0]) {
-        file = dataUri(paymentProof[0]);
-        const { secure_url } = await cloudinary.uploader.upload(file.content, {
-          folder: "Payment Proof",
+        const secure_url = await uploadImage(paymentProof[0], {
+          folder: "Payment_Proof",
         });
         booking.paymentProof = secure_url;
       }
+      if (paymentProof2 && paymentProof2[0]) {
+        const secure_url = await uploadImage(paymentProof2[0], {
+          folder: "Payment_Proof",
+        });
+        booking.paymentProof2 = secure_url;
+      }
       if (passport && passport[0]) {
-        file = dataUri(passport[0]);
-        const { secure_url } = await cloudinary.uploader.upload(file.content, {
+        const secure_url = await uploadImage(passport[0], {
           folder: "Passport",
         });
         booking.passport = secure_url;
       }
+      if (passport2 && passport2[0]) {
+        const secure_url = await uploadImage(passport2[0], {
+          folder: "Passport",
+        });
+        booking.passport2 = secure_url;
+      }
       if (emiratesID && emiratesID[0]) {
-        file = dataUri(emiratesID[0]);
-        const { secure_url } = await cloudinary.uploader.upload(file.content, {
-          folder: "Emirates ID",
+        const secure_url = await uploadImage(emiratesID[0], {
+          folder: "Emirates_ID",
         });
         booking.emiratesID = secure_url;
       }
-      if (visa && visa[0]) {
-        file = dataUri(visa[0]);
-        const { secure_url } = await cloudinary.uploader.upload(file.content, {
-          folder: "Visa",
+      if (emiratesID2 && emiratesID2[0]) {
+        const secure_url = await uploadImage(emiratesID2[0], {
+          folder: "Emirates_ID",
         });
+        booking.emiratesID2 = secure_url;
+      }
+      if (visa && visa[0]) {
+        const secure_url = await uploadImage(visa[0], { folder: "Visa" });
         booking.visa = secure_url;
       }
+      if (visa2 && visa2[0]) {
+        const secure_url = await uploadImage(visa2[0], { folder: "Visa" });
+        booking.visa2 = secure_url;
+      }
+
       await booking.save();
 
       let emails = [];
+      emails.push("ahilsaif573@gmail.com");
 
       users.forEach(async (user) => {
         emails.push(user.email);
@@ -229,15 +261,28 @@ router.post(
   [
     upload.fields([
       { name: "paymentProof", maxCount: 1 },
+      { name: "paymentProof2", maxCount: 1 },
       { name: "passport", maxCount: 1 },
+      { name: "passport2", maxCount: 1 },
       { name: "emiratesID", maxCount: 1 },
+      { name: "emiratesID2", maxCount: 1 },
       { name: "visa", maxCount: 1 },
+      { name: "visa2", maxCount: 1 },
     ]),
     verifyToken,
   ],
   async (req, res) => {
     const { data } = req.body;
-    const { paymentProof, passport, emiratesID, visa } = req.files;
+    const {
+      paymentProof,
+      paymentProof2,
+      passport,
+      passport2,
+      emiratesID,
+      emiratesID2,
+      visa,
+      visa2,
+    } = req.files;
     const parsedData = JSON.parse(data);
     const connection = socket.connection();
 
@@ -253,37 +298,128 @@ router.post(
         return res.status(403).json("You are not allowed to do that");
 
       booking.$set(parsedData);
+
+      //passport update
       if (passport && passport[0]) {
-        const [folder, publicId] = publicIdGenerator(booking.passport);
+        let folder, publicId;
+        if (booking.passport) {
+          folder = publicIdGenerator(booking.passport)[0];
+          publicId = publicIdGenerator(booking.passport)[1];
+        }
 
-        file = dataUri(passport[0]);
-        const { secure_url } = await cloudinary.uploader.upload(file.content, {
-          public_id: `${folder}/${publicId}`,
-          overwrite: true,
-        });
+        const secure_url = booking.passport
+          ? await uploadImage(passport[0], {
+              public_id: `${folder}/${publicId}`,
+              overwrite: true,
+            })
+          : await uploadImage(passport[0], {
+              folder: "Passport",
+            });
+
         booking.passport = secure_url;
-        console.log(booking.passport);
       }
-      if (emiratesID && emiratesID[0]) {
-        const [folder, publicId] = publicIdGenerator(booking.emiratesID);
 
-        file = dataUri(emiratesID[0]);
-        const { secure_url } = await cloudinary.uploader.upload(file.content, {
-          public_id: `${folder}/${publicId}`,
-          overwrite: true,
-        });
+      //passport2 update
+      if (passport2 && passport2[0]) {
+        let folder, publicId;
+        if (booking.passport2) {
+          folder = publicIdGenerator(booking.passport2)[0];
+          publicId = publicIdGenerator(booking.passport2)[1];
+        }
+
+        const secure_url = booking.passport2
+          ? await uploadImage(passport2[0], {
+              public_id: `${folder}/${publicId}`,
+              overwrite: true,
+            })
+          : await uploadImage(passport2[0], {
+              folder: "Passport",
+            });
+
+        booking.passport2 = secure_url;
+      }
+
+      //emiratesID update
+      if (emiratesID && emiratesID[0]) {
+        let folder, publicId;
+        if (booking.emiratesID) {
+          folder = publicIdGenerator(booking.emiratesID)[0];
+          publicId = publicIdGenerator(booking.emiratesID)[1];
+        }
+
+        const secure_url = booking.emiratesID
+          ? await uploadImage(emiratesID[0], {
+              public_id: `${folder}/${publicId}`,
+              overwrite: true,
+            })
+          : await uploadImage(emiratesID[0], {
+              folder: "Emirates_ID",
+            });
+
         booking.emiratesID = secure_url;
       }
-      if (visa && visa[0]) {
-        const [folder, publicId] = publicIdGenerator(booking.visa);
 
-        file = dataUri(visa[0]);
-        const { secure_url } = await cloudinary.uploader.upload(file.content, {
-          public_id: `${folder}/${publicId}`,
-          overwrite: true,
-        });
+      //emiratesID2 update
+      if (emiratesID2 && emiratesID2[0]) {
+        let folder, publicId;
+        if (booking.emiratesID2) {
+          folder = publicIdGenerator(booking.emiratesID2)[0];
+          publicId = publicIdGenerator(booking.emiratesID2)[1];
+        }
+
+        const secure_url = booking.emiratesID2
+          ? await uploadImage(emiratesID2[0], {
+              public_id: `${folder}/${publicId}`,
+              overwrite: true,
+            })
+          : await uploadImage(emiratesID2[0], {
+              folder: "Emirates_ID",
+            });
+
+        booking.emiratesID2 = secure_url;
+      }
+
+      //visa update
+      if (visa && visa[0]) {
+        let folder, publicId;
+        if (booking.visa) {
+          folder = publicIdGenerator(booking.visa)[0];
+          publicId = publicIdGenerator(booking.visa)[1];
+        }
+
+        const secure_url = booking.visa
+          ? await uploadImage(visa[0], {
+              public_id: `${folder}/${publicId}`,
+              overwrite: true,
+            })
+          : await uploadImage(visa[0], {
+              folder: "Visa",
+            });
+
         booking.visa = secure_url;
       }
+
+      //visa2 update
+      if (visa2 && visa2[0]) {
+        let folder, publicId;
+        if (booking.visa2) {
+          folder = publicIdGenerator(booking.visa2)[0];
+          publicId = publicIdGenerator(booking.visa2)[1];
+        }
+
+        const secure_url = booking.visa2
+          ? await uploadImage(visa2[0], {
+              public_id: `${folder}/${publicId}`,
+              overwrite: true,
+            })
+          : await uploadImage(visa2[0], {
+              folder: "Visa",
+            });
+
+        booking.visa2 = secure_url;
+      }
+
+      //payment proof update
       if (paymentProof && paymentProof[0]) {
         let folder, publicId;
         if (booking.paymentProof) {
@@ -291,17 +427,36 @@ router.post(
           publicId = publicIdGenerator(booking.paymentProof)[1];
         }
 
-        file = dataUri(paymentProof[0]);
-        const { secure_url } = booking.paymentProof
-          ? await cloudinary.uploader.upload(file.content, {
+        const secure_url = booking.paymentProof
+          ? await uploadImage(paymentProof[0], {
               public_id: `${folder}/${publicId}`,
               overwrite: true,
             })
-          : await cloudinary.uploader.upload(file.content, {
-              folder: "Payment Proof",
+          : await uploadImage(paymentProof[0], {
+              folder: "Payment_Proof",
             });
 
         booking.paymentProof = secure_url;
+      }
+
+      //payment proof 2 update
+      if (paymentProof2 && paymentProof2[0]) {
+        let folder, publicId;
+        if (booking.paymentProof2) {
+          folder = publicIdGenerator(booking.paymentProof2)[0];
+          publicId = publicIdGenerator(booking.paymentProof2)[1];
+        }
+
+        const secure_url = booking.paymentProof2
+          ? await uploadImage(paymentProof2[0], {
+              public_id: `${folder}/${publicId}`,
+              overwrite: true,
+            })
+          : await uploadImage(paymentProof2[0], {
+              folder: "Payment_Proof",
+            });
+
+        booking.paymentProof2 = secure_url;
       }
 
       await booking.save();
@@ -433,14 +588,20 @@ router.post("/deleteBookingsById", isSupAdmin, async (req, res) => {
 
     const imageUrls = bookings.flatMap((booking) => [
       booking.paymentProof,
+      booking.paymentProof2,
       booking.passport,
+      booking.passport2,
       booking.emiratesID,
+      booking.emiratesID2,
       booking.visa,
+      booking.visa2,
     ]);
 
     for (const image of imageUrls) {
-      const [folder, publicId] = publicIdGenerator(image);
-      await cloudinary.uploader.destroy(`${folder}/${publicId}`);
+      if (image) {
+        const [folder, publicId] = publicIdGenerator(image);
+        await cloudinary.uploader.destroy(`${folder}/${publicId}`);
+      }
     }
 
     await Booking.deleteMany({
