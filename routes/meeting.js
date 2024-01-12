@@ -132,11 +132,12 @@ router.post("/", verifyToken, async (req, res) => {
         message: `Meeting Scheduled at ${
           saved.meetings[0].location
         } at ${date.toLocaleString("en-US", {
-          month: "2-digit",
           day: "2-digit",
+          month: "2-digit",
           year: "numeric",
           hour: "2-digit",
           minute: "2-digit",
+          timeZone: "Asia/dubai",
         })}`,
         type: "Meeting",
         dataId: meeting._id.toString(),
@@ -152,11 +153,16 @@ router.post("/", verifyToken, async (req, res) => {
       text: `
 Dear ${lead.clientName},
 
-I hope this message finds you well. We are excited to extend an invitation for a meeting on ${date.toLocaleDateString()} at ${date.toLocaleTimeString(
+I hope this message finds you well. We are excited to extend an invitation for a meeting on ${date.getDate()}/${(
+        date.getMonth() + 1
+      )
+        .toString()
+        .padStart(2, "0")}/${date.getFullYear()} at ${date.toLocaleTimeString(
         "en-US",
         {
           hour: "2-digit",
           minute: "2-digit",
+          timeZone: "Asia/dubai",
         }
       )} in ${
         saved.meetings[0].location
@@ -164,14 +170,13 @@ I hope this message finds you well. We are excited to extend an invitation for a
 
 Meeting Details:
 
-Date: ${date.toLocaleDateString("en-US", {
-        day: "2-digit",
-        month: "2-digit",
-        year: "2-digit",
-      })}
-Time: ${date.toLocaleDateString()} at ${date.toLocaleTimeString("en-US", {
+Date: ${date.getDate()}/${(date.getMonth() + 1)
+        .toString()
+        .padStart(2, "0")}/${date.getFullYear()}
+Time: ${date.toLocaleTimeString("en-US", {
         hour: "2-digit",
         minute: "2-digit",
+        timeZone: "Asia/dubai",
       })}
 Location: ${saved.meetings[0].location}
 
@@ -183,9 +188,6 @@ Thank you, and we look forward to meeting with you.
 
 Best regards,
 AX Property Real Estate Broker LLC
-.
-.
-Meeting Invitation
       `,
     };
 
