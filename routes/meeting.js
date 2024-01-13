@@ -75,7 +75,7 @@ router.post("/", verifyToken, async (req, res) => {
             ],
           });
 
-    //Im updating this code if it runs find then remove the commented code.
+    //Im updating this code if it runs fine then remove the commented code.
     // const users =
     //   team && !saved.self
     //     ? await User.find({
@@ -565,11 +565,12 @@ router.post("/reScheduleMeetingById/:id", verifyToken, async (req, res) => {
         message: `Meeting Rescheduled at ${location} at ${date.toLocaleString(
           "en-US",
           {
-            month: "2-digit",
             day: "2-digit",
+            month: "2-digit",
             year: "numeric",
             hour: "2-digit",
             minute: "2-digit",
+            timeZone: "Asia/dubai",
           }
         )}`,
         type: "Meeting",
@@ -583,16 +584,53 @@ router.post("/reScheduleMeetingById/:id", verifyToken, async (req, res) => {
       to: clientMail,
       cc: `${emails.join(", ")}`, // Recipient's email address
       subject: "AXP Connect",
-      text: `Meeting Rescheduled at ${location} at ${date.toLocaleString(
+      // text: `Meeting Rescheduled at ${location} at ${date.toLocaleString(
+      //   "en-US",
+      //   {
+      //     month: "2-digit",
+      //     day: "2-digit",
+      //     year: "numeric",
+      //     hour: "2-digit",
+      //     minute: "2-digit",
+      //   }
+      // )}`,
+      text: `
+Dear ${meeting.lead ? meeting?.lead?.clientName : ""},
+
+I hope this message finds you well. We are excited to extend an invitation for a meeting on ${date.getDate()}/${(
+        date.getMonth() + 1
+      )
+        .toString()
+        .padStart(2, "0")}/${date.getFullYear()} at ${date.toLocaleTimeString(
         "en-US",
         {
-          month: "2-digit",
-          day: "2-digit",
-          year: "numeric",
           hour: "2-digit",
           minute: "2-digit",
+          timeZone: "Asia/dubai",
         }
-      )}`,
+      )} in ${location}. Your insights and feedback are invaluable to us, and we believe this meeting will be a great opportunity to align our goals and ensure a successful collaboration.
+
+Meeting Details:
+
+Date: ${date.getDate()}/${(date.getMonth() + 1)
+        .toString()
+        .padStart(2, "0")}/${date.getFullYear()}
+Time: ${date.toLocaleTimeString("en-US", {
+        hour: "2-digit",
+        minute: "2-digit",
+        timeZone: "Asia/dubai",
+      })}
+Location: ${location}
+
+We are committed to ensuring that this meeting is productive and meaningful. Your participation is crucial for the success of our collaboration, and we look forward to your insights and contributions.
+
+Please confirm your attendance
+
+Thank you, and we look forward to meeting with you.
+
+Best regards,
+AX Property Real Estate Broker LLC
+      `,
     };
 
     if (connection) {
