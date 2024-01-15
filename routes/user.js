@@ -56,51 +56,17 @@ router.post("/", isSupAndSubAdmin, async (req, res) => {
 router.get("/", verifyToken, async (req, res) => {
   try {
     let users = [];
-    let teams = [];
-    let ids = [];
 
     if (req.user.role === "sup_admin" || req.user.role === "sub_admin") {
       users = await User.find().select("-password").sort({ createdAt: -1 });
-    } else if (req.user.role === "sr_manager") {
-      teams = await Team.find({ srManager: req.user._id });
-    } else if (req.user.role === "manager") {
-      teams = await Team.find({ manager: req.user._id });
-    } else if (req.user.role === "team_lead") {
-      teams = await Team.find({ teamLead: req.user._id });
-    } else if (req.user.role === "agent") {
-      teams = await Team.find({
-        agents: {
-          $in: [req.user._id],
-        },
-      });
-    }
-
-    if (req.user.role !== "sup_admin" && req.user.role !== "sub_admin") {
-      //itrate over teams and get unique users
-      teams.forEach((team) => {
-        if (!ids.includes(team.manager)) {
-          ids.push(team.manager);
-        }
-        if (!ids.includes(team.teamLead)) {
-          ids.push(team.teamLead);
-        }
-        // team.agents.forEach((agent) => {
-        //   if (!ids.includes(agent)) {
-        //     ids.push(agent);
-        //   }
-        // });
-      });
-
+    } else {
       users = await User.find({
-        $or: [
-          { role: "agent" },
-          {
-            _id: {
-              $in: ids,
-            },
-          },
-        ],
-      }).select("-password");
+        role: { $nin: ["sup_admin", "sub_admin"] },
+      })
+        .select("-password")
+        .sort({
+          createdAt: -1,
+        });
     }
 
     res.status(200).json(users);

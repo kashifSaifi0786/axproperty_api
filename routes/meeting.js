@@ -43,8 +43,6 @@ router.post("/", verifyToken, async (req, res) => {
 
     const saved = await meeting.save();
 
-    //populate to find lead assign
-    // const meetingWithLead = await saved.populate("lead");
     //email and notifications section
     const team =
       req.user.role === "sup_admin" || req.user.role === "sub_admin"
@@ -244,9 +242,18 @@ router.get("/", verifyToken, async (req, res) => {
         $and: [
           { self: true },
           {
-            createdBy: {
-              $in: ids,
-            },
+            $or: [
+              {
+                createdBy: {
+                  $in: ids,
+                },
+              },
+              {
+                agents: {
+                  $in: [req.user._id],
+                },
+              },
+            ],
           },
         ],
       })
@@ -262,7 +269,25 @@ router.get("/", verifyToken, async (req, res) => {
         .populate("createdBy", "name role")
         .sort({ createdAt: -1 });
 
-      const teamMeetings = await Meeting.find({ self: false })
+      const teamMeetings = await Meeting.find({
+        $and: [
+          { self: false },
+          {
+            $or: [
+              {
+                createdBy: {
+                  $in: ids,
+                },
+              },
+              {
+                agents: {
+                  $in: [req.user._id],
+                },
+              },
+            ],
+          },
+        ],
+      })
         .populate("lead")
         .populate({
           path: "lead",
@@ -276,22 +301,37 @@ router.get("/", verifyToken, async (req, res) => {
         .populate("createdBy", "name role")
         .sort({ createdAt: -1 });
 
-      const filteredTM = teamMeetings.filter((meet) => {
-        if (meet.lead && meet.lead.team) {
-          if (
-            meet.lead.team.srManager == req.user._id ||
-            meet.lead.team.manager == req.user._id ||
-            meet.lead.team.teamLead == req.user._id
-          ) {
-            return meet;
-          }
-        }
+      meetings = [...selfMeetings, ...teamMeetings];
+    } else if (req.user.role === "manager" || req.user.role === "team_lead") {
+      let ids = [];
+      ids.push(req.user._id);
+      const teams = await Team.find({
+        $or: [{ manager: req.user._id }, { teamLead: req.user._id }],
       });
 
-      meetings = [...selfMeetings, ...filteredTM];
-    } else if (req.user.role === "manager" || req.user.role === "team_lead") {
+      //itrate over teams and get unique users
+      teams.forEach((team) => {
+        team.agents.forEach((agent) => {
+          if (!ids.includes(agent)) {
+            ids.push(agent);
+          }
+        });
+      });
+
       const selfMeetings = await Meeting.find({
-        $and: [{ self: true }, { createdBy: req.user._id }],
+        $and: [
+          { self: true },
+          {
+            $or: [
+              { createdBy: req.user._id },
+              {
+                agents: {
+                  $in: [req.user._id],
+                },
+              },
+            ],
+          },
+        ],
       })
         .populate({
           path: "lead",
@@ -305,7 +345,25 @@ router.get("/", verifyToken, async (req, res) => {
         .populate("createdBy", "name role")
         .sort({ createdAt: -1 });
 
-      const teamMeetings = await Meeting.find({ self: false })
+      const teamMeetings = await Meeting.find({
+        $and: [
+          { self: false },
+          {
+            $or: [
+              {
+                createdBy: {
+                  $in: ids,
+                },
+              },
+              {
+                agents: {
+                  $in: [req.user._id],
+                },
+              },
+            ],
+          },
+        ],
+      })
         .populate({
           path: "lead",
           populate: [
@@ -318,21 +376,33 @@ router.get("/", verifyToken, async (req, res) => {
         .populate("createdBy", "name role")
         .sort({ createdAt: -1 });
 
-      const filteredTM = teamMeetings.filter((meet) => {
-        if (meet.lead && meet.lead.team) {
-          if (
-            meet.lead.team.manager == req.user._id ||
-            meet.lead.team.teamLead == req.user._id
-          ) {
-            return meet;
-          }
-        }
-      });
+      // const filteredTM = teamMeetings.filter((meet) => {
+      //   if (meet.lead && meet.lead.team) {
+      //     if (
+      //       meet.lead.team.manager == req.user._id ||
+      //       meet.lead.team.teamLead == req.user._id
+      //     ) {
+      //       return meet;
+      //     }
+      //   }
+      // });
 
-      meetings = [...selfMeetings, ...filteredTM];
+      meetings = [...selfMeetings, ...teamMeetings];
     } else {
       const selfMeetings = await Meeting.find({
-        $and: [{ self: true }, { createdBy: req.user._id }],
+        $and: [
+          { self: true },
+          {
+            $or: [
+              { createdBy: req.user._id },
+              {
+                agents: {
+                  $in: [req.user._id],
+                },
+              },
+            ],
+          },
+        ],
       })
         .populate("lead")
         .populate("createdBy", "name role")
