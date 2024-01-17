@@ -199,9 +199,18 @@ router.get("/", verifyToken, async (req, res) => {
       });
 
       bookings = await Booking.find({
-        createdBy: {
-          $in: ids,
-        },
+        $or: [
+          {
+            createdBy: {
+              $in: ids,
+            },
+          },
+          {
+            "agents._id": {
+              $in: [req.user._id],
+            },
+          },
+        ],
       })
         .populate("meeting")
         .sort({ createdAt: -1 });
@@ -228,9 +237,18 @@ router.get("/", verifyToken, async (req, res) => {
       });
 
       bookings = await Booking.find({
-        createdBy: {
-          $in: ids,
-        },
+        $or: [
+          {
+            createdBy: {
+              $in: ids,
+            },
+          },
+          {
+            "agents._id": {
+              $in: [req.user._id],
+            },
+          },
+        ],
       })
         .populate("meeting")
         .sort({ createdAt: -1 });
@@ -687,6 +705,32 @@ router.get("/getCommissionData", verifyToken, async (req, res) => {
         month: 1,
       },
     },
+    //Remove comment for showing month in monthly commission
+    // {
+    //   $project: {
+    //     month: {
+    //       $switch: {
+    //         branches: [
+    //           { case: { $eq: ["$month", 1] }, then: "Jan" },
+    //           { case: { $eq: ["$month", 2] }, then: "Feb" },
+    //           { case: { $eq: ["$month", 3] }, then: "Mar" },
+    //           { case: { $eq: ["$month", 4] }, then: "Apr" },
+    //           { case: { $eq: ["$month", 5] }, then: "May" },
+    //           { case: { $eq: ["$month", 6] }, then: "Jun" },
+    //           { case: { $eq: ["$month", 7] }, then: "Jul" },
+    //           { case: { $eq: ["$month", 8] }, then: "Aug" },
+    //           { case: { $eq: ["$month", 9] }, then: "Sep" },
+    //           { case: { $eq: ["$month", 10] }, then: "Oct" },
+    //           { case: { $eq: ["$month", 11] }, then: "Nov" },
+    //           { case: { $eq: ["$month", 12] }, then: "Dec" },
+    //         ],
+    //         default: "Unknown",
+    //       },
+    //     },
+    //     totalCommission: 1,
+    //     year: 1,
+    //   },
+    // },
   ];
 
   const commonYearlyPipeline = [
