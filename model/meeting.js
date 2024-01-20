@@ -18,6 +18,10 @@ const meetingSchema = new mongoose.Schema(
         remarks: String,
         location: String,
         status: String,
+        coordinates: {
+          lat: { type: "string", default: null },
+          lng: { type: "string", default: null },
+        },
       },
     ],
     lead: {

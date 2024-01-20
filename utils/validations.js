@@ -10,6 +10,7 @@ const meetingValdation = Joi.object({
   self: Joi.bool().label("Self"),
   remarks: Joi.string().label("Remarks"),
   location: Joi.string().required().label("Location"),
+  coordinates: Joi.any(),
   lead: Joi.string().required().label("Lead"),
   createdBy: Joi.string().label("Created by"),
   agents: Joi.array().items(Joi.string()).required().label("Agents"),

@@ -35,6 +35,7 @@ router.post("/", verifyToken, async (req, res) => {
           location: req.body.location,
           remarks: req.body.remarks,
           status: req.body.status,
+          coordinates: req.body.coordinates,
         },
       ],
       createdBy: req.user._id,
@@ -536,7 +537,8 @@ router.put("/updateMeetingById/:id", isSupAdmin, async (req, res) => {
 
   try {
     if (req.user.role === "sup_admin") {
-      const { location, scheduleDate, remarks, status, ...rest } = req.body;
+      const { location, scheduleDate, remarks, status, coordinates, ...rest } =
+        req.body;
 
       // const team = await Team.findOne({
       //   agents: { $all: req.body.agents },
@@ -551,6 +553,7 @@ router.put("/updateMeetingById/:id", isSupAdmin, async (req, res) => {
       meeting.meetings[0] = {
         location,
         scheduleDate,
+        coordinates,
         status,
         remarks,
       };
@@ -572,7 +575,7 @@ router.post("/reScheduleMeetingById/:id", verifyToken, async (req, res) => {
   const connection = socket.connection();
 
   try {
-    const { scheduleDate, location, remarks } = req.body;
+    const { scheduleDate, location, remarks, coordinates } = req.body;
 
     if (!scheduleDate || !location || !remarks) {
       return res.status(403).json("Fields are required");
@@ -614,6 +617,7 @@ router.post("/reScheduleMeetingById/:id", verifyToken, async (req, res) => {
     meeting.meetings.push({
       location,
       remarks,
+      coordinates,
       scheduleDate,
       status: "reschedule",
     });
