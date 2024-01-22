@@ -172,12 +172,18 @@ Meeting Details:
 Date: ${date.getDate()}/${(date.getMonth() + 1)
         .toString()
         .padStart(2, "0")}/${date.getFullYear()}
+
 Time: ${date.toLocaleTimeString("en-US", {
         hour: "2-digit",
         minute: "2-digit",
         timeZone: "Asia/dubai",
       })}
+
 Location: ${saved.meetings[0].location}
+
+Find the location: https://www.google.com/maps?q=${req.body.coordinates.lat},${
+        req.body.coordinates.lng
+      }
 
 We are committed to ensuring that this meeting is productive and meaningful. Your participation is crucial for the success of our collaboration, and we look forward to your insights and contributions.
 
@@ -657,7 +663,7 @@ router.post("/reScheduleMeetingById/:id", verifyToken, async (req, res) => {
       from: process.env.SMTP_EMAIL, // Sender's email address
       to: clientMail,
       cc: `${emails.join(", ")}`, // Recipient's email address
-      subject: "AXP Connect",
+      subject: `Meeting Invitation - ${meeting?.lead.clientName} and ${req.user.name}`,
       // text: `Meeting Rescheduled at ${location} at ${date.toLocaleString(
       //   "en-US",
       //   {
@@ -689,12 +695,18 @@ Meeting Details:
 Date: ${date.getDate()}/${(date.getMonth() + 1)
         .toString()
         .padStart(2, "0")}/${date.getFullYear()}
+
 Time: ${date.toLocaleTimeString("en-US", {
         hour: "2-digit",
         minute: "2-digit",
         timeZone: "Asia/dubai",
       })}
+
 Location: ${location}
+
+Find the location: https://www.google.com/maps?q=${coordinates.lat},${
+        coordinates.lng
+      }
 
 We are committed to ensuring that this meeting is productive and meaningful. Your participation is crucial for the success of our collaboration, and we look forward to your insights and contributions.
 
