@@ -801,8 +801,18 @@ router.post("/deleteMeetingsById", isSupAdmin, async (req, res) => {
 });
 
 router.post("/filterMeetings", verifyToken, async (req, res) => {
-  const { status, startDate, endDate, srManager, manager, teamLead, agent } =
-    req.body;
+  const {
+    status,
+    startDate,
+    endDate,
+    srManager,
+    manager,
+    teamLead,
+    agent,
+    clientName,
+    clientMobile,
+    clientEmail,
+  } = req.body;
   const match = [];
   const userIds = [];
 
@@ -813,6 +823,42 @@ router.post("/filterMeetings", verifyToken, async (req, res) => {
     match.push({
       $expr: {
         $eq: [{ $arrayElemAt: ["$meetings.status", -1] }, status],
+      },
+    });
+  }
+
+  if (clientName) {
+    const leads = await Lead.find({
+      clientName: { $regex: new RegExp(`^${clientName}$`, "i") },
+    });
+    const leadIds = leads.map((lead) => lead._id);
+    match.push({
+      lead: {
+        $in: leadIds,
+      },
+    });
+  }
+
+  if (clientEmail) {
+    const leads = await Lead.find({
+      clientEmail: { $regex: new RegExp(`^${clientEmail}$`, "i") },
+    });
+    const leadIds = leads.map((lead) => lead._id);
+    match.push({
+      lead: {
+        $in: leadIds,
+      },
+    });
+  }
+
+  if (clientMobile) {
+    const leads = await Lead.find({
+      clientMobile,
+    });
+    const leadIds = leads.map((lead) => lead._id);
+    match.push({
+      lead: {
+        $in: leadIds,
       },
     });
   }
@@ -854,6 +900,7 @@ router.post("/filterMeetings", verifyToken, async (req, res) => {
         .populate("createdBy", "name role")
         .sort({ createdAt: -1 });
     } else if (req.user.role === "sr_manager") {
+      let userSelected = false;
       const usersInTeam = [];
       usersInTeam.push(req.user._id);
       const teams = await Team.find({ srManager: req.user._id });
@@ -874,14 +921,17 @@ router.post("/filterMeetings", verifyToken, async (req, res) => {
       });
 
       if (agent) {
+        userSelected = true;
         if (usersInTeam.includes(agent)) {
           userIds.push(agent);
         }
       } else if (teamLead) {
+        userSelected = true;
         if (usersInTeam.includes(teamLead)) {
           userIds.push(teamLead);
         }
       } else if (manager) {
+        userSelected = true;
         if (usersInTeam.includes(manager)) {
           userIds.push(manager);
         }
@@ -889,11 +939,33 @@ router.post("/filterMeetings", verifyToken, async (req, res) => {
         usersInTeam.forEach((user) => userIds.push(user));
       }
 
-      match.push({
-        createdBy: {
-          $in: userIds,
-        },
-      });
+      if (userSelected) {
+        match.push({
+          createdBy: {
+            $in: userIds,
+          },
+        });
+      } else {
+        match.push({
+          $or: [
+            {
+              createdBy: {
+                $in: userIds,
+              },
+            },
+            {
+              agents: {
+                $in: [req.user._id],
+              },
+            },
+          ],
+        });
+      }
+      // match.push({
+      //   createdBy: {
+      //     $in: userIds,
+      //   },
+      // });
       const selfMeetings = await Meeting.find({
         $and: [...match, { self: true }],
       })
@@ -927,6 +999,7 @@ router.post("/filterMeetings", verifyToken, async (req, res) => {
 
       meetings = [...selfMeetings, ...teamMeetings];
     } else if (req.user.role === "manager" || req.user.role === "team_lead") {
+      let userSelected = false;
       const usersInTeam = [];
       usersInTeam.push(req.user._id);
       const teams = await Team.find({
@@ -946,10 +1019,12 @@ router.post("/filterMeetings", verifyToken, async (req, res) => {
       });
 
       if (agent) {
+        userSelected = true;
         if (usersInTeam.includes(agent)) {
           userIds.push(agent);
         }
       } else if (teamLead) {
+        userSelected = true;
         if (usersInTeam.includes(teamLead)) {
           userIds.push(teamLead);
         }
@@ -973,9 +1048,18 @@ router.post("/filterMeetings", verifyToken, async (req, res) => {
         .sort({ createdAt: -1 });
 
       match.push({
-        createdBy: {
-          $in: userIds,
-        },
+        $or: [
+          {
+            createdBy: {
+              $in: userIds,
+            },
+          },
+          {
+            agents: {
+              $in: [req.user._id],
+            },
+          },
+        ],
       });
 
       const teamMeetings = await Meeting.find({

@@ -1,5 +1,7 @@
 const router = require("express").Router();
 const Booking = require("../model/booking");
+const Lead = require("../model/lead");
+const Meeting = require("../model/meeting");
 const Team = require("../model/team");
 const User = require("../model/user");
 const upload = require("../middleware/upload");
@@ -929,10 +931,28 @@ router.get("/getCommissionData", verifyToken, async (req, res) => {
 });
 
 router.post("/filterBookings", verifyToken, async (req, res) => {
-  const { status, startDate, endDate, srManager, manager, teamLead, agent } =
-    req.body;
+  const {
+    status,
+    startDate,
+    endDate,
+    srManager,
+    manager,
+    teamLead,
+    agent,
+    clientName,
+    clientMobile,
+    clientEmail,
+    relationshipManager,
+    unit,
+    projectName,
+    inputStatus,
+    developer,
+    paymentStatus,
+    paymentMode,
+    token,
+  } = req.body;
   const match = [];
-  const userIds = [];
+  let userIds = [];
 
   match.push({
     createdAt: { $gte: new Date(startDate), $lte: new Date(endDate) },
@@ -945,14 +965,134 @@ router.post("/filterBookings", verifyToken, async (req, res) => {
   try {
     let bookings = [];
 
+    if (clientName) {
+      const leads = await Lead.find({
+        clientName: { $regex: new RegExp(`^${clientName}$`, "i") },
+      });
+      const leadIds = leads.map((lead) => lead._id);
+
+      const meetings = await Meeting.find({
+        lead: {
+          $in: leadIds,
+        },
+      });
+
+      const meetingIds = meetings.map((meet) => meet._id);
+      match.push({
+        meeting: {
+          $in: meetingIds,
+        },
+      });
+    }
+
+    if (clientEmail) {
+      const leads = await Lead.find({
+        clientEmail: { $regex: new RegExp(`^${clientEmail}$`, "i") },
+      });
+
+      const leadIds = leads.map((lead) => lead._id);
+
+      const meetings = await Meeting.find({
+        lead: {
+          $in: leadIds,
+        },
+      });
+
+      const meetingIds = meetings.map((meet) => meet._id);
+      match.push({
+        meeting: {
+          $in: meetingIds,
+        },
+      });
+    }
+
+    if (clientMobile) {
+      const leads = await Lead.find({
+        clientMobile,
+      });
+      const leadIds = leads.map((lead) => lead._id);
+      const meetings = await Meeting.find({
+        lead: {
+          $in: leadIds,
+        },
+      });
+
+      const meetingIds = meetings.map((meet) => meet._id);
+      match.push({
+        meeting: {
+          $in: meetingIds,
+        },
+      });
+    }
+
+    if (relationshipManager) {
+      match.push({
+        relationshipManager: {
+          $regex: new RegExp(`^${relationshipManager}$`, "i"),
+        },
+      });
+    }
+
+    if (projectName) {
+      match.push({
+        projectName: {
+          $regex: new RegExp(`^${projectName}$`, "i"),
+        },
+      });
+    }
+
+    if (unit) {
+      match.push({
+        unit,
+      });
+    }
+
+    if (token) {
+      match.push({
+        token,
+      });
+    }
+
+    if (inputStatus && inputStatus.length > 0) {
+      match.push({
+        inputStatus: {
+          $in: inputStatus,
+        },
+      });
+    }
+
+    if (developer && developer.length > 0) {
+      match.push({
+        developer: {
+          $in: developer,
+        },
+      });
+    }
+
+    if (paymentStatus && paymentStatus.length > 0) {
+      match.push({
+        paymentStatus: {
+          $in: paymentStatus,
+        },
+      });
+    }
+
+    if (paymentMode && paymentMode.length > 0) {
+      match.push({
+        paymentMode: {
+          $in: paymentMode,
+        },
+      });
+    }
+
     if (req.user.role === "sup_admin" || req.user.role === "sup_admin") {
-      if (agent) {
-        userIds.push(agent);
-      } else if (teamLead) {
-        userIds.push(teamLead);
-      } else if (manager) {
+      if (agent && agent.length > 0) {
+        userIds = agent;
+      } else if (teamLead && teamLead.length > 0) {
+        userIds = teamLead;
+      } else if (manager && manager.length > 0) {
         userIds.push(manager);
-      } else if (srManager) {
+      } else if (srManager && srManager.length > 0) {
         userIds.push(srManager);
       }
 
@@ -970,6 +1110,7 @@ router.post("/filterBookings", verifyToken, async (req, res) => {
         .populate("meeting")
         .sort({ createdAt: -1 });
     } else if (req.user.role === "sr_manager") {
+      let userSelected = false;
       const teams = await Team.find({ srManager: req.user._id });
 
       const usersInTeam = [];
@@ -990,27 +1131,54 @@ router.post("/filterBookings", verifyToken, async (req, res) => {
         });
       });
 
-      if (agent) {
-        if (usersInTeam.includes(agent)) {
-          userIds.push(agent);
-        }
-      } else if (teamLead) {
-        if (usersInTeam.includes(teamLead)) {
-          userIds.push(teamLead);
-        }
-      } else if (manager) {
-        if (usersInTeam.includes(manager)) {
-          userIds.push(manager);
-        }
+      if (agent && agent.length > 0) {
+        userSelected = true;
+
+        agent.forEach((ag) => {
+          if (usersInTeam.includes(ag)) {
+            userIds.push(ag);
+          }
+        });
+      } else if (teamLead && teamLead.length > 0) {
+        userSelected = true;
+        teamLead.forEach((TL) => {
+          if (usersInTeam.includes(TL)) {
+            userIds.push(TL);
+          }
+        });
+      } else if (manager && manager.length > 0) {
+        userSelected = true;
+        manager.forEach((mn) => {
+          if (usersInTeam.includes(mn)) {
+            userIds.push(mn);
+          }
+        });
       } else {
         usersInTeam.forEach((user) => userIds.push(user));
       }
 
-      match.push({
-        createdBy: {
-          $in: userIds,
-        },
-      });
+      if (userSelected) {
+        match.push({
+          createdBy: {
+            $in: userIds,
+          },
+        });
+      } else {
+        match.push({
+          $or: [
+            {
+              createdBy: {
+                $in: userIds,
+              },
+            },
+            {
+              "agents._id": {
+                $in: [req.user._id],
+              },
+            },
+          ],
+        });
+      }
 
       bookings = await Booking.find({
         $and: match,
@@ -1040,14 +1208,18 @@ router.post("/filterBookings", verifyToken, async (req, res) => {
         });
       });
 
-      if (agent) {
-        if (usersInTeam.includes(agent)) {
-          userIds.push(agent);
-        }
-      } else if (teamLead) {
-        if (usersInTeam.includes(teamLead)) {
-          userIds.push(teamLead);
-        }
+      if (agent && agent.length > 0) {
+        agent.forEach((ag) => {
+          if (usersInTeam.includes(ag)) {
+            userIds.push(ag);
+          }
+        });
+      } else if (teamLead && teamLead.length > 0) {
+        teamLead.forEach((TL) => {
+          if (usersInTeam.includes(TL)) {
+            userIds.push(TL);
+          }
+        });
       } else {
         usersInTeam.forEach((user) => userIds.push(user));
       }
