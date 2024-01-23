@@ -814,7 +814,7 @@ router.post("/filterMeetings", verifyToken, async (req, res) => {
     clientEmail,
   } = req.body;
   const match = [];
-  const userIds = [];
+  let userIds = [];
 
   match.push({
     scheduleDate: { $gte: new Date(startDate), $lte: new Date(endDate) },
@@ -867,14 +867,14 @@ router.post("/filterMeetings", verifyToken, async (req, res) => {
     let meetings = [];
 
     if (req.user.role === "sup_admin" || req.user.role === "sub_admin") {
-      if (agent) {
-        userIds.push(agent);
-      } else if (teamLead) {
-        userIds.push(teamLead);
-      } else if (manager) {
-        userIds.push(manager);
-      } else if (srManager) {
-        userIds.push(srManager);
+      if (agent && agent.length > 0) {
+        userIds = agent;
+      } else if (teamLead && teamLead.length > 0) {
+        userIds = teamLead;
+      } else if (manager && manager.length > 0) {
+        userIds = manager;
+      } else if (srManager && srManager.length > 0) {
+        userIds = srManager;
       }
 
       if (userIds.length > 0) {
@@ -920,32 +920,32 @@ router.post("/filterMeetings", verifyToken, async (req, res) => {
         });
       });
 
-      if (agent) {
+      if (agent && agent.length > 0) {
         userSelected = true;
-        if (usersInTeam.includes(agent)) {
-          userIds.push(agent);
-        }
-      } else if (teamLead) {
+        agent.forEach((ag) => {
+          if (usersInTeam.includes(ag)) {
+            userIds.push(ag);
+          }
+        });
+      } else if (teamLead && teamLead.length > 0) {
         userSelected = true;
-        if (usersInTeam.includes(teamLead)) {
-          userIds.push(teamLead);
-        }
-      } else if (manager) {
+        teamLead.forEach((TL) => {
+          if (usersInTeam.includes(TL)) {
+            userIds.push(TL);
+          }
+        });
+      } else if (manager && manager.length > 0) {
         userSelected = true;
-        if (usersInTeam.includes(manager)) {
-          userIds.push(manager);
-        }
+        manager.forEach((mn) => {
+          if (usersInTeam.includes(mn)) {
+            userIds.push(mn);
+          }
+        });
       } else {
         usersInTeam.forEach((user) => userIds.push(user));
       }
 
       if (userSelected) {
-        match.push({
-          createdBy: {
-            $in: userIds,
-          },
-        });
-      } else {
         match.push({
           $or: [
             {
@@ -959,6 +959,12 @@ router.post("/filterMeetings", verifyToken, async (req, res) => {
               },
             },
           ],
+        });
+      } else {
+        match.push({
+          createdBy: {
+            $in: userIds,
+          },
         });
       }
       // match.push({
@@ -1018,16 +1024,20 @@ router.post("/filterMeetings", verifyToken, async (req, res) => {
         });
       });
 
-      if (agent) {
+      if (agent && agent.length > 0) {
         userSelected = true;
-        if (usersInTeam.includes(agent)) {
-          userIds.push(agent);
-        }
-      } else if (teamLead) {
+        agent.forEach((ag) => {
+          if (usersInTeam.includes(ag)) {
+            userIds.push(ag);
+          }
+        });
+      } else if (teamLead && teamLead.length > 0) {
         userSelected = true;
-        if (usersInTeam.includes(teamLead)) {
-          userIds.push(teamLead);
-        }
+        teamLead.forEach((TL) => {
+          if (usersInTeam.includes(TL)) {
+            userIds.push(TL);
+          }
+        });
       } else {
         usersInTeam.forEach((user) => userIds.push(user));
       }
