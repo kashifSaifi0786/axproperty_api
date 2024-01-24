@@ -11,6 +11,7 @@ const { generateOTP } = require("../utils/commonMethod");
 const mongoose = require("mongoose");
 const ObjectId = mongoose.Types.ObjectId;
 const socket = require("../socket");
+const axios = require("axios");
 
 router.post("/", verifyToken, async (req, res) => {
   const connection = socket.connection();
@@ -482,26 +483,44 @@ router.post("/meetingOtpGenerate/:id", verifyToken, async (req, res) => {
       meeting.lead && meeting.lead.clientEmail ? meeting.lead.clientEmail : "";
     const clientName =
       meeting.lead && meeting.lead.clientName ? meeting.lead.clientName : "";
+    const clientMobile =
+      meeting.lead && meeting.lead.clientMobile
+        ? meeting.lead.clientMobile
+        : "";
+
+    const text = `
+    Hello ${clientName},
+    
+    Thank you for joining the meeting with our agents. To ensure the security of your meeting, we have generated a one-time password (OTP) for verification.
+    
+    Your OTP is: ${otp}
+    
+    Please give this OTP to our agent to confirm your presence in the meeting. If you have any issue please feel free to contact our support (+971555075487)
+    Thank you,
+    AX Property
+          `;
 
     const mailOptionsClient = {
       from: process.env.SMTP_EMAIL, // Sender's email address
       to: clientEmail, // Recipient's email address
       subject: "OTP Validation",
-      text: `
-Hello ${clientName},
-
-Thank you for joining the meeting with our agents. To ensure the security of your meeting, we have generated a one-time password (OTP) for verification.
-
-Your OTP is: ${otp}
-
-Please give this OTP to our agent to confirm your presence in the meeting. If you have any issue please feel free to contact our support (+971555075487)
-Thank you,
-AX Property
-      `,
+      text: text,
     };
 
     await meeting.save();
     mailService(mailOptionsClient);
+
+    //sending otp to mobile number
+    const mobileText = `Dear Client, Thanks for joining the meeting. Your OTP is: ${otp}. Provide it to our representative to confirm your presence.For Support, contact: +97142871748`;
+    await axios.get(
+      `https://api.smsala.com/api/SendSMS?api_id=${
+        process.env.SMS_API_ID
+      }&api_password=${
+        process.env.SMS_API_PASS
+      }&sms_type=T&encoding=T&sender_id=${
+        process.env.SMS_SENDER_ID
+      }&phonenumber=${clientMobile.replace("-", "")}&textmessage=${mobileText}`
+    );
 
     res.status(200).json("Otp generated");
   } catch (err) {
