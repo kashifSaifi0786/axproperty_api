@@ -5,7 +5,6 @@ const Meeting = require("../model/meeting");
 const Team = require("../model/team");
 const User = require("../model/user");
 const upload = require("../middleware/upload");
-const dataUri = require("../utils/dataUri");
 const {
   verifyToken,
   isAdminAndSrManager,
@@ -48,10 +47,22 @@ router.post(
     } = req.files;
     const parsedData = JSON.parse(data);
     const connection = socket.connection();
+    //users for notifications
+    const notifyUsers = [];
 
     try {
       const booking = new Booking(parsedData);
       booking.createdBy = req.user._id;
+      const meeting = await Meeting.findOne({ _id: booking.meeting }).populate(
+        "lead"
+      );
+
+      if (!meeting) {
+        return res.status(404).json("Meeting not found");
+      }
+      if (!meeting.lead) {
+        return res.status(404).json("Lead not found");
+      }
       const team =
         req.user.role !== "sup_admin" && req.user.role !== "sub_admin"
           ? await Team.findOne({
@@ -72,7 +83,7 @@ router.post(
         ? await User.find({
             $or: [
               { _id: req.user._id },
-              // { _id: team.srManager },
+              { _id: team.srManager },
               {
                 _id: {
                   $in: booking.agents.map((agent) => agent._id),
@@ -143,6 +154,7 @@ router.post(
 
       users.forEach(async (user) => {
         emails.push(user.email);
+        notifyUsers.push(user._id);
         user.notifications.unshift({
           message: "New Booking",
           type: "Booking",
@@ -151,15 +163,24 @@ router.post(
         await user.save();
       });
 
+      let message = `Booking of ${meeting.lead.clientName} created by ${req.user.name}`;
+
       const mailOptions = {
         from: process.env.SMTP_EMAIL, // Sender's email address
         to: `${emails.join(", ")}`, // Recipient's email address
-        subject: "AXP Connect",
-        text: `New Booking`,
+        subject: "Booking",
+        text: message,
       };
 
       if (connection) {
-        connection.emit("Add Booking", [req.user._id]);
+        connection.emit("Add Booking", {
+          actionBy: req.user._id,
+          type: "Booking",
+          id: booking._id,
+          participents: [],
+          notifyUsers,
+          message,
+        });
       }
       mailService(mailOptions);
 
@@ -305,6 +326,7 @@ router.post(
     } = req.files;
     const parsedData = JSON.parse(data);
     const connection = socket.connection();
+    const participents = [];
 
     try {
       const booking = await Booking.findById(req.params.id);
@@ -318,6 +340,27 @@ router.post(
         return res.status(403).json("You are not allowed to do that");
 
       booking.$set(parsedData);
+
+      const team = await Team.findOne({
+        $or: [
+          { srManager: booking.createdBy },
+          { manager: booking.createdBy },
+          { teamLead: booking.createdBy },
+          {
+            agents: {
+              $in: [booking.createdBy],
+            },
+          },
+        ],
+      });
+
+      if (team) {
+        participents.push(team.srManager);
+      }
+      participents.push(booking.createdBy.toString());
+      booking.agents.forEach((ag) => {
+        participents.push(ag._id);
+      });
 
       //passport update
       if (passport && passport[0]) {
@@ -481,7 +524,14 @@ router.post(
 
       await booking.save();
       if (connection) {
-        connection.emit("Update Booking", [req.user._id]);
+        connection.emit("Update Booking", {
+          actionBy: req.user._id,
+          type: "Booking",
+          id: booking._id,
+          participents,
+          notifyUsers: [],
+          message: "Update Booking",
+        });
       }
 
       res.status(200).json("Booking updated successfully");
@@ -497,11 +547,23 @@ router.post(
   isAdminAndSrManager,
   async (req, res) => {
     const connection = socket.connection();
+    const notifyUsers = [];
+    let book = {};
+    let lead = {};
 
     try {
       if (req.user.role === "sr_manager") {
-        const booking = await Booking.findById(req.params.id);
+        const booking = await Booking.findById(req.params.id).populate({
+          path: "meeting",
+          populate: "lead",
+        });
         const teams = await Team.find({ srManager: req.user._id });
+
+        lead = booking.meeting
+          ? booking.meeting.lead
+            ? booking.meeting.lead
+            : {}
+          : {};
 
         let ids = [];
         ids.push(req.user._id);
@@ -523,18 +585,61 @@ router.post(
 
         if (ids.includes(booking.createdBy.toString())) {
           booking.status = "approved";
-          await booking.save();
+          notifyUsers.push(booking.createdBy);
+          booking.agents.forEach((ag) => {
+            notifyUsers.push(ag._id);
+          });
+          book = await booking.save();
         } else {
           return res.status(403).json("You are not allowed to do that");
         }
       } else {
-        const booking = await Booking.findById(req.params.id);
+        const booking = await Booking.findById(req.params.id).populate({
+          path: "meeting",
+          populate: "lead",
+        });
+        lead = booking.meeting
+          ? booking.meeting.lead
+            ? booking.meeting.lead
+            : {}
+          : {};
+
+        const team = await Team.findOne({
+          $or: [
+            { srManager: booking.createdBy },
+            { manager: booking.createdBy },
+            { teamLead: booking.createdBy },
+            {
+              agents: {
+                $in: [booking.createdBy],
+              },
+            },
+          ],
+        });
+
+        if (team) {
+          notifyUsers.push(team.srManager);
+          notifyUsers.push(team.manager);
+          notifyUsers.push(team.teamLead);
+        }
+
         booking.status = "approved";
-        await booking.save();
+        notifyUsers.push(booking.createdBy);
+        booking.agents.forEach((ag) => {
+          notifyUsers.push(ag._id);
+        });
+        book = await booking.save();
       }
 
       if (connection) {
-        connection.emit("Approve Booking", [req.user._id]);
+        connection.emit("Approve Booking", {
+          actionBy: req.user._id,
+          type: "Booking",
+          id: book._id,
+          participents: [],
+          notifyUsers,
+          message: `Booking of ${lead.clientName || ""} is Approved`,
+        });
       }
       res.status(200).json("Booking Approved");
     } catch (error) {
@@ -549,11 +654,23 @@ router.post(
   isAdminAndSrManager,
   async (req, res) => {
     const connection = socket.connection();
+    const notifyUsers = [];
+    let book = {};
+    let lead = {};
 
     try {
       if (req.user.role === "sr_manager") {
-        const booking = await Booking.findById(req.params.id);
+        const booking = await Booking.findById(req.params.id).populate({
+          path: "meeting",
+          populate: "lead",
+        });
         const teams = await Team.find({ srManager: req.user._id });
+
+        lead = booking.meeting
+          ? booking.meeting.lead
+            ? booking.meeting.lead
+            : {}
+          : {};
 
         let ids = [];
         ids.push(req.user._id);
@@ -574,19 +691,58 @@ router.post(
         });
 
         if (ids.includes(booking.createdBy.toString())) {
+          notifyUsers.push(booking.createdBy);
+          notifyUsers.push(...booking.agents.map((ag) => ag._id));
           booking.status = "rejected";
-          await booking.save();
+          book = await booking.save();
         } else {
           return res.status(403).json("You are not allowed to do that");
         }
       } else {
-        const booking = await Booking.findById(req.params.id);
+        const booking = await Booking.findById(req.params.id).populate({
+          path: "meeting",
+          populate: "lead",
+        });
+
+        const team = await Team.findOne({
+          $or: [
+            { srManager: booking.createdBy },
+            { manager: booking.createdBy },
+            { teamLead: booking.createdBy },
+            {
+              agents: {
+                $in: [booking.createdBy],
+              },
+            },
+          ],
+        });
+
+        if (team) {
+          notifyUsers.push(team.srManager);
+          notifyUsers.push(team.manager);
+          notifyUsers.push(team.teamLead);
+        }
+
+        notifyUsers.push(booking.createdBy);
+        notifyUsers.push(...booking.agents.map((ag) => ag._id));
         booking.status = "rejected";
-        await booking.save();
+        lead = booking.meeting
+          ? booking.meeting.lead
+            ? booking.meeting.lead
+            : {}
+          : {};
+        book = await booking.save();
       }
 
       if (connection) {
-        connection.emit("Reject Booking", [req.user._id]);
+        connection.emit("Reject Booking", {
+          actionBy: req.user._id,
+          type: "Booking",
+          id: book._id,
+          participents: [],
+          notifyUsers,
+          message: `Booking of ${lead.clientName || ""} is rejected`,
+        });
       }
       res.status(200).json("Booking Rejected");
     } catch (error) {
@@ -631,7 +787,12 @@ router.post("/deleteBookingsById", isSupAdmin, async (req, res) => {
     });
 
     if (connection) {
-      connection.emit("Delete Booking", [req.user._id]);
+      connection.emit("Delete Booking", {
+        actionBy: req.user._id,
+        type: "Booking",
+        participents: [],
+        notifyUsers: [],
+      });
     }
     res.status(200).json("Bookings deleted successfully");
   } catch (err) {

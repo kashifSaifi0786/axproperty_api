@@ -81,14 +81,16 @@ router.post("/", verifyToken, async (req, res) => {
     //if operation not successfull
     if (!lead) return res.status(401).json("Something went wrong");
 
-    user.notifications.unshift({
-      message: `${
-        lead instanceof Array
-          ? lead.length > 1
-            ? lead.length + " " + "New Leads Assigned"
-            : "New Lead Assigned"
+    const message = `${
+      lead instanceof Array
+        ? lead.length > 1
+          ? lead.length + " " + "New Leads Assigned"
           : "New Lead Assigned"
-      }`,
+        : "New Lead Assigned"
+    }`;
+
+    user.notifications.unshift({
+      message,
       type: "Lead",
     });
 
@@ -98,16 +100,16 @@ router.post("/", verifyToken, async (req, res) => {
       from: process.env.SMTP_EMAIL, // Sender's email address
       to: user.email, // Recipient's email address
       subject: "AXP Connect",
-      text: `${
-        lead instanceof Array
-          ? lead.length > 1
-            ? lead.length + " " + "New Leads Assigned"
-            : "New Lead Assigned"
-          : "New Lead Assigned"
-      }`,
+      text: message,
     };
     if (connection) {
-      connection.emit("Add Lead", [req.user._id]);
+      connection.emit("Add Lead", {
+        type: "Lead",
+        id: lead._id,
+        actionBy: req.user._id,
+        notifyUsers: [user._id],
+        message: message,
+      });
     }
     mailService(mailOptions);
 
@@ -234,7 +236,10 @@ router.delete("/:id", isSupAndSubAdmin, async (req, res) => {
     await Lead.findByIdAndDelete(req.params.id);
 
     if (connection) {
-      connection.emit("Delete Lead", [req.user._id]);
+      connection.emit("Delete Lead", {
+        type: "Lead",
+        actionBy: req.user._id,
+      });
     }
 
     res.status(200).json("Lead successfully deleted.");
@@ -247,6 +252,7 @@ router.delete("/:id", isSupAndSubAdmin, async (req, res) => {
 router.put("/leadAssignById", verifyToken, async (req, res) => {
   const { assign, srManager, leads } = req.body;
   const connection = socket.connection();
+  const participents = [];
 
   try {
     const user = await User.findById(assign).select("name email notifications");
@@ -278,10 +284,12 @@ router.put("/leadAssignById", verifyToken, async (req, res) => {
       await lead.save();
     });
 
+    const message = `${
+      leads.length > 1 ? leads.length + " " + "New Leads" : "New Lead"
+    } Assigned`;
+
     user.notifications.unshift({
-      message: `${
-        leads.length > 1 ? leads.length + " " + "New Leads" : "New Lead"
-      } Assigned`,
+      message,
       type: "Lead",
     });
 
@@ -290,6 +298,11 @@ router.put("/leadAssignById", verifyToken, async (req, res) => {
       { $set: { team, assign, status: "assign", statusInfo: "" } }
     );
 
+    if (team) {
+      participents.push(team.srManager);
+      participents.push(team.manager);
+      participents.push(team.teamLead);
+    }
     //adding notification
     // leads.forEach(async (lead) => {
     //   user.notifications.unshift({
@@ -305,12 +318,16 @@ router.put("/leadAssignById", verifyToken, async (req, res) => {
       from: process.env.SMTP_EMAIL, // Sender's email address
       to: user.email, // Recipient's email address
       subject: "AXP Connect",
-      text: `${
-        leads.length > 1 ? leads.length + " " + "New Leads" : "New Lead"
-      } Assigned`,
+      text: message,
     };
     if (connection) {
-      connection.emit("Assign Lead", [req.user._id]);
+      connection.emit("Assign Lead", {
+        type: "Lead",
+        participents,
+        actionBy: req.user._id,
+        notifyUsers: [user._id],
+        message,
+      });
     }
     mailService(mailOptions);
 
@@ -332,7 +349,10 @@ router.post("/deleteLeadsByIds", isSupAndSubAdmin, async (req, res) => {
     });
 
     if (connection) {
-      connection.emit("Delete Lead", [req.user._id]);
+      connection.emit("Delete Lead", {
+        type: "Lead",
+        actionBy: req.user._id,
+      });
     }
 
     res.status(200).json("Leads deleted successfully");
@@ -344,6 +364,7 @@ router.post("/deleteLeadsByIds", isSupAndSubAdmin, async (req, res) => {
 
 router.put("/leadUpdateById/:id", isSupAdmin, async (req, res) => {
   const connection = socket.connection();
+  const participents = [];
 
   try {
     const { data, assign, srManager } = req.body;
@@ -376,9 +397,21 @@ router.put("/leadUpdateById/:id", isSupAdmin, async (req, res) => {
       lead.assign = srManager;
     }
 
+    if (lead.team) {
+      participents.push(lead.team.srManager);
+      participents.push(lead.team.manager);
+      participents.push(lead.team.teamLead);
+    }
+
     await lead.save();
     if (connection) {
-      connection.emit("Update Lead", [req.user._id]);
+      connection.emit("Update Lead", {
+        type: "Lead",
+        participents,
+        actionBy: req.user._id,
+        notifyUsers: [lead.assign && lead.assign._id],
+        message: "Lead Updated",
+      });
     }
 
     res.status(200).json("Lead Updated successfully");
@@ -390,6 +423,7 @@ router.put("/leadUpdateById/:id", isSupAdmin, async (req, res) => {
 
 router.post("/statusUpdateById/:id", verifyToken, async (req, res) => {
   const connection = socket.connection();
+  const participents = [];
 
   try {
     const lead = await Lead.findById(req.params.id);
@@ -400,13 +434,42 @@ router.post("/statusUpdateById/:id", verifyToken, async (req, res) => {
     ) {
       return res.status(403).json("You are not allowed to do that");
     }
+    const team = await Team.findOne({
+      $or: [
+        { srManager: lead.assign },
+        { manager: lead.assign },
+        { teamLead: lead.assign },
+        {
+          agents: {
+            $in: [lead.assign],
+          },
+        },
+      ],
+    });
+
     lead.status = req.body.status;
     lead.statusInfo = req.body.statusInfo;
     lead.comments = req.body.comments;
 
     await lead.save();
+
+    if (team) {
+      participents.push(team.srManager);
+      participents.push(team.manager);
+      participents.push(team.teamLead);
+    }
+
+    console.log(lead.assign);
+    if (lead.assign !== req.user._id) {
+      participents.push(lead.assign);
+    }
+
     if (connection) {
-      connection.emit("Update Lead", [req.user._id]);
+      connection.emit("Update Lead", {
+        type: "Lead",
+        participents,
+        actionBy: req.user._id,
+      });
     }
 
     res.status(200).json("Lead updated successfully");

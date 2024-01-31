@@ -12,9 +12,12 @@ const mongoose = require("mongoose");
 const ObjectId = mongoose.Types.ObjectId;
 const socket = require("../socket");
 const axios = require("axios");
+const meeting = require("../model/meeting");
 
 router.post("/", verifyToken, async (req, res) => {
   const connection = socket.connection();
+  //for sending notification
+  const notifyUsers = [];
 
   try {
     const { error } = meetingValdation.validate(req.body);
@@ -125,20 +128,28 @@ router.post("/", verifyToken, async (req, res) => {
 
     const date = new Date(saved.scheduleDate);
     let emails = [];
+    const message = `Meeting Scheduled at ${
+      saved.meetings[0].location
+    } at ${date.toLocaleString("en-US", {
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      timeZone: "Asia/dubai",
+    })}`;
+
+    if (team) {
+      notifyUsers.push(team.srManager);
+    }
 
     users.forEach(async (user) => {
       emails.push(user.email);
+      if (user._id.toString() !== req.user._id) {
+        notifyUsers.push(user._id);
+      }
       user.notifications.unshift({
-        message: `Meeting Scheduled at ${
-          saved.meetings[0].location
-        } at ${date.toLocaleString("en-US", {
-          day: "2-digit",
-          month: "2-digit",
-          year: "numeric",
-          hour: "2-digit",
-          minute: "2-digit",
-          timeZone: "Asia/dubai",
-        })}`,
+        message,
         type: "Meeting",
         dataId: meeting._id.toString(),
       });
@@ -198,7 +209,13 @@ AX Property Real Estate Broker LLC
     };
 
     if (connection) {
-      connection.emit("Add Meeting", [req.user._id]);
+      connection.emit("Add Meeting", {
+        type: "Meeting",
+        id: meeting._id,
+        notifyUsers,
+        actionBy: req.user._id,
+        message,
+      });
     }
     mailService(mailOptions);
 
@@ -587,7 +604,13 @@ router.put("/updateMeetingById/:id", isSupAdmin, async (req, res) => {
     }
 
     if (connection) {
-      connection.emit("Update Meeting", [req.user._id]);
+      connection.emit("Update Meeting", {
+        type: "Meeting",
+        id: meeting._id,
+        notifyUsers: [],
+        participents: [],
+        actionBy: req.user._id,
+      });
     }
     res.status(200).json("Meeting updated successfully");
   } catch (err) {
@@ -598,6 +621,8 @@ router.put("/updateMeetingById/:id", isSupAdmin, async (req, res) => {
 
 router.post("/reScheduleMeetingById/:id", verifyToken, async (req, res) => {
   const connection = socket.connection();
+  const participents = [];
+  const notifyUsers = [];
 
   try {
     const { scheduleDate, location, remarks, coordinates } = req.body;
@@ -653,25 +678,34 @@ router.post("/reScheduleMeetingById/:id", verifyToken, async (req, res) => {
     let emails = [];
     let clientMail = "";
     const date = new Date(scheduleDate);
+    const message = `Meeting Rescheduled at ${location} at ${date.toLocaleString(
+      "en-US",
+      {
+        day: "2-digit",
+        month: "2-digit",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+        timeZone: "Asia/dubai",
+      }
+    )}`;
 
     if (meeting.lead && meeting.lead.clientEmail) {
       clientMail = meeting.lead.clientEmail;
     }
 
+    if (team) {
+      participents.push(team.srManager);
+    }
+
     users.forEach(async (user) => {
       emails.push(user.email);
+      if (user._id.toString() !== req.user._id) {
+        notifyUsers.push(user._id);
+      }
+
       user.notifications.unshift({
-        message: `Meeting Rescheduled at ${location} at ${date.toLocaleString(
-          "en-US",
-          {
-            day: "2-digit",
-            month: "2-digit",
-            year: "numeric",
-            hour: "2-digit",
-            minute: "2-digit",
-            timeZone: "Asia/dubai",
-          }
-        )}`,
+        message,
         type: "Meeting",
         dataId: meeting._id.toString(),
       });
@@ -739,7 +773,14 @@ AX Property Real Estate Broker LLC
     };
 
     if (connection) {
-      connection.emit("Update Meeting", [req.user._id]);
+      connection.emit("Update Meeting", {
+        type: "Meeting",
+        id: meeting._id,
+        participents,
+        notifyUsers,
+        actionBy: req.user._id,
+        message,
+      });
     }
     mailService(mailOptions);
 
@@ -754,6 +795,7 @@ router.post("/conductById/:id", verifyToken, async (req, res) => {
   const date = new Date();
   const connection = socket.connection();
   const { followUpId, remarks, token } = req.body;
+  // const participents = [];
 
   if (!token) return res.status(403).json("Token not provided");
 
@@ -788,7 +830,11 @@ router.post("/conductById/:id", verifyToken, async (req, res) => {
 
       await meeting.save();
       if (connection) {
-        connection.emit("Update Meeting", [req.user._id]);
+        connection.emit("Update Meeting", {
+          type: "Meeting",
+          id: meeting._id,
+          message: "Meeting conducted",
+        });
       }
 
       res.status(200).json("Meeting conducted");
@@ -810,7 +856,10 @@ router.post("/deleteMeetingsById", isSupAdmin, async (req, res) => {
     });
 
     if (connection) {
-      connection.emit("Delete Meeting", [req.user._id]);
+      connection.emit("Delete Meeting", {
+        type: "Meeting",
+        actionBy: req.user._id,
+      });
     }
     res.status(200).json("Meetings deleted successfully");
   } catch (err) {
