@@ -10,6 +10,7 @@ const userSchema = new mongoose.Schema(
     mobile: { type: String },
     role: { type: String, required: true },
     customId: { type: String, unique: true, required: true },
+    deviceId: String,
     notifications: [
       {
         message: { type: String, required: true },
@@ -42,6 +43,7 @@ function validateUser(user) {
     email: Joi.string().email({}).required().label("Email"),
     password: Joi.string().min(5).required().label("Password"),
     role: Joi.string().max(15).label("Role"),
+    deviceId: Joi.string().label("Device ID"),
   });
 
   return schema.validate(user);

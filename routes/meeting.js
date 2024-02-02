@@ -590,7 +590,10 @@ router.put("/updateMeetingById/:id", isSupAdmin, async (req, res) => {
       // }
 
       const meeting = await Meeting.findById(req.params.id);
-      meeting.$set({ ...rest, scheduleDate });
+      meeting.$set({
+        ...rest,
+        ...(meeting.meetings.length === 1 && { scheduleDate }),
+      });
 
       meeting.meetings[0] = {
         location,

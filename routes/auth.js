@@ -45,7 +45,7 @@ router.post("/login", async (req, res) => {
   const { error } = validate(req.body);
   if (error) return res.status(400).json(error.details[0].message);
 
-  const { email, password } = req.body;
+  const { email, password, deviceId } = req.body;
 
   try {
     const user = await User.findOne({ email });
@@ -61,6 +61,12 @@ router.post("/login", async (req, res) => {
     const token = user.generateAuthToken();
 
     const { password: pas, ...rest } = user._doc;
+
+    if (deviceId) {
+      user.deviceId = deviceId;
+    }
+
+    await user.save();
 
     res.status(200).json({ ...rest, token });
   } catch (err) {

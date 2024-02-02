@@ -1094,6 +1094,8 @@ router.get("/getCommissionData", verifyToken, async (req, res) => {
 router.post("/filterBookings", verifyToken, async (req, res) => {
   const {
     status,
+    type,
+    name,
     startDate,
     endDate,
     srManager,
@@ -1125,6 +1127,46 @@ router.post("/filterBookings", verifyToken, async (req, res) => {
   }
   try {
     let bookings = [];
+
+    if (name) {
+      const leads = await Lead.find({
+        name: { $regex: new RegExp(`^${name}$`, "i") },
+      });
+      const leadIds = leads.map((lead) => lead._id);
+
+      const meetings = await Meeting.find({
+        lead: {
+          $in: leadIds,
+        },
+      });
+
+      const meetingIds = meetings.map((meet) => meet._id);
+      match.push({
+        meeting: {
+          $in: meetingIds,
+        },
+      });
+    }
+
+    if (type) {
+      const leads = await Lead.find({
+        type,
+      });
+      const leadIds = leads.map((lead) => lead._id);
+
+      const meetings = await Meeting.find({
+        lead: {
+          $in: leadIds,
+        },
+      });
+
+      const meetingIds = meetings.map((meet) => meet._id);
+      match.push({
+        meeting: {
+          $in: meetingIds,
+        },
+      });
+    }
 
     if (clientName) {
       const leads = await Lead.find({
