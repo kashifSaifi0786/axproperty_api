@@ -16,6 +16,7 @@ const { publicIdGenerator } = require("../utils/commonMethod");
 const mongoose = require("mongoose");
 const ObjectId = mongoose.Types.ObjectId;
 const uploadImage = require("../utils/uploadImage");
+const { Expo } = require("expo-server-sdk");
 const socket = require("../socket");
 
 router.post(
@@ -49,6 +50,8 @@ router.post(
     const connection = socket.connection();
     //users for notifications
     const notifyUsers = [];
+    const expo = new Expo();
+    const messages = [];
 
     try {
       const booking = new Booking(parsedData);
@@ -152,9 +155,22 @@ router.post(
       let emails = [];
       emails.push("ahilsaif573@gmail.com");
 
+      let message = `Booking of ${meeting.lead.clientName} created by ${req.user.name}`;
+
       users.forEach(async (user) => {
         emails.push(user.email);
         notifyUsers.push(user._id);
+
+        if (user.deviceId) {
+          if (Expo.isExpoPushToken(user.deviceId)) {
+            messages.push({
+              to: user.deviceId,
+              title: "New Booking",
+              body: message,
+            });
+          }
+        }
+
         user.notifications.unshift({
           message: "New Booking",
           type: "Booking",
@@ -162,8 +178,6 @@ router.post(
         });
         await user.save();
       });
-
-      let message = `Booking of ${meeting.lead.clientName} created by ${req.user.name}`;
 
       const mailOptions = {
         from: process.env.SMTP_EMAIL, // Sender's email address
@@ -183,6 +197,8 @@ router.post(
         });
       }
       mailService(mailOptions);
+
+      expo.sendPushNotificationsAsync(messages);
 
       res.status(200).json("Booking saved successfully");
     } catch (error) {
@@ -548,6 +564,8 @@ router.post(
   async (req, res) => {
     const connection = socket.connection();
     const notifyUsers = [];
+    const expo = new Expo();
+    const messages = [];
     let book = {};
     let lead = {};
 
@@ -589,6 +607,28 @@ router.post(
           booking.agents.forEach((ag) => {
             notifyUsers.push(ag._id);
           });
+
+          const users = await User.find({
+            $or: [
+              { _id: req.user._id },
+              { _id: booking.agents.map((ag) => ag._id) },
+            ],
+          });
+
+          const message = `Booking of ${lead.clientName || ""} is Approved`;
+
+          users.forEach((user) => {
+            if (user.deviceId) {
+              if (Expo.isExpoPushToken(user.deviceId)) {
+                messages.push({
+                  to: user.deviceId,
+                  title: "Booking Approved",
+                  body: message,
+                });
+              }
+            }
+          });
+
           book = await booking.save();
         } else {
           return res.status(403).json("You are not allowed to do that");
@@ -617,6 +657,19 @@ router.post(
           ],
         });
 
+        const users = await User.find({
+          $or: [
+            { _id: team.srManager },
+            { _id: team.manager },
+            { _id: team.teamLead },
+            {
+              _id: {
+                $in: booking.agents.map((ag) => ag._id),
+              },
+            },
+          ],
+        });
+
         if (team) {
           notifyUsers.push(team.srManager);
           notifyUsers.push(team.manager);
@@ -627,6 +680,20 @@ router.post(
         notifyUsers.push(booking.createdBy);
         booking.agents.forEach((ag) => {
           notifyUsers.push(ag._id);
+        });
+
+        const message = `Booking of ${lead.clientName || ""} is Approved`;
+
+        users.forEach((user) => {
+          if (user.deviceId) {
+            if (Expo.isExpoPushToken(user.deviceId)) {
+              messages.push({
+                to: user.deviceId,
+                title: "Booking Approved",
+                body: message,
+              });
+            }
+          }
         });
         book = await booking.save();
       }
@@ -641,6 +708,9 @@ router.post(
           message: `Booking of ${lead.clientName || ""} is Approved`,
         });
       }
+
+      expo.sendPushNotificationsAsync(messages);
+
       res.status(200).json("Booking Approved");
     } catch (error) {
       console.log(error);
@@ -655,6 +725,8 @@ router.post(
   async (req, res) => {
     const connection = socket.connection();
     const notifyUsers = [];
+    const expo = new Expo();
+    const messages = [];
     let book = {};
     let lead = {};
 
@@ -694,6 +766,28 @@ router.post(
           notifyUsers.push(booking.createdBy);
           notifyUsers.push(...booking.agents.map((ag) => ag._id));
           booking.status = "rejected";
+
+          const users = await User.find({
+            $or: [
+              { _id: req.user._id },
+              { _id: booking.agents.map((ag) => ag._id) },
+            ],
+          });
+
+          const message = `Booking of ${lead.clientName || ""} is Rejected`;
+
+          users.forEach((user) => {
+            if (user.deviceId) {
+              if (Expo.isExpoPushToken(user.deviceId)) {
+                messages.push({
+                  to: user.deviceId,
+                  title: "Booking Rejected",
+                  body: message,
+                });
+              }
+            }
+          });
+
           book = await booking.save();
         } else {
           return res.status(403).json("You are not allowed to do that");
@@ -717,11 +811,38 @@ router.post(
           ],
         });
 
+        const users = await User.find({
+          $or: [
+            { _id: team.srManager },
+            { _id: team.manager },
+            { _id: team.teamLead },
+            {
+              _id: {
+                $in: booking.agents.map((ag) => ag._id),
+              },
+            },
+          ],
+        });
+
         if (team) {
           notifyUsers.push(team.srManager);
           notifyUsers.push(team.manager);
           notifyUsers.push(team.teamLead);
         }
+
+        const message = `Booking of ${lead.clientName || ""} is Rejected`;
+
+        users.forEach((user) => {
+          if (user.deviceId) {
+            if (Expo.isExpoPushToken(user.deviceId)) {
+              messages.push({
+                to: user.deviceId,
+                title: "Booking Rejected",
+                body: message,
+              });
+            }
+          }
+        });
 
         notifyUsers.push(booking.createdBy);
         notifyUsers.push(...booking.agents.map((ag) => ag._id));
@@ -741,9 +862,12 @@ router.post(
           id: book._id,
           participents: [],
           notifyUsers,
-          message: `Booking of ${lead.clientName || ""} is rejected`,
+          message: `Booking of ${lead.clientName || ""} is Rejected`,
         });
       }
+
+      expo.sendPushNotificationsAsync(messages);
+
       res.status(200).json("Booking Rejected");
     } catch (error) {
       console.log(error);

@@ -13,11 +13,14 @@ const ObjectId = mongoose.Types.ObjectId;
 const socket = require("../socket");
 const axios = require("axios");
 const meeting = require("../model/meeting");
+const { Expo } = require("expo-server-sdk");
 
 router.post("/", verifyToken, async (req, res) => {
   const connection = socket.connection();
   //for sending notification
   const notifyUsers = [];
+  const expo = new Expo();
+  const messages = [];
 
   try {
     const { error } = meetingValdation.validate(req.body);
@@ -113,7 +116,7 @@ router.post("/", verifyToken, async (req, res) => {
               },
             },
           ],
-        }).select("name email notifications")
+        }).select("name email notifications deviceId")
       : await User.find({
           $or: [
             { _id: lead.assign },
@@ -124,7 +127,7 @@ router.post("/", verifyToken, async (req, res) => {
               },
             },
           ],
-        }).select("name email notifications");
+        }).select("name email notifications deviceId");
 
     const date = new Date(saved.scheduleDate);
     let emails = [];
@@ -145,8 +148,16 @@ router.post("/", verifyToken, async (req, res) => {
 
     users.forEach(async (user) => {
       emails.push(user.email);
-      if (user._id.toString() !== req.user._id) {
-        notifyUsers.push(user._id);
+      notifyUsers.push(user._id);
+
+      if (user.deviceId) {
+        if (Expo.isExpoPushToken(user.deviceId)) {
+          messages.push({
+            to: user.deviceId,
+            title: "Meeting",
+            body: message,
+          });
+        }
       }
       user.notifications.unshift({
         message,
@@ -218,6 +229,8 @@ AX Property Real Estate Broker LLC
       });
     }
     mailService(mailOptions);
+
+    expo.sendPushNotificationsAsync(messages);
 
     res.status(201).json("Meeting saved successfully");
   } catch (err) {
@@ -626,6 +639,8 @@ router.post("/reScheduleMeetingById/:id", verifyToken, async (req, res) => {
   const connection = socket.connection();
   const participents = [];
   const notifyUsers = [];
+  const expo = new Expo();
+  let messages = [];
 
   try {
     const { scheduleDate, location, remarks, coordinates } = req.body;
@@ -664,7 +679,7 @@ router.post("/reScheduleMeetingById/:id", verifyToken, async (req, res) => {
           },
         },
       ],
-    }).select("name email notifications");
+    }).select("name email notifications deviceId");
 
     //saving meeting
     meeting.meetings.push({
@@ -703,8 +718,16 @@ router.post("/reScheduleMeetingById/:id", verifyToken, async (req, res) => {
 
     users.forEach(async (user) => {
       emails.push(user.email);
-      if (user._id.toString() !== req.user._id) {
-        notifyUsers.push(user._id);
+      notifyUsers.push(user._id);
+
+      if (user.deviceId) {
+        if (Expo.isExpoPushToken(user.deviceId)) {
+          messages.push({
+            to: user.deviceId,
+            title: "Meeting",
+            body: message,
+          });
+        }
       }
 
       user.notifications.unshift({
@@ -720,16 +743,6 @@ router.post("/reScheduleMeetingById/:id", verifyToken, async (req, res) => {
       to: clientMail,
       cc: `${emails.join(", ")}`, // Recipient's email address
       subject: `Meeting Invitation - ${meeting?.lead.clientName} and ${req.user.name}`,
-      // text: `Meeting Rescheduled at ${location} at ${date.toLocaleString(
-      //   "en-US",
-      //   {
-      //     month: "2-digit",
-      //     day: "2-digit",
-      //     year: "numeric",
-      //     hour: "2-digit",
-      //     minute: "2-digit",
-      //   }
-      // )}`,
       text: `
 Dear ${meeting.lead ? meeting?.lead?.clientName : ""},
 
@@ -786,6 +799,8 @@ AX Property Real Estate Broker LLC
       });
     }
     mailService(mailOptions);
+
+    expo.sendPushNotificationsAsync(messages);
 
     res.status(200).json("Meeting Reschedule");
   } catch (err) {

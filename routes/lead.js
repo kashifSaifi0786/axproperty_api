@@ -11,10 +11,12 @@ const mailService = require("../mailService");
 const mongoose = require("mongoose");
 const ObjectId = mongoose.Types.ObjectId;
 const socket = require("../socket");
+const { Expo } = require("expo-server-sdk");
 
 router.post("/", verifyToken, async (req, res) => {
   let lead;
   const connection = socket.connection();
+  const expo = new Expo();
 
   //needs to change status to new
   try {
@@ -22,7 +24,7 @@ router.post("/", verifyToken, async (req, res) => {
 
     //find user
     const user = await User.findById(assign ? assign : req.user._id).select(
-      "name email notifications"
+      "name email notifications deviceId"
     );
     if (!user) return res.status(404).json("User not found");
 
@@ -112,6 +114,18 @@ router.post("/", verifyToken, async (req, res) => {
       });
     }
     mailService(mailOptions);
+
+    if (user.deviceId) {
+      if (Expo.isExpoPushToken(user.deviceId)) {
+        expo.sendPushNotificationsAsync([
+          {
+            to: user.deviceId,
+            title: "Lead",
+            body: message,
+          },
+        ]);
+      }
+    }
 
     res.status(201).json(lead);
   } catch (err) {
@@ -253,9 +267,12 @@ router.put("/leadAssignById", verifyToken, async (req, res) => {
   const { assign, srManager, leads } = req.body;
   const connection = socket.connection();
   const participents = [];
+  const expo = new Expo();
 
   try {
-    const user = await User.findById(assign).select("name email notifications");
+    const user = await User.findById(assign).select(
+      "name email notifications deviceId"
+    );
     if (!user) return res.status(404).json("User not found");
 
     const team = await Team.findOne({
@@ -330,6 +347,18 @@ router.put("/leadAssignById", verifyToken, async (req, res) => {
       });
     }
     mailService(mailOptions);
+
+    if (user.deviceId) {
+      if (Expo.isExpoPushToken(user.deviceId)) {
+        expo.sendPushNotificationsAsync([
+          {
+            to: user.deviceId,
+            title: "Lead",
+            body: message,
+          },
+        ]);
+      }
+    }
 
     res.status(200).json("Leads assigned successfully");
   } catch (err) {
