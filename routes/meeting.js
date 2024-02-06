@@ -815,57 +815,88 @@ router.post("/conductById/:id", verifyToken, async (req, res) => {
   const { followUpId, remarks, token, conductCoordinates } = req.body;
   // const participents = [];
 
-  if (!token) return res.status(403).json("Token not provided");
+  try {
+    const meeting = await Meeting.findById(req.params.id);
+    if (!meeting) return res.status(404).json("Meeting not found");
 
-  jwt.verify(token, process.env.JWT_SEC, async (err, body) => {
-    if (err) return res.status(403).json("Link Expired");
+    if (meeting.createdBy.toString() !== req.user._id)
+      return res.status(401).json("You are not allowed to do that");
 
-    try {
-      if (req.params.id !== body.id)
-        return res.status(401).json("You are not allowed to do that");
+    const followUp = meeting.meetings[meeting.meetings.length - 1];
 
-      const meeting = await Meeting.findById(req.params.id);
-      if (!meeting) return res.status(404).json("Meeting not found");
-
-      if (meeting.createdBy.toString() !== req.user._id)
-        return res.status(401).json("You are not allowed to do that");
-
-      // meeting.meetings = meeting.meetings.map((meet) => {
-      //   return meet._id.toString() === followUpId
-      //     ? { ...meet, status: "conducted", remarks }
-      //     : meet;
-      // });
-      const followUp = meeting.meetings[meeting.meetings.length - 1];
-
-      if (
-        followUp._id.toString() !== followUpId ||
-        date.toDateString() !== followUp.scheduleDate.toDateString()
-      ) {
-        return res.status(403).json("You are trying to conduct wrong meeting");
-      }
-      const conducted = {
-        ...followUp._doc,
-        status: "conducted",
-        remarks,
-        conductCoordinates,
-      };
-      meeting.meetings[meeting.meetings.length - 1] = conducted;
-
-      await meeting.save();
-      if (connection) {
-        connection.emit("Update Meeting", {
-          type: "Meeting",
-          id: meeting._id,
-          message: "Meeting conducted",
-        });
-      }
-
-      res.status(200).json("Meeting conducted");
-    } catch (err) {
-      console.log(err);
-      res.status(500).json("Internal server error");
+    if (
+      followUp._id.toString() !== followUpId ||
+      date.toDateString() !== followUp.scheduleDate.toDateString()
+    ) {
+      return res.status(403).json("You are trying to conduct wrong meeting");
     }
-  });
+    const conducted = {
+      ...followUp._doc,
+      status: "conducted",
+      remarks,
+      conductCoordinates,
+    };
+    meeting.meetings[meeting.meetings.length - 1] = conducted;
+
+    await meeting.save();
+    res.status(200).json("Meeting Conducted");
+  } catch (err) {
+    console.log(err);
+    res.status(500).json("Internal Server Error");
+  }
+
+  //uncomment and remove above code
+  // if (!token) return res.status(403).json("Token not provided");
+
+  // jwt.verify(token, process.env.JWT_SEC, async (err, body) => {
+  //   if (err) return res.status(403).json("Link Expired");
+
+  //   try {
+  //     if (req.params.id !== body.id)
+  //       return res.status(401).json("You are not allowed to do that");
+
+  //     const meeting = await Meeting.findById(req.params.id);
+  //     if (!meeting) return res.status(404).json("Meeting not found");
+
+  //     if (meeting.createdBy.toString() !== req.user._id)
+  //       return res.status(401).json("You are not allowed to do that");
+
+  //     // meeting.meetings = meeting.meetings.map((meet) => {
+  //     //   return meet._id.toString() === followUpId
+  //     //     ? { ...meet, status: "conducted", remarks }
+  //     //     : meet;
+  //     // });
+  //     const followUp = meeting.meetings[meeting.meetings.length - 1];
+
+  //     if (
+  //       followUp._id.toString() !== followUpId ||
+  //       date.toDateString() !== followUp.scheduleDate.toDateString()
+  //     ) {
+  //       return res.status(403).json("You are trying to conduct wrong meeting");
+  //     }
+  //     const conducted = {
+  //       ...followUp._doc,
+  //       status: "conducted",
+  //       remarks,
+  //       conductCoordinates,
+  //     };
+  //     meeting.meetings[meeting.meetings.length - 1] = conducted;
+
+  //     await meeting.save();
+  //     if (connection) {
+  //       connection.emit("Update Meeting", {
+  //         type: "Meeting",
+  //         id: meeting._id,
+  //         message: "Meeting conducted",
+  //       });
+  //     }
+
+  //     res.status(200).json("Meeting conducted");
+  //   } catch (err) {
+  //     console.log(err);
+  //     res.status(500).json("Internal server error");
+  //   }
+  // });
 });
 
 router.post("/deleteMeetingsById", isSupAdmin, async (req, res) => {
