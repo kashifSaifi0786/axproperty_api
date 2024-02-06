@@ -812,7 +812,7 @@ AX Property Real Estate Broker LLC
 router.post("/conductById/:id", verifyToken, async (req, res) => {
   const date = new Date();
   const connection = socket.connection();
-  const { followUpId, remarks, token } = req.body;
+  const { followUpId, remarks, token, conductCoordinates } = req.body;
   // const participents = [];
 
   if (!token) return res.status(403).json("Token not provided");
@@ -843,7 +843,12 @@ router.post("/conductById/:id", verifyToken, async (req, res) => {
       ) {
         return res.status(403).json("You are trying to conduct wrong meeting");
       }
-      const conducted = { ...followUp._doc, status: "conducted", remarks };
+      const conducted = {
+        ...followUp._doc,
+        status: "conducted",
+        remarks,
+        conductCoordinates,
+      };
       meeting.meetings[meeting.meetings.length - 1] = conducted;
 
       await meeting.save();
