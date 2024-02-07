@@ -386,24 +386,26 @@ router.put("/leadUpdateById/:id", isSupAdmin, async (req, res) => {
     lead.whatsapp = data.whatsapp;
     lead.type = data.type;
 
-    if (lead.team.srManager != srManager) {
-      const team = await Team.findOne({
-        $and: [
-          { srManager },
-          {
-            $or: [
-              { srManager: assign },
-              { manager: assign },
-              { teamLead: assign },
-              { agents: { $in: [assign] } },
-            ],
-          },
-        ],
-      });
-      if (!team) return res.status(401).json("Team not found");
+    if (!lead.self) {
+      if (!lead.team || lead.team.srManager != srManager) {
+        const team = await Team.findOne({
+          $and: [
+            { srManager },
+            {
+              $or: [
+                { srManager: assign },
+                { manager: assign },
+                { teamLead: assign },
+                { agents: { $in: [assign] } },
+              ],
+            },
+          ],
+        });
+        if (!team) return res.status(401).json("Team not found");
 
-      lead.team = team._id;
-      lead.assign = srManager;
+        lead.team = team._id;
+        lead.assign = srManager;
+      }
     }
 
     if (lead.team) {
