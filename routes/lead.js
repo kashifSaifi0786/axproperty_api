@@ -371,7 +371,7 @@ router.post("/deleteLeadsByIds", isSupAndSubAdmin, async (req, res) => {
   }
 });
 
-router.put("/leadUpdateById/:id", isSupAdmin, async (req, res) => {
+router.put("/leadUpdateById/:id", isSupAndSubAdmin, async (req, res) => {
   const connection = socket.connection();
   const participents = [];
 
