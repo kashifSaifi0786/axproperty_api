@@ -3,8 +3,15 @@ const Team = require("../model/team");
 const { verifyToken, isSupAndSubAdmin } = require("../middleware/access");
 
 router.post("/", isSupAndSubAdmin, async (req, res) => {
-  const { name, srManagerId, managerId, teamLeadId, agents, createdBy } =
-    req.body;
+  const {
+    name,
+    srManagerId,
+    managerId,
+    assistantManagerId,
+    teamLeadId,
+    agents,
+    createdBy,
+  } = req.body;
 
   if (!name || !managerId /*|| !teamLeadId */ || !createdBy) {
     return res.status(403).json("Fields are required");
@@ -20,6 +27,10 @@ router.post("/", isSupAndSubAdmin, async (req, res) => {
 
   if (teamLeadId) {
     teamObj = { ...teamObj, teamLead: teamLeadId };
+  }
+
+  if (assistantManagerId) {
+    teamObj.assistantManager = assistantManagerId;
   }
 
   try {
@@ -43,6 +54,7 @@ router.get("/", verifyToken, async (req, res) => {
       teams = await Team.find()
         .populate("srManager", "name role")
         .populate("manager", "name role")
+        .populate("assistantManager", "name role")
         .populate("teamLead", "name role")
         .populate("agents", "name role")
         .sort({ createdAt: -1 });
@@ -50,6 +62,7 @@ router.get("/", verifyToken, async (req, res) => {
       teams = await Team.find({ srManager: user._id })
         .populate("srManager", "name role")
         .populate("manager", "name role")
+        .populate("assistantManager", "name role")
         .populate("teamLead", "name role")
         .populate("agents", "name role")
         .sort({ createdAt: -1 });
@@ -57,6 +70,7 @@ router.get("/", verifyToken, async (req, res) => {
       teams = await Team.find({ manager: user._id })
         .populate("srManager", "name role")
         .populate("manager", "name role")
+        .populate("assistantManager", "name role")
         .populate("teamLead", "name role")
         .populate("agents", "name role")
         .sort({ createdAt: -1 });
@@ -64,6 +78,7 @@ router.get("/", verifyToken, async (req, res) => {
       teams = await Team.find({ teamLead: user._id })
         .populate("srManager", "name role")
         .populate("manager", "name role")
+        .populate("assistantManager", "name role")
         .populate("teamLead", "name role")
         .populate("agents", "name role")
         .sort({ createdAt: -1 });
@@ -73,6 +88,7 @@ router.get("/", verifyToken, async (req, res) => {
       })
         .populate("srManager", "name role")
         .populate("manager", "name role")
+        .populate("assistantManager", "name role")
         .populate("teamLead", "name role")
         .populate("agents", "name role")
         .sort({ createdAt: -1 });
@@ -86,7 +102,14 @@ router.get("/", verifyToken, async (req, res) => {
 });
 
 router.put("/teamUpdateById/:id", isSupAndSubAdmin, async (req, res) => {
-  const { name, srManagerId, managerId, teamLeadId, agents } = req.body;
+  const {
+    name,
+    srManagerId,
+    managerId,
+    assistantManagerId,
+    teamLeadId,
+    agents,
+  } = req.body;
 
   let teamObj = {
     name,
@@ -97,6 +120,10 @@ router.put("/teamUpdateById/:id", isSupAndSubAdmin, async (req, res) => {
 
   if (teamLeadId) {
     teamObj = { ...teamObj, teamLead: teamLeadId };
+  }
+
+  if (assistantManagerId) {
+    teamObj.assistantManager = assistantManagerId;
   }
 
   try {
