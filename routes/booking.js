@@ -1579,7 +1579,6 @@ router.post("/filterBookings", verifyToken, async (req, res) => {
       } else if (teamLead && teamLead.length > 0) {
         userIds = teamLead;
       } else if (assistantManager && assistantManager.length > 0) {
-        console.log("1582", assistantManager);
         userIds = assistantManager;
       } else if (manager && manager.length > 0) {
         userIds = manager;

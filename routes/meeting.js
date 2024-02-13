@@ -3,7 +3,11 @@ const Lead = require("../model/lead");
 const Meeting = require("../model/meeting");
 const Team = require("../model/team");
 const User = require("../model/user");
-const { verifyToken, isSupAdmin } = require("../middleware/access");
+const {
+  verifyToken,
+  isSupAdmin,
+  isSupAndSubAdmin,
+} = require("../middleware/access");
 const jwt = require("jsonwebtoken");
 const { meetingValdation } = require("../utils/validations");
 const mailService = require("../mailService");
@@ -669,7 +673,7 @@ router.post("/meetingOtpVerify/:id", verifyToken, async (req, res) => {
   }
 });
 
-router.put("/updateMeetingById/:id", isSupAdmin, async (req, res) => {
+router.put("/updateMeetingById/:id", isSupAndSubAdmin, async (req, res) => {
   const connection = socket.connection();
 
   // const { error } = meetingValdation.validate(req.body);
@@ -678,33 +682,31 @@ router.put("/updateMeetingById/:id", isSupAdmin, async (req, res) => {
   // }
 
   try {
-    if (req.user.role === "sup_admin") {
-      const { location, scheduleDate, remarks, status, coordinates, ...rest } =
-        req.body;
+    const { location, scheduleDate, remarks, status, coordinates, ...rest } =
+      req.body;
 
-      // const team = await Team.findOne({
-      //   agents: { $all: req.body.agents },
-      // });
-      // if (!team) {
-      //   return res.status(404).json("Team not found");
-      // }
+    // const team = await Team.findOne({
+    //   agents: { $all: req.body.agents },
+    // });
+    // if (!team) {
+    //   return res.status(404).json("Team not found");
+    // }
 
-      const meeting = await Meeting.findById(req.params.id);
-      meeting.$set({
-        ...rest,
-        ...(meeting.meetings.length === 1 && { scheduleDate }),
-      });
+    const meeting = await Meeting.findById(req.params.id);
+    meeting.$set({
+      ...rest,
+      ...(meeting.meetings.length === 1 && { scheduleDate }),
+    });
 
-      meeting.meetings[0] = {
-        location,
-        scheduleDate,
-        coordinates,
-        status,
-        remarks,
-      };
+    meeting.meetings[0] = {
+      location,
+      scheduleDate,
+      coordinates,
+      status,
+      remarks,
+    };
 
-      await meeting.save();
-    }
+    await meeting.save();
 
     if (connection) {
       connection.emit("Update Meeting", {
@@ -1080,6 +1082,8 @@ router.post("/filterMeetings", verifyToken, async (req, res) => {
         userIds = agent;
       } else if (teamLead && teamLead.length > 0) {
         userIds = teamLead;
+      } else if (assistantManager && assistantManager.length > 0) {
+        userIds = assistantManager;
       } else if (manager && manager.length > 0) {
         userIds = manager;
       } else if (srManager && srManager.length > 0) {

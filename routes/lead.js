@@ -16,7 +16,6 @@ const { Expo } = require("expo-server-sdk");
 router.post("/", verifyToken, async (req, res) => {
   let lead;
   const connection = socket.connection();
-  const expo = new Expo();
 
   //needs to change status to new
   try {
@@ -98,12 +97,6 @@ router.post("/", verifyToken, async (req, res) => {
 
     await user.save();
 
-    const mailOptions = {
-      from: process.env.SMTP_EMAIL, // Sender's email address
-      to: user.email, // Recipient's email address
-      subject: "AXP Connect",
-      text: message,
-    };
     if (connection) {
       connection.emit("Add Lead", {
         type: "Lead",
@@ -112,19 +105,6 @@ router.post("/", verifyToken, async (req, res) => {
         notifyUsers: [user._id],
         message: message,
       });
-    }
-    mailService(mailOptions);
-
-    if (user.deviceId) {
-      if (Expo.isExpoPushToken(user.deviceId)) {
-        expo.sendPushNotificationsAsync([
-          {
-            to: user.deviceId,
-            title: "Lead",
-            body: message,
-          },
-        ]);
-      }
     }
 
     res.status(201).json(lead);
@@ -455,7 +435,7 @@ router.post("/deleteLeadsByIds", isSupAndSubAdmin, async (req, res) => {
   }
 });
 
-router.put("/leadUpdateById/:id", isSupAdmin, async (req, res) => {
+router.put("/leadUpdateById/:id", isSupAndSubAdmin, async (req, res) => {
   const connection = socket.connection();
   const participents = [];
 
@@ -470,24 +450,23 @@ router.put("/leadUpdateById/:id", isSupAdmin, async (req, res) => {
     lead.whatsapp = data.whatsapp;
     lead.type = data.type;
 
-    if (lead.team.srManager != srManager) {
-      const team = await Team.findOne({
-        $and: [
-          { srManager },
-          {
-            $or: [
-              { srManager: assign },
-              { manager: assign },
-              { teamLead: assign },
-              { agents: { $in: [assign] } },
-            ],
-          },
-        ],
-      });
-      if (!team) return res.status(401).json("Team not found");
-
-      lead.team = team._id;
-      lead.assign = srManager;
+    if (!lead.self) {
+      if (!lead.team || lead.team.srManager != srManager) {
+        const team = await Team.findOne({
+          $and: [
+            { srManager },
+            {
+              $or: [
+                { srManager: assign },
+                { manager: assign },
+                { teamLead: assign },
+                { agents: { $in: [assign] } },
+              ],
+            },
+          ],
+        });
+        if (!team) return res.status(401).json("Team not found");
+      }
     }
 
     if (lead.team) {
