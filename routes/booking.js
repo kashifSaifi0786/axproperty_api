@@ -66,6 +66,9 @@ router.post(
       if (!meeting.lead) {
         return res.status(404).json("Lead not found");
       }
+
+      booking.lead = meeting.lead;
+
       const team =
         req.user.role !== "sup_admin" && req.user.role !== "sub_admin"
           ? await Team.findOne({
