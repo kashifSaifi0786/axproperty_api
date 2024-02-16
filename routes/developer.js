@@ -1,0 +1,57 @@
+const router = require("express").Router();
+const { isSupAndSubAdmin } = require("../middleware/access");
+const Developer = require("../model/developers");
+
+router.post("/", async (req, res) => {
+  try {
+    const developer = new Developer(req.body);
+
+    const saved = await developer.save();
+
+    res.status(200).json(saved);
+  } catch (err) {
+    console.log(err);
+    res.status(500).json("Internal Server Error");
+  }
+});
+
+router.get("/", async (req, res) => {
+  try {
+    const developers = await Developer.find();
+
+    res.status(200).json(developers);
+  } catch (err) {
+    console.log(err);
+    res.status(500).json("Internal server error");
+  }
+});
+
+router.post("/developerUpdateById/:id", async (req, res) => {
+  try {
+    const developer = await Developer.findById(req.params.id);
+    developer.name = req.body.name;
+
+    const saved = await developer.save();
+    res.status(200).json(saved);
+  } catch (err) {
+    console.log(err);
+    res.status(500).json("Internal server error");
+  }
+});
+
+router.post("/deleteDevelopersByIds", async (req, res) => {
+  try {
+    const deleted = await Developer.deleteMany({
+      _id: {
+        $in: req.body,
+      },
+    });
+
+    res.status(200).json("Developers deleted successfully");
+  } catch (err) {
+    console.log(err);
+    res.status(500).json("Internal server error");
+  }
+});
+
+module.exports = router;
