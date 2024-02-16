@@ -715,18 +715,20 @@ router.post(
           ],
         });
 
-        const users = await User.find({
-          $or: [
-            { _id: team.srManager },
-            { _id: team.manager },
-            { _id: team.teamLead },
-            {
-              _id: {
-                $in: booking.agents.map((ag) => ag._id),
-              },
-            },
-          ],
-        });
+        const users = team
+          ? await User.find({
+              $or: [
+                { _id: team.srManager },
+                { _id: team.manager },
+                { _id: team.teamLead },
+                {
+                  _id: {
+                    $in: booking.agents.map((ag) => ag._id),
+                  },
+                },
+              ],
+            })
+          : [];
 
         if (team) {
           notifyUsers.push(team.srManager);
@@ -869,18 +871,20 @@ router.post(
           ],
         });
 
-        const users = await User.find({
-          $or: [
-            { _id: team.srManager },
-            { _id: team.manager },
-            { _id: team.teamLead },
-            {
-              _id: {
-                $in: booking.agents.map((ag) => ag._id),
-              },
-            },
-          ],
-        });
+        const users = team
+          ? await User.find({
+              $or: [
+                { _id: team.srManager },
+                { _id: team.manager },
+                { _id: team.teamLead },
+                {
+                  _id: {
+                    $in: booking.agents.map((ag) => ag._id),
+                  },
+                },
+              ],
+            })
+          : [];
 
         if (team) {
           notifyUsers.push(team.srManager);
