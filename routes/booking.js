@@ -405,15 +405,30 @@ router.post(
     try {
       const booking = await Booking.findById(req.params.id);
 
+      // if (
+      //   (req.user.role !== "sup_admin" &&
+      //     req.user.role !== "sub_admin" &&
+      //     booking.createdBy.toString() !== req.user._id) ||
+      //   booking.status === "approved"
+      // )
+      //   return res.status(403).json("You are not allowed to do that");
+
       if (
-        (req.user.role !== "sup_admin" &&
-          req.user.role !== "sub_admin" &&
-          booking.createdBy.toString() !== req.user._id) ||
-        booking.status === "approved"
-      )
+        req.user.role === "sup_admin" ||
+        req.user.role === "sub_admin" ||
+        (booking.createdBy && booking.createdBy.toString() === req.user._id)
+      ) {
+        if (req.user.role !== "sup_admin" && booking.status === "approved") {
+          return res.status(403).json("You are not allowed to do that");
+        }
+      } else {
         return res.status(403).json("You are not allowed to do that");
+      }
 
       booking.$set(parsedData);
+      if (req.user.role !== "sup_admin") {
+        booking.status = "pending";
+      }
 
       const team = await Team.findOne({
         $or: [
