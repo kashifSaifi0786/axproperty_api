@@ -1409,8 +1409,17 @@ router.post("/filterBookings", verifyToken, async (req, res) => {
   const match = [];
   let userIds = [];
 
+  const cloneStartDate = startDate ? new Date(startDate) : new Date();
+  const cloneEndDate = endDate ? new Date(endDate) : new Date();
+
+  cloneStartDate.setHours(0, 0, 0, 0);
+  cloneEndDate.setHours(23, 59, 59, 999);
+
   match.push({
-    createdAt: { $gte: new Date(startDate), $lte: new Date(endDate) },
+    createdAt: {
+      $gte: cloneStartDate,
+      $lte: cloneEndDate,
+    },
   });
   if (status) {
     match.push({

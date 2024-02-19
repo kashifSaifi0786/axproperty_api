@@ -565,10 +565,16 @@ router.post("/filterLeads", verifyToken, async (req, res) => {
   } = req.body;
   const match = [];
 
+  const cloneStartDate = startDate ? new Date(startDate) : new Date();
+  const cloneEndDate = endDate ? new Date(endDate) : new Date();
+
+  cloneStartDate.setHours(0, 0, 0, 0);
+  cloneEndDate.setHours(23, 59, 59, 999);
+
   match.push({
     createdAt: {
-      $gte: startDate,
-      $lte: endDate,
+      $gte: cloneStartDate,
+      $lte: cloneEndDate,
     },
   });
 
