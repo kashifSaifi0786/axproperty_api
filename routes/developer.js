@@ -2,7 +2,7 @@ const router = require("express").Router();
 const { isSupAndSubAdmin } = require("../middleware/access");
 const Developer = require("../model/developers");
 
-router.post("/", async (req, res) => {
+router.post("/", isSupAndSubAdmin, async (req, res) => {
   try {
     const developer = new Developer(req.body);
 
@@ -26,7 +26,7 @@ router.get("/", async (req, res) => {
   }
 });
 
-router.post("/developerUpdateById/:id", async (req, res) => {
+router.post("/developerUpdateById/:id", isSupAndSubAdmin, async (req, res) => {
   try {
     const developer = await Developer.findById(req.params.id);
     developer.name = req.body.name;
@@ -39,7 +39,7 @@ router.post("/developerUpdateById/:id", async (req, res) => {
   }
 });
 
-router.post("/deleteDevelopersByIds", async (req, res) => {
+router.post("/deleteDevelopersByIds", isSupAndSubAdmin, async (req, res) => {
   try {
     const deleted = await Developer.deleteMany({
       _id: {
