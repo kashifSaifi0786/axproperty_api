@@ -661,10 +661,10 @@ router.post(
 
         //itrate over teams and get unique users
         teams.forEach((team) => {
-          if (!ids.includes(team.manager)) {
+          if (team.manager && !ids.includes(team.manager)) {
             ids.push(team.manager.toString());
           }
-          if (!ids.includes(team.teamLead)) {
+          if (team.teamLead && !ids.includes(team.teamLead)) {
             ids.push(team.teamLead.toString());
           }
           team.agents.forEach((agent) => {
@@ -674,7 +674,7 @@ router.post(
           });
         });
 
-        if (ids.includes(booking.createdBy.toString())) {
+        if (booking.createdBy && ids.includes(booking.createdBy.toString())) {
           booking.status = "approved";
           notifyUsers.push(booking.createdBy);
           booking.agents.forEach((ag) => {
@@ -702,6 +702,7 @@ router.post(
             }
           });
 
+          booking.remarks = req.body.remarks;
           book = await booking.save();
         } else {
           return res.status(403).json("You are not allowed to do that");
@@ -770,6 +771,8 @@ router.post(
             }
           }
         });
+
+        booking.remarks = req.body.remarks;
         book = await booking.save();
       }
 
@@ -824,10 +827,10 @@ router.post(
 
         //itrate over teams and get unique users
         teams.forEach((team) => {
-          if (!ids.includes(team.manager)) {
+          if (team.manager && !ids.includes(team.manager)) {
             ids.push(team.manager.toString());
           }
-          if (!ids.includes(team.teamLead)) {
+          if (team.teamLead && !ids.includes(team.teamLead)) {
             ids.push(team.teamLead.toString());
           }
           team.agents.forEach((agent) => {
@@ -837,7 +840,7 @@ router.post(
           });
         });
 
-        if (ids.includes(booking.createdBy.toString())) {
+        if (booking.createdBy && ids.includes(booking.createdBy.toString())) {
           notifyUsers.push(booking.createdBy);
           notifyUsers.push(...booking.agents.map((ag) => ag._id));
           booking.status = "rejected";
@@ -862,6 +865,8 @@ router.post(
               }
             }
           });
+
+          booking.remarks = req.body.remarks;
 
           book = await booking.save();
         } else {
@@ -929,6 +934,8 @@ router.post(
             ? booking.meeting.lead
             : {}
           : {};
+
+        booking.remarks = req.body.remarks;
         book = await booking.save();
       }
 
