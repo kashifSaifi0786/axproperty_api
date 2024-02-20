@@ -416,6 +416,7 @@ router.post(
       if (
         req.user.role === "sup_admin" ||
         req.user.role === "sub_admin" ||
+        req.user.role === "sr_manager" ||
         (booking.createdBy && booking.createdBy.toString() === req.user._id)
       ) {
         if (req.user.role !== "sup_admin" && booking.status === "approved") {
