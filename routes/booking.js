@@ -664,6 +664,9 @@ router.post(
           if (team.manager && !ids.includes(team.manager)) {
             ids.push(team.manager.toString());
           }
+          if (team.assistantManager && !ids.includes(team.assistantManager)) {
+            ids.push(team.assistantManager.toString());
+          }
           if (team.teamLead && !ids.includes(team.teamLead)) {
             ids.push(team.teamLead.toString());
           }
@@ -829,6 +832,9 @@ router.post(
         teams.forEach((team) => {
           if (team.manager && !ids.includes(team.manager)) {
             ids.push(team.manager.toString());
+          }
+          if (team.assistantManager && !ids.includes(team.assistantManager)) {
+            ids.push(team.assistantManager.toString());
           }
           if (team.teamLead && !ids.includes(team.teamLead)) {
             ids.push(team.teamLead.toString());
