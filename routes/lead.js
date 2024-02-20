@@ -52,6 +52,7 @@ router.post("/", verifyToken, async (req, res) => {
             team: team._id,
             assign,
             status: "new",
+            comments: "",
           }))
         );
       } else {
