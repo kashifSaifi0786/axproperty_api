@@ -3,70 +3,190 @@ const Meeting = require("../model/meeting");
 const Team = require("../model/team");
 const User = require("../model/user");
 const mailService = require("../mailService");
+const { Expo } = require("expo-server-sdk");
 
 const meetingsCheck = async () => {
+  const expo = new Expo();
   const meetings = await Meeting.find().populate("lead");
+  const messages = [];
+
   //code for node crone
   meetings.forEach(async (meet) => {
-    const schDate = new Date(meet.scheduleDate);
-    const dateNow = new Date(Date.now());
-    const diffTime = schDate - dateNow;
-    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+    if (meet.lead && meet.lead.clientEmail) {
+      if (meet.meetings.length > 0) {
+        const lastMeeting = meet.meetings[meet.meetings.length - 1] || {};
+        const schDate = new Date(lastMeeting.scheduleDate);
+        const dateNow = new Date(Date.now());
+        const diffTime = schDate - dateNow;
+        const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
 
-    if (diffDays === 3 || diffDays === 1) {
-      const team = await Team.findOne({
-        $or: [
-          { srManager: meet.createdBy },
-          { manager: meet.createdBy },
-          { teamLead: meet.createdBy },
-          {
-            agents: {
-              $in: [meet.createdBy],
+        if (diffDays === 2 || diffDays === 1) {
+          const users = await User.find({
+            _id: {
+              $in: meet.agents,
             },
-          },
-        ],
-      }).populate("srManager", "email");
+          });
 
-      const users = await User.find({
-        _id: {
-          $in: meet.agents,
-        },
-      }).select("name email");
+          let text = `
+Dear ${meet.lead.clientName},
+                    
+I hope this message finds you well. We are excited to extend an invitation for a meeting on ${schDate.getDate()}/${(
+            schDate.getMonth() + 1
+          )
+            .toString()
+            .padStart(
+              2,
+              "0"
+            )}/${schDate.getFullYear()} at ${schDate.toLocaleTimeString(
+            "en-US",
+            {
+              hour: "2-digit",
+              minute: "2-digit",
+              timeZone: "Asia/dubai",
+            }
+          )} in ${
+            lastMeeting.location
+          }. Your insights and feedback are invaluable to us, and we believe this meeting will be a great opportunity to align our goals and ensure a successful collaboration.
+                                
+Meeting Details:
+                                
+Date: ${schDate.getDate()}/${(schDate.getMonth() + 1)
+            .toString()
+            .padStart(2, "0")}/${schDate.getFullYear()}
+                                
+Time: ${schDate.toLocaleTimeString("en-US", {
+            hour: "2-digit",
+            minute: "2-digit",
+            timeZone: "Asia/dubai",
+          })}
+                                
+Location: ${lastMeeting.location}
+                                
+Find the location: https://www.google.com/maps?q=${
+            lastMeeting.coordinates.lat
+          },${lastMeeting.coordinates.lng}
+                                
+We are committed to ensuring that this meeting is productive and meaningful. Your participation is crucial for the success of our collaboration, and we look forward to your insights and contributions.
+                                
+Please confirm your attendance
+                                
+Thank you, and we look forward to meeting with you.
+                                
+Best regards,
+AX Property Real Estate Broker LLC
+                      `;
 
-      let emails = [];
-      const date = new Date(meet.scheduleDate);
+          let emails = [];
 
-      if (team) {
-        emails.push(team.srManager.email);
+          users.forEach((user) => {
+            emails.push(user.email);
+            if (user.deviceId) {
+              if (Expo.isExpoPushToken(user.deviceId)) {
+                messages.push({
+                  to: user.deviceId,
+                  title: "Meeting Reminder",
+                  body: text,
+                });
+              }
+            }
+          });
+
+          const mailOptions = {
+            from: process.env.SMTP_EMAIL, // Sender's email address
+            to: meet.lead.clientEmail, // Recipient's email address
+            cc: `${emails.join(", ")}`,
+            subject: "Meeting Reminder",
+            text,
+          };
+          mailService(mailOptions);
+
+          expo.sendPushNotificationsAsync(messages);
+        }
       }
-
-      if (meet.lead && meet.lead.clientEmail) {
-        emails.push(meet.lead.clientEmail);
-      }
-
-      users.forEach((user) => {
-        emails.push(user.email);
-      });
-      console.log(emails);
-      const mailOptions = {
-        from: process.env.SMTP_EMAIL, // Sender's email address
-        to: `${emails.join(", ")}`, // Recipient's email address
-        subject: "Meeting Reminder",
-        text: `Meeting scheduled at ${
-          meet.meetings[meet.meetings.length - 1].location
-        } at ${date.toLocaleString("en-US", {
-          month: "2-digit",
-          day: "2-digit",
-          year: "numeric",
-          hour: "2-digit",
-          minute: "2-digit",
-        })}`,
-      };
-      mailService(mailOptions);
     }
   });
 };
 
+const meetingUpdatingReminder = async () => {
+  const expo = new Expo();
+  const messages = [];
+  const meetings = await Meeting.find().populate("lead").populate("createdBy");
+
+  meetings.forEach((meet) => {
+    const scheduleDate = new Date(meet.scheduleDate); // Scheduled date (in this case, 5:00 PM)
+    const updatedAt = new Date(meet.updatedAt);
+    const dayAfterTomorrow = new Date();
+    dayAfterTomorrow.setDate(scheduleDate.getDate() + 2);
+    dayAfterTomorrow.setMonth(scheduleDate.getMonth());
+    dayAfterTomorrow.setFullYear(scheduleDate.getFullYear());
+
+    const lead = meet.lead ?? {};
+    const meetings = meet.meetings || [];
+
+    if (
+      scheduleDate < new Date() &&
+      updatedAt < scheduleDate &&
+      new Date() < dayAfterTomorrow
+    ) {
+      // Perform your operation here
+      if (
+        meetings.length > 0 &&
+        meetings[meetings.length - 1].status !== "conducted"
+      ) {
+        if (meet.createdBy) {
+          console.log(meet.createdBy.email);
+          const lastMeeting = meetings[meetings.length - 1] || {};
+          const date = new Date(lastMeeting.scheduleDate);
+          const deviceId = meet.createdBy.deviceId;
+
+          let text = `Please update the status of the following meeting.
+
+Client Name: ${lead.clientName}
+
+Meeting Address: ${lastMeeting.location}
+
+Meeting Date/Time: ${date.getDate()}/${(date.getMonth() + 1)
+            .toString()
+            .padStart(2, "0")}/${date.getFullYear()}/${date.toLocaleTimeString(
+            "en-US",
+            {
+              hour: "2-digit",
+              minute: "2-digit",
+              timeZone: "Asia/dubai",
+            }
+          )}
+          
+Thank you,
+AX Property
+          `;
+
+          if (deviceId) {
+            if (Expo.isExpoPushToken(deviceId)) {
+              messages.push({
+                to: deviceId,
+                title: "Meeting Reminder",
+                body: text,
+              });
+            }
+          }
+
+          mailService({
+            from: process.env.SMTP_EMAIL, // Sender's email address
+            to: `${meet.createdBy.email}`, // Recipient's email address
+            subject: "Meeting Reminder",
+            text,
+          });
+
+          expo.sendPushNotificationsAsync(messages);
+        }
+      }
+    }
+  });
+};
+
+// cron.schedule("*/20 * * * * *", meetingsCheck);
 cron.schedule("0 10  * * *", meetingsCheck);
+cron.schedule("30 10,12,14,16,18 * * *", meetingUpdatingReminder);
+// cron.schedule("*/20 * * * * *", meetingUpdatingReminder);
 
 module.exports = cron;

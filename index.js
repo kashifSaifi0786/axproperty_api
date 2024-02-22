@@ -11,7 +11,7 @@ const leadRouter = require("./routes/lead");
 const meetingRouter = require("./routes/meeting");
 const bookingRouter = require("./routes/booking");
 const developerRouter = require("./routes/developer");
-// const dailyUpdate = require("./dailyUpdate");
+const dailyUpdate = require("./dailyUpdate");
 const socket = require("./socket");
 
 dotenv.config();
