@@ -75,4 +75,20 @@ router.post("/login", async (req, res) => {
   }
 });
 
+router.post("/logout/:id", async (req, res) => {
+  try {
+    const user = await User.findById(req.params.id);
+    if (!user) return res.status(404).json("User not found");
+
+    user.deviceId = "";
+
+    await user.save();
+
+    res.status(200).json("Successfully logout");
+  } catch (err) {
+    console.log(err);
+    res.status(500).json("Internal server error");
+  }
+});
+
 module.exports = router;
