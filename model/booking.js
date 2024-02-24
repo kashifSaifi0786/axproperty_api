@@ -49,6 +49,13 @@ const bookingSchema = new mongoose.Schema(
     visa: String,
     visa2: String,
 
+    updateCase: [
+      {
+        remarks: String,
+        file: String,
+      },
+    ],
+
     createdBy: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",

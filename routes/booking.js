@@ -372,6 +372,34 @@ router.get("/", verifyToken, async (req, res) => {
 });
 
 router.post(
+  "/caseFileUpload/:id",
+  [upload.single("caseFile"), verifyToken],
+  async (req, res) => {
+    try {
+      let secure_url = "";
+      const booking = await Booking.findById(req.params.id);
+
+      if (req.file) {
+        secure_url = await uploadImage(req.file, {
+          folder: "Case_File",
+        });
+      }
+
+      booking.updateCase.push({
+        remarks: req.body.remarks,
+        file: secure_url,
+      });
+
+      await booking.save();
+      res.status(200).json("Case File Uploaded");
+    } catch (err) {
+      console.log(err);
+      res.status(500).json("Internal server error");
+    }
+  }
+);
+
+router.post(
   "/updateBookingById/:id",
   [
     upload.fields([
