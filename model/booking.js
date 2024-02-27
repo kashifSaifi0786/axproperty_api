@@ -32,6 +32,8 @@ const bookingSchema = new mongoose.Schema(
     inputStatus: String,
     paymentStatus: String,
     remarks: String,
+    passportNumber: String,
+    address: String,
     status: {
       type: "string",
       default: "pending",
