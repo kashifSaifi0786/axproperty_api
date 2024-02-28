@@ -901,7 +901,14 @@ AX Property Real Estate Broker LLC
 router.post("/conductById/:id", verifyToken, async (req, res) => {
   const date = new Date();
   const connection = socket.connection();
-  const { followUpId, remarks, token, conductCoordinates } = req.body;
+  const {
+    followUpId,
+    remarks,
+    token,
+    conductCoordinates,
+    isMobile,
+    conductMeetingAddress,
+  } = req.body;
   // const participents = [];
 
   try {
@@ -924,6 +931,8 @@ router.post("/conductById/:id", verifyToken, async (req, res) => {
       status: "conducted",
       remarks,
       conductCoordinates,
+      isMobile,
+      conductMeetingAddress,
     };
     meeting.meetings[meeting.meetings.length - 1] = conducted;
 
