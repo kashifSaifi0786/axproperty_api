@@ -33,6 +33,8 @@ const bookingSchema = new mongoose.Schema(
     paymentStatus: String,
     remarks: String,
     passportNumber: String,
+    dateOfBirth: Date,
+    typeOfProperty: String,
     address: String,
     status: {
       type: "string",
