@@ -907,6 +907,7 @@ router.post("/conductById/:id", verifyToken, async (req, res) => {
     token,
     conductCoordinates,
     isMobile,
+    isLocationGranted,
     conductMeetingAddress,
   } = req.body;
   // const participents = [];
@@ -932,6 +933,7 @@ router.post("/conductById/:id", verifyToken, async (req, res) => {
       remarks,
       conductCoordinates,
       isMobile,
+      isLocationGranted,
       conductMeetingAddress,
     };
     meeting.meetings[meeting.meetings.length - 1] = conducted;
