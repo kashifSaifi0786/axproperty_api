@@ -24,6 +24,8 @@ router.post(
   [
     upload.fields([
       { name: "paymentProof", maxCount: 1 },
+      { name: "paymentProofArr", maxCount: 8 },
+      { name: "otherDocs", maxCount: 4 },
       { name: "paymentProof2", maxCount: 1 },
       { name: "passport", maxCount: 1 },
       { name: "passport2", maxCount: 1 },
@@ -37,6 +39,8 @@ router.post(
   async (req, res) => {
     const { data } = req.body;
     const {
+      paymentProofArr,
+      otherDocs,
       paymentProof,
       paymentProof2,
       passport,
@@ -66,7 +70,7 @@ router.post(
       if (!meeting.lead) {
         return res.status(404).json("Lead not found");
       }
-
+      console.log("Line n71", booking);
       booking.lead = meeting.lead;
 
       const team =
@@ -108,18 +112,49 @@ router.post(
             ],
           });
 
-      if (paymentProof && paymentProof[0]) {
-        const secure_url = await uploadImage(paymentProof[0], {
-          folder: "Payment_Proof",
+      if (paymentProofArr && paymentProofArr.length > 0) {
+        const uploadPromises = paymentProofArr.map(async (item) => {
+          const res = await uploadImage(item, {
+            folder: "Payment_Proof",
+          });
+          return res;
         });
-        booking.paymentProof = secure_url;
+        let resolve = await Promise.all(uploadPromises);
+        booking.paymentProofArr = resolve;
+
+        // try {
+        //   const uploadPromises = paymentProof.map(async (item) => {
+        //     const res = await uploadImage(item, {
+        //       folder: "Payment_Proof",
+        //     });
+        //     booking.paymentProofArr.push(res);
+        //   });
+
+        //   console.log("Upload promis", uploadPromises);
+        //   await Promise.all(uploadPromises);
+        // } catch (error) {
+        //   console.error("Error uploading payment proof:", error);
+        //   // Handle error appropriately
+        // }
       }
-      if (paymentProof2 && paymentProof2[0]) {
-        const secure_url = await uploadImage(paymentProof2[0], {
-          folder: "Payment_Proof",
+      // if (paymentProof2 && paymentProof2[0]) {
+      //   const secure_url = await uploadImage(paymentProof2[0], {
+      //     folder: "Payment_Proof",
+      //   });
+      //   booking.paymentProof2 = secure_url;
+      // }
+
+      if (otherDocs && otherDocs.length > 0) {
+        const uploadPromises = otherDocs.map(async (item) => {
+          const res = await uploadImage(item, {
+            folder: "Other_Docs",
+          });
+          return res;
         });
-        booking.paymentProof2 = secure_url;
+        let resolve = await Promise.all(uploadPromises);
+        booking.otherDocs = resolve;
       }
+
       if (passport && passport[0]) {
         const secure_url = await uploadImage(passport[0], {
           folder: "Passport",
@@ -403,6 +438,8 @@ router.post(
   "/updateBookingById/:id",
   [
     upload.fields([
+      { name: "paymentProofArr", maxCount: 8 },
+      { name: "otherDocs", maxCount: 4 },
       { name: "paymentProof", maxCount: 1 },
       { name: "paymentProof2", maxCount: 1 },
       { name: "passport", maxCount: 1 },
@@ -415,8 +452,10 @@ router.post(
     verifyToken,
   ],
   async (req, res) => {
-    const { data } = req.body;
+    const { data, imageIndex, otherDocsIndex } = req.body;
     const {
+      paymentProofArr,
+      otherDocs,
       paymentProof,
       paymentProof2,
       passport,
@@ -427,6 +466,8 @@ router.post(
       visa2,
     } = req.files;
     const parsedData = JSON.parse(data);
+    const imageIndexParsed = JSON.parse(imageIndex || "[]");
+    const otherDocsIndexParsed = JSON.parse(otherDocsIndex || "[]");
     const connection = socket.connection();
     const participents = [];
 
@@ -475,7 +516,7 @@ router.post(
       if (team) {
         participents.push(team.srManager);
       }
-      participents.push(booking.createdBy.toString());
+      participents.push(booking.createdBy);
       booking.agents.forEach((ag) => {
         participents.push(ag._id);
       });
@@ -600,44 +641,78 @@ router.post(
         booking.visa2 = secure_url;
       }
 
-      //payment proof update
-      if (paymentProof && paymentProof[0]) {
-        let folder, publicId;
-        if (booking.paymentProof) {
-          folder = publicIdGenerator(booking.paymentProof)[0];
-          publicId = publicIdGenerator(booking.paymentProof)[1];
-        }
+      //updating payment proof images
+      let initialIndex = 0;
 
-        const secure_url = booking.paymentProof
-          ? await uploadImage(paymentProof[0], {
-              public_id: `${folder}/${publicId}`,
-              overwrite: true,
-            })
-          : await uploadImage(paymentProof[0], {
-              folder: "Payment_Proof",
-            });
+      if (
+        imageIndexParsed &&
+        paymentProofArr &&
+        imageIndexParsed.length === paymentProofArr.length
+      ) {
+        await Promise.all(
+          imageIndexParsed.map(async (ind) => {
+            let folder, publicId;
+            let isExist = ind < booking.paymentProofArr.length;
+            if (!paymentProofArr[initialIndex]) return false;
 
-        booking.paymentProof = secure_url;
+            if (isExist) {
+              folder = publicIdGenerator(booking.paymentProofArr[ind])[0];
+              publicId = publicIdGenerator(booking.paymentProofArr[ind])[1];
+            }
+
+            const secure_url = isExist
+              ? await uploadImage(paymentProofArr[initialIndex], {
+                  public_id: `${folder}/${publicId}`,
+                  overwrite: true,
+                })
+              : await uploadImage(paymentProofArr[initialIndex], {
+                  folder: "Payment_Proof",
+                });
+
+            booking.paymentProofArr.splice(ind, 1, secure_url);
+            // if (isExist) {
+            //   booking.paymentProofArr[ind] = secure_url;
+            // } else {
+            //   booking.paymentProofArr.push(secure_url);
+            // }
+            initialIndex++;
+          })
+        );
       }
 
-      //payment proof 2 update
-      if (paymentProof2 && paymentProof2[0]) {
-        let folder, publicId;
-        if (booking.paymentProof2) {
-          folder = publicIdGenerator(booking.paymentProof2)[0];
-          publicId = publicIdGenerator(booking.paymentProof2)[1];
-        }
+      //updating other docs images
+      let otherDocsInitialIndex = 0;
+      console.log(otherDocsIndexParsed);
+      if (
+        otherDocsIndexParsed &&
+        otherDocs &&
+        otherDocsIndexParsed.length === otherDocs.length
+      ) {
+        await Promise.all(
+          otherDocsIndexParsed.map(async (ind) => {
+            let folder, publicId;
+            let isExist = ind < booking.otherDocs.length;
+            if (!otherDocs[otherDocsInitialIndex]) return false;
 
-        const secure_url = booking.paymentProof2
-          ? await uploadImage(paymentProof2[0], {
-              public_id: `${folder}/${publicId}`,
-              overwrite: true,
-            })
-          : await uploadImage(paymentProof2[0], {
-              folder: "Payment_Proof",
-            });
+            if (isExist) {
+              folder = publicIdGenerator(booking.otherDocs[ind])[0];
+              publicId = publicIdGenerator(booking.otherDocs[ind])[1];
+            }
 
-        booking.paymentProof2 = secure_url;
+            const secure_url = isExist
+              ? await uploadImage(otherDocs[otherDocsInitialIndex], {
+                  public_id: `${folder}/${publicId}`,
+                  overwrite: true,
+                })
+              : await uploadImage(otherDocs[otherDocsInitialIndex], {
+                  folder: "Other_Docs",
+                });
+
+            booking.otherDocs.splice(ind, 1, secure_url);
+
+            otherDocsInitialIndex++;
+          })
+        );
       }
 
       await booking.save();

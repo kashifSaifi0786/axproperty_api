@@ -45,6 +45,8 @@ const bookingSchema = new mongoose.Schema(
     relationshipManager: String,
 
     paymentProof: String,
+    paymentProofArr: [String],
+    otherDocs: [String],
     paymentProof2: String,
     passport: String,
     passport2: String,
