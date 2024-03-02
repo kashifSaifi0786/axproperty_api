@@ -466,13 +466,14 @@ router.post(
       visa2,
     } = req.files;
     const parsedData = JSON.parse(data);
-    const imageIndexParsed = JSON.parse(imageIndex || "[]");
+    const imageIndexParsed = JSON.parse(JSON.stringify(imageIndex || "[]"));
     const otherDocsIndexParsed = JSON.parse(otherDocsIndex || "[]");
     const connection = socket.connection();
     const participents = [];
 
     try {
       const booking = await Booking.findById(req.params.id);
+      if (!booking) return res.status(404).json("Booking not found");
 
       // if (
       //   (req.user.role !== "sup_admin" &&
@@ -516,7 +517,7 @@ router.post(
       if (team) {
         participents.push(team.srManager);
       }
-      participents.push(booking.createdBy);
+      participents.push(booking.createdBy.toString());
       booking.agents.forEach((ag) => {
         participents.push(ag._id);
       });
@@ -642,7 +643,6 @@ router.post(
       }
 
       //updating payment proof images
-      let initialIndex = 0;
 
       if (
         imageIndexParsed &&
@@ -650,10 +650,10 @@ router.post(
         imageIndexParsed.length === paymentProofArr.length
       ) {
         await Promise.all(
-          imageIndexParsed.map(async (ind) => {
+          imageIndexParsed.map(async (ind, index) => {
             let folder, publicId;
             let isExist = ind < booking.paymentProofArr.length;
-            if (!paymentProofArr[initialIndex]) return false;
+            if (!paymentProofArr[index]) return false;
 
             if (isExist) {
               folder = publicIdGenerator(booking.paymentProofArr[ind])[0];
@@ -661,38 +661,34 @@ router.post(
             }
 
             const secure_url = isExist
-              ? await uploadImage(paymentProofArr[initialIndex], {
+              ? await uploadImage(paymentProofArr[index], {
                   public_id: `${folder}/${publicId}`,
                   overwrite: true,
                 })
-              : await uploadImage(paymentProofArr[initialIndex], {
+              : await uploadImage(paymentProofArr[index], {
                   folder: "Payment_Proof",
                 });
 
-            booking.paymentProofArr.splice(ind, 1, secure_url);
-            // if (isExist) {
-            //   booking.paymentProofArr[ind] = secure_url;
-            // } else {
-            //   booking.paymentProofArr.push(secure_url);
-            // }
-            initialIndex++;
+            if (isExist) {
+              booking.paymentProofArr[ind] = secure_url;
+            } else {
+              booking.paymentProofArr.push(secure_url);
+            }
           })
         );
       }
 
       //updating other docs images
-      let otherDocsInitialIndex = 0;
-      console.log(otherDocsIndexParsed);
       if (
         otherDocsIndexParsed &&
         otherDocs &&
         otherDocsIndexParsed.length === otherDocs.length
       ) {
         await Promise.all(
-          otherDocsIndexParsed.map(async (ind) => {
+          otherDocsIndexParsed.map(async (ind, index) => {
             let folder, publicId;
             let isExist = ind < booking.otherDocs.length;
-            if (!otherDocs[otherDocsInitialIndex]) return false;
+            if (!otherDocs[index]) return false;
 
             if (isExist) {
               folder = publicIdGenerator(booking.otherDocs[ind])[0];
@@ -700,17 +696,19 @@ router.post(
             }
 
             const secure_url = isExist
-              ? await uploadImage(otherDocs[otherDocsInitialIndex], {
+              ? await uploadImage(otherDocs[index], {
                   public_id: `${folder}/${publicId}`,
                   overwrite: true,
                 })
-              : await uploadImage(otherDocs[otherDocsInitialIndex], {
+              : await uploadImage(otherDocs[index], {
                   folder: "Other_Docs",
                 });
 
-            booking.otherDocs.splice(ind, 1, secure_url);
-
-            otherDocsInitialIndex++;
+            if (isExist) {
+              booking.otherDocs[ind] = secure_url;
+            } else {
+              booking.otherDocs.push(secure_url);
+            }
           })
         );
       }

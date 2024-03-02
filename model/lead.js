@@ -11,6 +11,11 @@ const leadSchema = new mongoose.Schema(
     statusInfo: { type: "string" },
     comments: { type: "string" },
     type: String,
+    callLogs: [
+      {
+        duration: String,
+      },
+    ],
     self: { type: "boolean", default: false },
     team: {
       type: mongoose.Schema.Types.ObjectId,

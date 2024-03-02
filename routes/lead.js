@@ -891,4 +891,17 @@ router.post("/filterLeads", verifyToken, async (req, res) => {
   }
 });
 
+router.post("/updateCallLogById/:id", verifyToken, async (req, res) => {
+  try {
+    const lead = await Lead.findById(req.params.id);
+
+    lead.callLogs.push({ duration: req.body.duration });
+    const saved = await lead.save();
+    res.status(200).json({ message: "Call log saved", data: saved });
+  } catch (err) {
+    console.log(err);
+    res.status(500).json("Internal server error");
+  }
+});
+
 module.exports = router;
