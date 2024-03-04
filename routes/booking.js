@@ -79,6 +79,7 @@ router.post(
               $or: [
                 { srManager: req.user._id },
                 { manager: req.user._id },
+                { assistantManager: req.user._id },
                 { teamLead: req.user._id },
                 {
                   agents: {
@@ -505,6 +506,7 @@ router.post(
         $or: [
           { srManager: booking.createdBy },
           { manager: booking.createdBy },
+          { assistantManager: booking.createdBy },
           { teamLead: booking.createdBy },
           {
             agents: {
@@ -517,7 +519,7 @@ router.post(
       if (team) {
         participents.push(team.srManager);
       }
-      participents.push(booking.createdBy.toString());
+      participents.push(booking.createdBy);
       booking.agents.forEach((ag) => {
         participents.push(ag._id);
       });
@@ -752,11 +754,7 @@ router.post(
         });
         const teams = await Team.find({ srManager: req.user._id });
 
-        lead = booking.meeting
-          ? booking.meeting.lead
-            ? booking.meeting.lead
-            : {}
-          : {};
+        lead = booking.meeting ? booking.meeting.lead ?? {} : {};
 
         let ids = [];
         ids.push(req.user._id);
@@ -827,6 +825,7 @@ router.post(
           $or: [
             { srManager: booking.createdBy },
             { manager: booking.createdBy },
+            { assistantManager: booking.createdBy },
             { teamLead: booking.createdBy },
             {
               agents: {
@@ -836,12 +835,20 @@ router.post(
           ],
         });
 
+        let userQueryArr = [];
+        if (team && team.srManager) userQueryArr.push({ _id: team.srManager });
+        if (team && team.manager) userQueryArr.push({ _id: team.manager });
+        if (team && team.assistantManager)
+          userQueryArr.push({ _id: team.assistantManager });
+        if (team && team.teamLead) userQueryArr.push({ _id: team.teamLead });
+
         const users = team
           ? await User.find({
               $or: [
-                { _id: team.srManager },
-                { _id: team.manager },
-                { _id: team.teamLead },
+                // { _id: team.srManager },
+                // { _id: team.manager },
+                // { _id: team.teamLead },
+                ...userQueryArr,
                 {
                   _id: {
                     $in: booking.agents.map((ag) => ag._id),
@@ -990,6 +997,7 @@ router.post(
           $or: [
             { srManager: booking.createdBy },
             { manager: booking.createdBy },
+            { assistantManager: booking.createdBy },
             { teamLead: booking.createdBy },
             {
               agents: {
@@ -999,12 +1007,20 @@ router.post(
           ],
         });
 
+        let userQueryArr = [];
+        if (team && team.srManager) userQueryArr.push({ _id: team.srManager });
+        if (team && team.manager) userQueryArr.push({ _id: team.manager });
+        if (team && team.assistantManager)
+          userQueryArr.push({ _id: team.assistantManager });
+        if (team && team.teamLead) userQueryArr.push({ _id: team.teamLead });
+
         const users = team
           ? await User.find({
               $or: [
-                { _id: team.srManager },
-                { _id: team.manager },
-                { _id: team.teamLead },
+                // { _id: team.srManager },
+                // { _id: team.manager },
+                // { _id: team.teamLead },
+                ...userQueryArr,
                 {
                   _id: {
                     $in: booking.agents.map((ag) => ag._id),

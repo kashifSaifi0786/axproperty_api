@@ -13,17 +13,20 @@ router.post("/", isSupAndSubAdmin, async (req, res) => {
     createdBy,
   } = req.body;
 
-  if (!name || !managerId /*|| !teamLeadId */ || !createdBy) {
+  if (!name /*|| !teamLeadId */ || !createdBy) {
     return res.status(403).json("Fields are required");
   }
 
   let teamObj = {
     name,
     srManager: srManagerId,
-    manager: managerId,
     agents,
     createdBy,
   };
+
+  if (managerId) {
+    teamObj = { ...teamObj, manager: managerId };
+  }
 
   if (teamLeadId) {
     teamObj = { ...teamObj, teamLead: teamLeadId };
@@ -114,9 +117,12 @@ router.put("/teamUpdateById/:id", isSupAndSubAdmin, async (req, res) => {
   let teamObj = {
     name,
     srManager: srManagerId,
-    manager: managerId,
     agents,
   };
+
+  if (managerId) {
+    teamObj = { ...teamObj, manager: managerId };
+  }
 
   if (teamLeadId) {
     teamObj = { ...teamObj, teamLead: teamLeadId };

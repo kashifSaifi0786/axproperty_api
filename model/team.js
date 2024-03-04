@@ -10,7 +10,7 @@ const teamSchema = new mongoose.Schema(
     manager: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
-      required: true,
+      // required: true,
     },
     assistantManager: {
       type: mongoose.Schema.Types.ObjectId,

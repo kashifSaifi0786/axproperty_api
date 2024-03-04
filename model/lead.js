@@ -14,6 +14,7 @@ const leadSchema = new mongoose.Schema(
     callLogs: [
       {
         duration: String,
+        callTime: { type: "date", default: Date.now },
       },
     ],
     self: { type: "boolean", default: false },

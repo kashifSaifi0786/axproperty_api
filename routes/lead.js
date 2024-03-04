@@ -37,6 +37,7 @@ router.post("/", verifyToken, async (req, res) => {
             $or: [
               { srManager: assign },
               { manager: assign },
+              { assistantManager: assign },
               { teamLead: assign },
               { agents: { $in: [assign] } },
             ],
@@ -363,6 +364,7 @@ router.put("/leadAssignById", verifyToken, async (req, res) => {
     if (team) {
       participents.push(team.srManager);
       participents.push(team.manager);
+      participents.push(team.assistantManager);
       participents.push(team.teamLead);
     }
     //adding notification
@@ -460,6 +462,7 @@ router.put("/leadUpdateById/:id", isSupAndSubAdmin, async (req, res) => {
               $or: [
                 { srManager: assign },
                 { manager: assign },
+                { assistantManager: assign },
                 { teamLead: assign },
                 { agents: { $in: [assign] } },
               ],
@@ -473,6 +476,7 @@ router.put("/leadUpdateById/:id", isSupAndSubAdmin, async (req, res) => {
     if (lead.team) {
       participents.push(lead.team.srManager);
       participents.push(lead.team.manager);
+      participents.push(lead.team.assistantManager);
       participents.push(lead.team.teamLead);
     }
 
@@ -511,6 +515,7 @@ router.post("/statusUpdateById/:id", verifyToken, async (req, res) => {
       $or: [
         { srManager: lead.assign },
         { manager: lead.assign },
+        { assistantManager: lead.assign },
         { teamLead: lead.assign },
         {
           agents: {
@@ -529,6 +534,7 @@ router.post("/statusUpdateById/:id", verifyToken, async (req, res) => {
     if (team) {
       participents.push(team.srManager);
       participents.push(team.manager);
+      participents.push(team.assistantManager);
       participents.push(team.teamLead);
     }
 
@@ -894,8 +900,14 @@ router.post("/filterLeads", verifyToken, async (req, res) => {
 router.post("/updateCallLogById/:id", verifyToken, async (req, res) => {
   try {
     const lead = await Lead.findById(req.params.id);
+    if (!lead) return res.status(404).json("Lead not found");
+    console.log("lead", lead);
+    console.log("body", req.body);
 
-    lead.callLogs.push({ duration: req.body.duration });
+    lead.callLogs.push({
+      duration: req.body.duration,
+      callTime: req.body.callTime,
+    });
     const saved = await lead.save();
     res.status(200).json({ message: "Call log saved", data: saved });
   } catch (err) {
