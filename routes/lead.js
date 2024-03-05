@@ -916,4 +916,19 @@ router.post("/updateCallLogById/:id", verifyToken, async (req, res) => {
   }
 });
 
+router.get("/getLeadById/:id", async (req, res) => {
+  try {
+    const lead = await Lead.findById(req.params.id)
+      .populate("assign", "name role")
+      .populate("team");
+
+    if (!lead) return res.status(404).json("Lead not found");
+
+    res.status(200).json(lead);
+  } catch (err) {
+    console.log(err);
+    res.status(500).json("Internal server error");
+  }
+});
+
 module.exports = router;
