@@ -11,6 +11,7 @@ const leadRouter = require("./routes/lead");
 const meetingRouter = require("./routes/meeting");
 const bookingRouter = require("./routes/booking");
 const developerRouter = require("./routes/developer");
+const dashboardRouter = require("./routes/dashboard");
 const dailyUpdate = require("./dailyUpdate");
 const socket = require("./socket");
 
@@ -43,6 +44,7 @@ app.use("/api/lead", leadRouter);
 app.use("/api/meeting", meetingRouter);
 app.use("/api/booking", bookingRouter);
 app.use("/api/developer", developerRouter);
+app.use("/api/dashboard", dashboardRouter);
 
 const server = app.listen(PORT, () => {
   console.log(`Server running on PORT:${PORT}`);

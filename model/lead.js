@@ -7,7 +7,7 @@ const leadSchema = new mongoose.Schema(
     clientMobile: { type: "string", required: true },
     clientEmail: { type: "string", required: true },
     whatsapp: String,
-    status: { type: "string", required: true },
+    status: { type: "string" },
     statusInfo: { type: "string" },
     comments: { type: "string" },
     type: String,
