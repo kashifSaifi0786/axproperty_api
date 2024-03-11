@@ -610,7 +610,9 @@ router.post("/statusUpdateById/:id", verifyToken, async (req, res) => {
       ],
     });
 
-    lead.status = req.body.status;
+   if(req.body.status){
+    lead.status = req.body.status
+   };
     lead.statusInfo = req.body.statusInfo;
     lead.comments = req.body.comments;
 

@@ -253,4 +253,20 @@ router.post("/notificationSeenById/:id", verifyToken, async (req, res) => {
   }
 });
 
+router.get("/getUserInfo/:id", verifyToken, async (req, res) => {
+  try {
+    if (req.params.id !== req.user._id)
+      return res.status(403).json("Not allowed");
+
+    const user = await User.findById(req.params.id).select(
+      "-notifications -password"
+    );
+    if (!user) return res.status(404).json("User not found");
+    res.status(200).json({ data: user });
+  } catch (err) {
+    console.log(err);
+    res.status(500).json("Internal server error");
+  }
+});
+
 module.exports = router;

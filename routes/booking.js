@@ -467,7 +467,7 @@ router.post(
       visa2,
     } = req.files;
     const parsedData = JSON.parse(data);
-    const imageIndexParsed = JSON.parse(JSON.stringify(imageIndex || "[]"));
+    const imageIndexParsed = JSON.parse(imageIndex || "[]");
     const otherDocsIndexParsed = JSON.parse(otherDocsIndex || "[]");
     const connection = socket.connection();
     const participents = [];
