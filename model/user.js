@@ -5,6 +5,7 @@ const Joi = require("joi");
 const userSchema = new mongoose.Schema(
   {
     name: { type: String },
+    lastName: String,
     email: { type: String, required: true, unique: true },
     password: { type: String, required: true },
     mobile: { type: String },
@@ -20,6 +21,32 @@ const userSchema = new mongoose.Schema(
         time: { type: Date, default: Date.now },
       },
     ],
+    address: {
+      flat: String,
+      flatAddress: String,
+      city: String,
+      country: String,
+      postCode: String,
+    },
+    bankDetails: {
+      nameOnBank: String,
+      bankName: String,
+      sortCode: String,
+      accountNumber: String,
+    },
+    addressProof: [String],
+    bankStatements: [String],
+    isApproved: { type: Boolean, default: false },
+    isInvited: { type: Boolean, default: false },
+    status: {
+      type: String,
+      default: "new",
+      enum: ["pending", "new", "rejected", "approved"],
+    },
+    isFilled: { type: Boolean, default: false },
+    addedFrom: { type: String, enum: ["crms", "hrms"], default: "crms" },
+    linkDate: Date,
+    isEditable: [String],
   },
   { timestamps: true }
 );

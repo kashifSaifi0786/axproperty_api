@@ -12,6 +12,8 @@ const meetingRouter = require("./routes/meeting");
 const bookingRouter = require("./routes/booking");
 const developerRouter = require("./routes/developer");
 const dashboardRouter = require("./routes/dashboard");
+const hrmsUserRouter = require("./routes/hrms/user");
+const hrmsLeaveRouter = require("./routes/hrms/leaves");
 const dailyUpdate = require("./dailyUpdate");
 const socket = require("./socket");
 
@@ -45,6 +47,8 @@ app.use("/api/meeting", meetingRouter);
 app.use("/api/booking", bookingRouter);
 app.use("/api/developer", developerRouter);
 app.use("/api/dashboard", dashboardRouter);
+app.use("/api/hrms/user", hrmsUserRouter);
+app.use("/api/hrms/leave", hrmsLeaveRouter);
 
 const server = app.listen(PORT, () => {
   console.log(`Server running on PORT:${PORT}`);

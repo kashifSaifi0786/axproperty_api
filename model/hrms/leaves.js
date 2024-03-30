@@ -1,0 +1,55 @@
+const mongoose = require("mongoose");
+
+const leaveSchema = new mongoose.Schema(
+  {
+    user: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      required: true,
+    },
+    name: String,
+    lastName: String,
+    role: String,
+    email: String,
+    startDate: {
+      type: Date,
+      required: true,
+    },
+    endDate: {
+      type: Date,
+      required: true,
+    },
+    days: Number,
+    reason: {
+      type: String,
+    },
+    remarks: {
+      type: String,
+    },
+    attachments: [String],
+    status: {
+      type: String,
+      enum: ["pending", "approved", "forwarded", "rejected"],
+      default: "pending",
+    },
+    respondentDetails: [
+      {
+        user: {
+          type: mongoose.Schema.Types.ObjectId,
+          ref: "User",
+          required: true,
+        },
+        name: String,
+        role: String,
+        remarks: String,
+      },
+    ],
+  },
+  {
+    timestamps: true,
+  }
+);
+
+const Leave = mongoose.model("Leave", leaveSchema);
+
+module.exports = Leave;

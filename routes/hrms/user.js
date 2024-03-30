@@ -1,0 +1,591 @@
+const router = require("express").Router();
+const { verifyToken, isSupAndSubAdmin } = require("../../middleware/access");
+const User = require("../../model/user");
+const Team = require("../../model/team");
+const mailService = require("../../mailService");
+const CryptoJs = require("crypto-js");
+const jwt = require("jsonwebtoken");
+const { generatePassword, uniqueId } = require("../../utils/commonMethod");
+const upload = require("../../middleware/upload");
+const uploadImage = require("../../utils/uploadImage");
+
+router.get("/", verifyToken, async (req, res) => {
+  const search = req?.query?.search;
+  // const sort = req.query.sort || '';  //new
+  const page = req?.query?.page || 1;
+  const per_page = 10;
+  let query = {};
+  const pipeline = [];
+
+  if (search) {
+    let regex = { $regex: search, $options: "i" };
+    // query.$or = [
+    //   { name: regex },
+    //   { lastName: regex },
+    //   { email: regex },
+    //   { mobile: regex },
+    //   { role: regex },
+    // ];
+    pipeline.push({
+      $match: {
+        $or: [
+          { name: regex },
+          { lastName: regex },
+          { email: regex },
+          { mobile: regex },
+          { role: regex },
+        ],
+      },
+    });
+  }
+
+  try {
+    //updating query according to role
+    if (req.user.role === "sup_admin" || req.user.role === "sub_admin") {
+    } else if (req.user.role === "sr_manager") {
+      const teams = await Team.find({ srManager: req.user._id });
+      const ids = [];
+      teams.forEach((team) => {
+        ids.push(team.manager);
+        ids.push(team.assistantManager);
+        ids.push(team.teamLead);
+        team.agents.forEach((ag) => ids.push(ag));
+      });
+
+      // query._id = { $in: ids };
+      pipeline.push({ $match: { _id: { $in: ids } } });
+    } else if (req.user.role === "manager") {
+      const teams = await Team.find({ manager: req.user._id });
+      const ids = [];
+      teams.forEach((team) => {
+        ids.push(team.assistantManager);
+        ids.push(team.teamLead);
+        team.agents.forEach((ag) => ids.push(ag));
+      });
+
+      // query._id = { $in: ids };
+      pipeline.push({ $match: { _id: { $in: ids } } });
+    } else if (req.user.role === "assistant_manager") {
+      const teams = await Team.find({ assistantManager: req.user._id });
+      const ids = [];
+      teams.forEach((team) => {
+        ids.push(team.teamLead);
+        team.agents.forEach((ag) => ids.push(ag));
+      });
+
+      // query._id = { $in: ids };
+      pipeline.push({ $match: { _id: { $in: ids } } });
+    } else if (req.user.role === "team_lead") {
+      const teams = await Team.find({ teamLead: req.user._id });
+      const ids = [];
+      teams.forEach((team) => {
+        team.agents.forEach((ag) => ids.push(ag));
+      });
+
+      // query._id = { $in: ids };
+      pipeline.push({ $match: { _id: { $in: ids } } });
+    } else {
+      query._id = req.user._id;
+      pipeline.push({
+        $match: { _id: { $eq: { $toObjectId: req?.user?._id } } },
+      });
+    }
+
+    const skip = (page - 1) * per_page;
+
+    pipeline.push({
+      $facet: {
+        data: [
+          { $project: { notifications: 0, password: 0 } },
+          // Sort documents by 'updatedAt' field in descending order
+          // { $sort: { updatedAt: -1 } },
+          // Limit documents based on the 'page' and 'per_page' values
+          // { $limit: page === "all" ? Infinity : per_page },
+          // // Skip documents based on the 'page' and 'per_page' values
+          // { $skip: page === "all" ? 0 : skip },
+          // Add fields based on conditions
+          {
+            $addFields: {
+              isValidLink: {
+                $cond: {
+                  if: {
+                    $and: [{ $lt: [new Date(), "$linkDate"] }],
+                  },
+                  then: true,
+                  else: false,
+                },
+              },
+              // status: {
+              //   $cond: {
+              //     if: {
+              //       $and: [
+              //         { $gt: [dateNow, "$linkDate"] },
+              //         { $in: ["$status", ["new", "pending"]] },
+              //       ],
+              //     },
+              //     then: "expired",
+              //     else: "$status",
+              //   },
+              // },
+              isExpire: {
+                $cond: {
+                  if: {
+                    $and: [
+                      { $ne: ["$isInvited", false] },
+                      { $gt: [new Date(), "$linkDate"] },
+                      { $in: ["$status", ["new", "pending"]] },
+                    ],
+                  },
+                  then: true,
+                  else: false,
+                },
+              },
+            },
+          },
+          { $sort: { updatedAt: -1 } },
+          // Skip documents based on the 'page' and 'per_page' values
+          { $skip: page === "all" ? 0 : skip },
+          // Limit documents based on the 'page' and 'per_page' values
+          { $limit: per_page },
+        ],
+        total: [
+          {
+            $count: "total",
+          },
+        ],
+      },
+    });
+
+    const { data, total } = (await User.aggregate(pipeline))[0];
+
+    //logic for pagination
+    // const count = await User.countDocuments(query); //count total items
+    const count = total[0]?.total;
+    const pageCount = Math.ceil(count / per_page);
+    const isNextPage = page != pageCount;
+    const isPrevPage = page != 1;
+
+    // const users = await User.find(query)
+    //   .select("-notifications -password")
+    //   .sort({ updatedAt: -1 })
+    //   .limit(page === "all" ? null : per_page)
+    //   .skip(page === "all" ? null : skip);
+
+    // const modified = users.map((user) => {
+    //   if (user.linkDate && dateNow < user.linkDate) {
+    //     return { ...user._doc, isValidLink: true };
+    //   } else if (user.linkDate) {
+    //     return { ...user._doc, status: "expired" };
+    //   }
+    //   return user;
+    // });
+
+    res.status(200).json({
+      data,
+      ...(page !== "all" && {
+        pagination: {
+          isNextPage,
+          isPrevPage,
+          currentPage: page,
+          totalPage: pageCount,
+          per_page,
+          totalItem: count,
+        },
+      }),
+    });
+  } catch (err) {
+    console.log(err);
+    res.status(500).json("Internal server error");
+  }
+});
+
+router.post("/sendInvitation/:id", isSupAndSubAdmin, async (req, res) => {
+  const type = req.query.type; //new or existing
+
+  try {
+    const user = await User.findById(req.params.id);
+    if (!user) return res.status(404), json("User not found");
+
+    //first have to do some operations for sending mail
+
+    const token = jwt.sign(
+      {
+        id: user._id,
+        name: user.name,
+        role: user.role,
+        exist: user.isInvited ? true : false,
+      },
+      process.env.JWT_SEC,
+      {
+        expiresIn: "2m",
+      }
+    );
+
+    const mailOptions = {
+      from: process.env.SMTP_EMAIL, // Sender's email address
+      to: user.email, // Recipient's email address
+      cc: `kashif@swavishsoftware.com`,
+      subject: "",
+      // text: `${process.env["CLIENT_URL"]}/?type=${user.isInvited ? 'existing' : 'new'}&token=${token}`,
+      text: `${process.env["CLIENT_URL"]}/UserApplication?type=${
+        user.isInvited ? "existing" : "new"
+      }&id=${user._id}&filled=${user.isFilled}&name=${user.name}&lastName=${
+        user.lastName
+      }&token=${token}`,
+    };
+    mailService(mailOptions);
+
+    const date = new Date();
+    date.setMinutes(date.getMinutes() + 2);
+    user.linkDate = date;
+    user.isInvited = true;
+    user.remarks = req.body.remarks;
+
+    await user.save();
+    res.status(200).json({ message: "Invitation link send" });
+  } catch (err) {
+    console.log(err);
+    res.status(500).json("Internal server error");
+  }
+});
+
+router.get("/getSrManagers", verifyToken, async (req, res) => {
+  try {
+    const data = await User.find({ role: "sr_manager" }).select("name role");
+
+    res.status(200).json({ data });
+  } catch (err) {
+    console.log(err);
+    res.status(500).json("Internal server error");
+  }
+});
+
+router.get("/getTeamsBySrManager/:id", async (req, res) => {
+  try {
+    const teams = await Team.find({ srManager: req.params.id });
+    const options = [];
+    options.push({ value: "new", label: "New" });
+    teams.forEach((team) =>
+      options.push({ value: team._id, label: team.name })
+    );
+
+    res.status(200).json({ data: options });
+  } catch (err) {
+    console.log(err);
+    res.status(500).json("Internal server error");
+  }
+});
+
+router.get("/getAvailableRoles/:id", async (req, res) => {
+  try {
+    const options = [];
+
+    const team = await Team.findById(
+      req.params.id !== "new" ? req.params.id : null
+    );
+
+    if (!team || !team.manager)
+      options.push({ value: "manager", label: "Manager" });
+    if (!team || !team.assistantManager)
+      options.push({ value: "assistant_manager", label: "Assistant Manager" });
+    if (!team || !team.teamLead)
+      options.push({ value: "team_lead", label: "Team Lead" });
+    options.push({ value: "agent", label: "Agent" });
+
+    res.status(200).json({ data: options });
+  } catch (err) {
+    console.log(err);
+    res.status(500).json("Internal server error");
+  }
+});
+
+router.get("/getUserDetailsById/:id", verifyToken, async (req, res) => {
+  try {
+    const user = await User.findById(req.params.id).select(
+      "-notifications -password"
+    );
+    if (!user) return res.status(404).json("User not found");
+
+    res.status(200).json(user);
+  } catch (err) {
+    console.log(err);
+    res.status(500).json("Internal server error");
+  }
+});
+
+router.post("/", isSupAndSubAdmin, async (req, res) => {
+  try {
+    const { name, lastName, email, team, teamName, srManager, role } = req.body;
+    if (!name || !email || !role)
+      return res.status(401).json("Fields are required.");
+
+    const existingUser = await User.findOne({ email });
+    if (existingUser) return res.status(401).json("Email Already exists.");
+
+    const genPas = generatePassword();
+    const lastUser = await User.find().sort({ createdAt: -1 }).limit(1);
+    const customId = uniqueId(
+      lastUser.length > 0 ? lastUser[0].customId : "AXP0001"
+    );
+
+    const user = new User({
+      name,
+      lastName,
+      email,
+      role,
+      password: CryptoJs.AES.encrypt(genPas, process.env.PAS_SEC).toString(),
+      customId,
+    });
+
+    if (team) {
+      if (team === "new" && !teamName)
+        return res.status(401).json("Team Name is required.");
+      const TM =
+        team !== "new"
+          ? await Team.findById(team)
+          : new Team({ name: teamName, srManager, createdBy: req.user._id });
+
+      if (role === "manager") TM.manager = user._id;
+      if (role === "assistant_manager") TM.assistantManager = user._id;
+      if (role === "team_lead") TM.teamLead = user._id;
+      if (role === "agent") TM.agents.push(user._id);
+
+      await TM.save();
+    }
+
+    const token = jwt.sign(
+      {
+        id: user._id,
+        name: user.name,
+        role: user.role,
+        exist: user.isInvited ? true : false,
+      },
+      process.env.JWT_SEC,
+      {
+        expiresIn: "2m",
+      }
+    );
+
+    const mailOptionsDocs = {
+      from: process.env.SMTP_EMAIL, // Sender's email address
+      to: user.email, // Recipient's email address
+      cc: `kashif@swavishsoftware.com`,
+      subject: "Invitation",
+      // text: `${process.env["CLIENT_URL"]}/?type=${user.isInvited ? 'existing' : 'new'}&token=${token}`,
+      text: `${process.env["CLIENT_URL"]}/UserApplication?type=${
+        user.isInvited ? "existing" : "new"
+      }&id=${user._id}&filled=${user.isFilled}&name=${user.name}&lastName=${
+        user.lastName
+      }&token=${token}`,
+    };
+    mailService(mailOptionsDocs);
+
+    const date = new Date();
+    date.setMinutes(date.getMinutes() + 2);
+    user.linkDate = date;
+    user.isInvited = true;
+
+    await user.save();
+    const mailOptions = {
+      from: process.env.SMTP_EMAIL, // Sender's email address
+      to: email, // Recipient's email address
+      subject: "AXP Connect",
+      text: `Your creadentials for login is email: ${email}, password: ${genPas}`,
+    };
+    // mailService(mailOptions);
+
+    res.status(200).json({ data: user, message: "User created successfully" });
+  } catch (err) {
+    console.log(err);
+    res.status(500).json("Internal server error");
+  }
+});
+
+router.post(
+  "/updateUserById/:id",
+  [
+    upload.fields([
+      { name: "addressProof", maxCount: 5 },
+      { name: "bankStatements", maxCount: 5 },
+    ]),
+  ],
+  async (req, res) => {
+    try {
+      const user = await User.findById(req.params.id).select(
+        "-password -notifications"
+      );
+      if (!user) return res.status(404).json("User not found");
+      const isSupSubAdmin =
+        req?.user?.role === "sup_admin" || req?.user?.role === "sub_admin";
+      console.log("user", user);
+      // const { isEditable, token, ...rest } = req.body;
+      const { data, token } = req.body;
+      const parsedData = JSON.parse(data || "{}");
+
+      const { addressProof, bankStatements } = req?.files || {};
+      let existing = false;
+
+      if (!isSupSubAdmin) {
+        // check for validation token
+        try {
+          const decode = jwt.verify(token, process.env.JWT_SEC);
+          existing = decode.exist;
+          console.log(decode);
+        } catch (err) {
+          return res.status(403).json("Invalid Token");
+        }
+        console.log("user", user);
+        //other checks
+        if (user.isFilled) {
+          for (let key in parsedData) {
+            if (typeof parsedData[key] === "object") {
+              for (let ky in parsedData[key]) {
+                if (!user.isEditable.includes(ky)) {
+                  return res
+                    .status(403)
+                    .json("You are trying to update an uneditable field");
+                }
+              }
+            } else {
+              if (!user.isEditable.includes(key)) {
+                return res
+                  .status(403)
+                  .json("You are trying to update an uneditable field");
+              }
+            }
+          }
+        }
+        user.isFilled = true;
+      }
+
+      user.$set({
+        ...parsedData,
+        isEditable: isSupAndSubAdmin ? req.body.isEditable : [],
+      });
+
+      if (addressProof && addressProof.length > 0) {
+        const uploadPromises = addressProof.map(async (item) => {
+          const res = await uploadImage(item, {
+            folder: "Address_Proof",
+          });
+          return res;
+        });
+        let resolve = await Promise.all(uploadPromises);
+        user.addressProof = resolve;
+      }
+      if (bankStatements && bankStatements.length > 0) {
+        const uploadPromises = bankStatements.map(async (item) => {
+          const res = await uploadImage(item, {
+            folder: "Bank_statements",
+          });
+          return res;
+        });
+        let resolve = await Promise.all(uploadPromises);
+        user.bankStatements = resolve;
+      }
+
+      console.log("user", user);
+
+      await user.save();
+
+      res
+        .status(200)
+        .json({ data: user, message: "User updated successfully" });
+    } catch (err) {
+      console.log(err);
+      res.status(500).json("Internal server error");
+    }
+  }
+);
+
+router.post("/accessUpdate/:id", isSupAndSubAdmin, async (req, res) => {
+  const { remark, isEditable } = req.body;
+
+  if (!remark && !isEditable)
+    return res.status(401).json("Fields are required");
+
+  try {
+    // const user = await User.findByIdAndUpdate(
+    //   req.params.id,
+    //   {
+    //     isEditable,
+    //   },
+    //   {
+    //     new: true,
+    //   }
+    // ).select("-password -notifications");
+    const user = await User.findById(req.params.id).select(
+      "-password -notifications"
+    );
+    if (!user) return res.status(404).json("User not found");
+
+    const token = jwt.sign(
+      {
+        id: user._id,
+        name: user.name,
+        role: user.role,
+        exist: user.isInvited ? true : false,
+      },
+      process.env.JWT_SEC,
+      {
+        expiresIn: "2m",
+      }
+    );
+
+    let text = `Remarks - ${remark}
+    Link - ${process.env["CLIENT_URL"]}/UserApplication?type=${
+      user.isInvited ? "existing" : "new"
+    }&id=${user._id}&filled=${user.isFilled}&name=${user.name}&lastName=${
+      user.lastName
+    }&token=${token}`;
+
+    const mailOptionsDocs = {
+      from: process.env.SMTP_EMAIL, // Sender's email address
+      to: user.email, // Recipient's email address
+      cc: `kashif@swavishsoftware.com`,
+      subject: "Invitation",
+      // text: `${process.env["CLIENT_URL"]}/?type=${user.isInvited ? 'existing' : 'new'}&token=${token}`,
+      text,
+    };
+    mailService(mailOptionsDocs);
+
+    const date = new Date();
+    date.setMinutes(date.getMinutes() + 2);
+    user.linkDate = date;
+    user.isInvited = true;
+    user.isEditable = isEditable;
+    // user.remarks = req.body.remarks;
+    user.status = "rejected";
+
+    await user.save();
+    console.log("user", user);
+
+    res
+      .status(200)
+      .json({ data: user, message: "Updated Access successfully" });
+  } catch (err) {
+    console.log(err);
+    res.status(500).json("Internal server error");
+  }
+});
+
+router.post("/approveById/:id", isSupAndSubAdmin, async (req, res) => {
+  try {
+    const user = await User.findByIdAndUpdate(
+      req.params.id,
+      {
+        status: "approved",
+      },
+      { new: true }
+    );
+
+    res
+    .status(200)
+    .json({ data: user, message: "User approved successfully" });
+  } catch (err) {
+    console.log(err);
+    res.status(500).json("Internal server error");
+  }
+});
+
+module.exports = router;
