@@ -2,13 +2,17 @@ const router = require("express").Router();
 const { verifyToken, isSupAndSubAdmin } = require("../../middleware/access");
 const Leave = require("../../model/hrms/leaves");
 const Team = require("../../model/team");
+const User = require("../../model/user");
 const mongoose = require("mongoose");
 const dayjs = require("dayjs");
+const upload = require("../../middleware/upload");
+const uploadImage = require("../../utils/uploadImage");
 
 router.get("/", verifyToken, async (req, res) => {
   const search = req?.query?.search;
   // const sort = req.query.sort || '';  //new
   const page = req?.query?.page || 1;
+  const today = req?.query?.today || false;
   const per_page = 10;
   let query = {};
 
@@ -76,8 +80,6 @@ router.get("/", verifyToken, async (req, res) => {
         filterWithOutManagers.length > 0
           ? filterWithOutManagers[0].idArray
           : [];
-      console.log("idsWithManagers", idsWithManagers);
-      console.log("idsWithOutManagers", idsWithOutManagers);
 
       query.$and = [];
       //   delete query.$or;
@@ -88,7 +90,7 @@ router.get("/", verifyToken, async (req, res) => {
             user: {
               $in: idsWithManagers,
             },
-            // status: { $in: ["forwarded", "approved"] },
+            status: { $in: ["forwarded", "approved"] },
           },
           {
             user: {
@@ -106,9 +108,10 @@ router.get("/", verifyToken, async (req, res) => {
         team.agents.forEach((ag) => ids.push(ag));
       });
 
+
       query.$and = [];
       query.$and.push({
-        _id: { $in: ids },
+        user: { $in: ids },
       });
       //   query._id = { $in: ids };
     } else if (req.user.role === "assistant_manager") {
@@ -121,7 +124,7 @@ router.get("/", verifyToken, async (req, res) => {
 
       query.$and = [];
       query.$and.push({
-        _id: { $in: ids },
+        user: { $in: ids },
       });
       //   query._id = { $in: ids };
     } else if (req.user.role === "team_lead") {
@@ -133,13 +136,13 @@ router.get("/", verifyToken, async (req, res) => {
 
       query.$and = [];
       query.$and.push({
-        _id: { $in: ids },
+        user: { $in: ids },
       });
       //   query._id = { $in: ids };
     } else {
       query.$and = [];
       query.$and.push({
-        _id: req.user._id,
+        user: req.user._id,
       });
       //   query._id = req.user._id;
     }
@@ -155,6 +158,14 @@ router.get("/", verifyToken, async (req, res) => {
           { status: regex },
         ],
       });
+    }
+    if (today) {
+      query.startDate = {
+        $lte: new Date(),
+      };
+      query.endDate = {
+        $gte: new Date(),
+      };
     }
 
     //logic for pagination
@@ -175,7 +186,7 @@ router.get("/", verifyToken, async (req, res) => {
         pagination: {
           isNextPage,
           isPrevPage,
-          currentPage: page,
+          currentPage: parseInt(page),
           totalPage: pageCount,
           per_page,
           totalItem: count,
@@ -243,57 +254,74 @@ router.get("/", verifyToken, async (req, res) => {
 //     res.status(500).json("Internal server error");
 //   }
 // });
-router.post("/", verifyToken, async (req, res) => {
-  try {
-    const {
-      user,
-      startDate,
-      endDate,
-      reason,
-      email,
-      attachments,
-      remarks,
-      name,
-      lastName,
-      role,
-    } = req.body;
+router.post(
+  "/",
+  [upload.fields([{ name: "attachments", maxCount: 5 }]), verifyToken],
+  async (req, res) => {
+    try {
+      const { data } = req.body;
+      const parsedData = JSON.parse(data || "{}");
+      const { startDate, endDate, reason, remarks } = parsedData;
+      // const { startDate, endDate, reason, remarks } = req.body;
+      const { attachments } = req.files || {};
 
-    const startDateDate = new Date(startDate).toISOString().split("T")[0];
-    const endDateDate = new Date(endDate).toISOString().split("T")[0];
+      if (!startDate || !endDate)
+        return res.status(403).json("Fields are required.");
 
-    const date1 = dayjs(startDateDate);
-    const date2 = dayjs(endDateDate);
+      const startDateDate = new Date(startDate).toISOString().split("T")[0];
+      const endDateDate = new Date(endDate).toISOString().split("T")[0];
 
-    if (date1 > date2)
-      return res.status(403).json("Start date is greater than End date");
+      const date1 = dayjs(startDateDate);
+      const date2 = dayjs(endDateDate);
 
-    const leave = await Leave({
-      user: req.user._id,
-      name,
-      lastName,
-      email,
-      role,
-      startDate,
-      endDate,
-      days: date2.diff(date1, "day") + 1,
-      reason,
-      remarks,
-    });
+      if (date1 > date2)
+        return res.status(403).json("Start date is greater than End date");
 
-    await leave.save();
+      const user = await User.findById(req.user?._id);
+      if (!user) return res.status(404).json("User not found");
 
-    res
-      .status(200)
-      .json({ data: leave, message: "Application submitted successfully" });
-  } catch (err) {
-    console.log(err);
-    res.status(500).json("Internal server error");
+      const leave = await Leave({
+        user: req.user._id,
+        name: user.name,
+        lastName: user.lastName,
+        email: user.email,
+        role: user.role,
+        startDate,
+        endDate,
+        days: date2.diff(date1, "day") + 1,
+        reason,
+        remarks,
+      });
+
+      if (attachments && attachments.length > 0) {
+        const uploadPromises = attachments.map(async (item) => {
+          const res = await uploadImage(item, {
+            folder: "Leave_Docs",
+          });
+          return res;
+        });
+        let resolve = await Promise.all(uploadPromises);
+        leave.attachments = resolve;
+      }
+
+      await leave.save();
+
+      res
+        .status(200)
+        .json({ data: leave, message: "Application submitted successfully" });
+    } catch (err) {
+      console.log(err);
+      res.status(500).json("Internal server error");
+    }
   }
-});
+);
 
 router.get("/getDetailsById/:id", verifyToken, async (req, res) => {
   try {
-    const leave = await Leave.findById(req.params.id).populate("user", 'name email role mobile')
+    const leave = await Leave.findById(req.params.id).populate(
+      "user",
+      "name email role mobile"
+    );
     if (!leave) return res.status(404).json("Leave not found");
 
     res.status(200).json(leave);
@@ -315,6 +343,7 @@ router.post("/leaveApproveById/:id", verifyToken, async (req, res) => {
     const { remarks } = req.body;
     const leave = await Leave.findById(req.params.id);
     if (!leave) return res.status(403).json("Leave not found");
+    if (leave.status === 'approved') return res.status(403).json("Leave already approved");
     const status = req?.user?.role === "manager" ? "forwarded" : "approved";
 
     leave.status = status;
@@ -341,6 +370,7 @@ router.post("/leaveRejectById/:id", verifyToken, async (req, res) => {
     const { remarks } = req.body;
     const leave = await Leave.findById(req.params.id);
     if (!leave) return res.status(403).json("Leave not found");
+    if (leave.status === 'rejected') return res.status(403).json("Leave already rejected");
     const status = "rejected";
 
     leave.status = status;
@@ -356,6 +386,117 @@ router.post("/leaveRejectById/:id", verifyToken, async (req, res) => {
     res
       .status(200)
       .json({ data: leave, message: `Leave successfully ${status}` });
+  } catch (err) {
+    console.log(err);
+    res.status(500).json("Internal server error");
+  }
+});
+
+router.get("/dashboardData", verifyToken, async (req, res) => {
+  let match = [];
+
+  try {
+    if (req.user?.role === "sup_admin" || req.user?.role === "sub_admin") {
+    } else if (req.user?.role === "sr_manager") {
+      let ids = [];
+      const teams = await Team.find({ srManager: req.user._id });
+      teams.forEach((tm) => {
+        ids.push(tm.manager);
+        ids.push(tm.assistantManager);
+        ids.push(tm.teamLead);
+        tm.agents?.forEach((ag) => ids.push(ag));
+      });
+
+      match.push({
+        $match: {
+          user: { $in: ids },
+        },
+      });
+    } else if (req.user?.role === "manager") {
+      let ids = [];
+      const teams = await Team.find({ manager: req.user._id });
+      teams.forEach((tm) => {
+        ids.push(tm.assistantManager);
+        ids.push(tm.teamLead);
+        tm.agents?.forEach((ag) => ids.push(ag));
+      });
+
+      match.push({
+        $match: {
+          user: { $in: ids },
+        },
+      });
+    } else if (req.user?.role === "assistant_manager") {
+      let ids = [];
+      const teams = await Team.find({ assistantManager: req.user._id });
+      teams.forEach((tm) => {
+        ids.push(tm.teamLead);
+        tm.agents?.forEach((ag) => ids.push(ag));
+      });
+
+      match.push({
+        $match: {
+          user: { $in: ids },
+        },
+      });
+    } else if (req.user?.role === "team_lead") {
+      let ids = [];
+      const teams = await Team.find({ teamLead: req.user._id });
+      teams.forEach((tm) => {
+        tm.agents?.forEach((ag) => ids.push(ag));
+      });
+
+      match.push({
+        $match: {
+          user: { $in: ids },
+        },
+      });
+    } else {
+      match.push({
+        $match: { user: new mongoose.Types.ObjectId(req.user._id) },
+      });
+    }
+
+    const data = await Leave.aggregate([
+      ...match,
+      {
+        $group: {
+          _id: null,
+          totalLeaves: { $sum: 1 },
+          approved: {
+            $sum: { $cond: [{ $eq: ["$status", "approved"] }, 1, 0] },
+          },
+          rejected: {
+            $sum: { $cond: [{ $eq: ["$status", "rejected"] }, 1, 0] },
+          },
+          pending: {
+            $sum: { $cond: [{ $eq: ["$status", "pending"] }, 1, 0] },
+          },
+          employeesOnLeave: {
+            $sum: {
+              $cond: [
+                {
+                  $and: [
+                    { $gte: [new Date(), "$startDate"] },
+                    { $lte: [new Date(), "$endDate"] },
+                    { $eq: ["$status", "approved"] },
+                  ],
+                },
+                1,
+                0,
+              ],
+            },
+          },
+        },
+      },
+      {
+        $project: {
+          _id: 0,
+        },
+      },
+    ]);
+
+    res.status(200).json({ data: data[0] });
   } catch (err) {
     console.log(err);
     res.status(500).json("Internal server error");

@@ -186,7 +186,7 @@ router.get("/", verifyToken, async (req, res) => {
         pagination: {
           isNextPage,
           isPrevPage,
-          currentPage: page,
+          currentPage: parseInt(page),
           totalPage: pageCount,
           per_page,
           totalItem: count,
@@ -201,6 +201,7 @@ router.get("/", verifyToken, async (req, res) => {
 
 router.post("/sendInvitation/:id", isSupAndSubAdmin, async (req, res) => {
   const type = req.query.type; //new or existing
+  const linkValidTIme = 30;
 
   try {
     const user = await User.findById(req.params.id);
@@ -217,7 +218,7 @@ router.post("/sendInvitation/:id", isSupAndSubAdmin, async (req, res) => {
       },
       process.env.JWT_SEC,
       {
-        expiresIn: "2m",
+        expiresIn: `${linkValidTIme}m`,
       }
     );
 
@@ -236,7 +237,7 @@ router.post("/sendInvitation/:id", isSupAndSubAdmin, async (req, res) => {
     mailService(mailOptions);
 
     const date = new Date();
-    date.setMinutes(date.getMinutes() + 2);
+    date.setMinutes(date.getMinutes() + linkValidTIme);
     user.linkDate = date;
     user.isInvited = true;
     user.remarks = req.body.remarks;
@@ -277,6 +278,7 @@ router.get("/getTeamsBySrManager/:id", async (req, res) => {
 });
 
 router.get("/getAvailableRoles/:id", async (req, res) => {
+  let customId = "111111111111111111111111";
   try {
     const options = [];
 
@@ -284,11 +286,15 @@ router.get("/getAvailableRoles/:id", async (req, res) => {
       req.params.id !== "new" ? req.params.id : null
     );
 
-    if (!team || !team.manager)
+    if (!team || !team.manager || team.manager?.toString() === customId)
       options.push({ value: "manager", label: "Manager" });
-    if (!team || !team.assistantManager)
+    if (
+      !team ||
+      !team.assistantManager ||
+      team.assistantManager?.toString() === customId
+    )
       options.push({ value: "assistant_manager", label: "Assistant Manager" });
-    if (!team || !team.teamLead)
+    if (!team || !team.teamLead || team.teamLead?.toString() === customId)
       options.push({ value: "team_lead", label: "Team Lead" });
     options.push({ value: "agent", label: "Agent" });
 
@@ -315,7 +321,10 @@ router.get("/getUserDetailsById/:id", verifyToken, async (req, res) => {
 
 router.post("/", isSupAndSubAdmin, async (req, res) => {
   try {
-    const { name, lastName, email, team, teamName, srManager, role } = req.body;
+    const { name, lastName, email, mobile, team, teamName, srManager, role } =
+      req.body;
+
+    const linkValidTIme = 30;
     if (!name || !email || !role)
       return res.status(401).json("Fields are required.");
 
@@ -333,6 +342,7 @@ router.post("/", isSupAndSubAdmin, async (req, res) => {
       lastName,
       email,
       role,
+      mobile,
       password: CryptoJs.AES.encrypt(genPas, process.env.PAS_SEC).toString(),
       customId,
     });
@@ -362,7 +372,7 @@ router.post("/", isSupAndSubAdmin, async (req, res) => {
       },
       process.env.JWT_SEC,
       {
-        expiresIn: "2m",
+        expiresIn: `${linkValidTIme}m`,
       }
     );
 
@@ -381,7 +391,7 @@ router.post("/", isSupAndSubAdmin, async (req, res) => {
     mailService(mailOptionsDocs);
 
     const date = new Date();
-    date.setMinutes(date.getMinutes() + 2);
+    date.setMinutes(date.getMinutes() + linkValidTIme);
     user.linkDate = date;
     user.isInvited = true;
 
@@ -392,7 +402,7 @@ router.post("/", isSupAndSubAdmin, async (req, res) => {
       subject: "AXP Connect",
       text: `Your creadentials for login is email: ${email}, password: ${genPas}`,
     };
-    // mailService(mailOptions);
+    mailService(mailOptions);
 
     res.status(200).json({ data: user, message: "User created successfully" });
   } catch (err) {
@@ -461,6 +471,7 @@ router.post(
       user.$set({
         ...parsedData,
         isEditable: isSupAndSubAdmin ? req.body.isEditable : [],
+        status: "pending",
       });
 
       if (addressProof && addressProof.length > 0) {
@@ -500,6 +511,7 @@ router.post(
 
 router.post("/accessUpdate/:id", isSupAndSubAdmin, async (req, res) => {
   const { remark, isEditable } = req.body;
+  const linkValidTIme = 30;
 
   if (!remark && !isEditable)
     return res.status(401).json("Fields are required");
@@ -528,7 +540,7 @@ router.post("/accessUpdate/:id", isSupAndSubAdmin, async (req, res) => {
       },
       process.env.JWT_SEC,
       {
-        expiresIn: "2m",
+        expiresIn: `${linkValidTIme}m`,
       }
     );
 
@@ -550,7 +562,7 @@ router.post("/accessUpdate/:id", isSupAndSubAdmin, async (req, res) => {
     mailService(mailOptionsDocs);
 
     const date = new Date();
-    date.setMinutes(date.getMinutes() + 2);
+    date.setMinutes(date.getMinutes() + linkValidTIme);
     user.linkDate = date;
     user.isInvited = true;
     user.isEditable = isEditable;
@@ -579,9 +591,119 @@ router.post("/approveById/:id", isSupAndSubAdmin, async (req, res) => {
       { new: true }
     );
 
-    res
-    .status(200)
-    .json({ data: user, message: "User approved successfully" });
+    res.status(200).json({ data: user, message: "User approved successfully" });
+  } catch (err) {
+    console.log(err);
+    res.status(500).json("Internal server error");
+  }
+});
+
+// router.post("/approveUserById/:id", isSupAndSubAdmin, async (req, res) => {
+//   try {
+//     const user = await User.findById(req.user?._id);
+//     if (!user)
+//       return res
+//         .status(403)
+//         .json({ data: user, message: "User approved successfully" });
+//   } catch (err) {
+//     console.log(err);
+//     res.status(500).json("Internal server error");
+//   }
+// });
+
+router.get("/dashboardData", verifyToken, async (req, res) => {
+  let match = [];
+
+  try {
+    if (req.user?.role === "sup_admin" || req.user?.role === "sub_admin") {
+    } else if (req.user?.role === "sr_manager") {
+      let ids = [];
+      const teams = await Team.find({ srManager: req.user._id });
+      teams.forEach((tm) => {
+        ids.push(tm.manager);
+        ids.push(tm.assistantManager);
+        ids.push(tm.teamLead);
+        tm.agents?.forEach((ag) => ids.push(ag));
+      });
+
+      match.push({
+        $match: {
+          _id: { $in: ids },
+        },
+      });
+    } else if (req.user?.role === "manager") {
+      let ids = [];
+      const teams = await Team.find({ manager: req.user._id });
+      teams.forEach((tm) => {
+        ids.push(tm.assistantManager);
+        ids.push(tm.teamLead);
+        tm.agents?.forEach((ag) => ids.push(ag));
+      });
+
+      match.push({
+        $match: {
+          _id: { $in: ids },
+        },
+      });
+    } else if (req.user?.role === "assistant_manager") {
+      let ids = [];
+      const teams = await Team.find({ assistantManager: req.user._id });
+      teams.forEach((tm) => {
+        ids.push(tm.teamLead);
+        tm.agents?.forEach((ag) => ids.push(ag));
+      });
+
+      match.push({
+        $match: {
+          _id: { $in: ids },
+        },
+      });
+    } else if (req.user?.role === "team_lead") {
+      let ids = [];
+      const teams = await Team.find({ teamLead: req.user._id });
+      teams.forEach((tm) => {
+        tm.agents?.forEach((ag) => ids.push(ag));
+      });
+
+      match.push({
+        $match: {
+          _id: { $in: ids },
+        },
+      });
+    } else {
+      match.push({
+        $match: { _id: new mongoose.Types.ObjectId(req.user._id) },
+      });
+    }
+
+    const data = await User.aggregate([
+      ...match,
+      {
+        $group: {
+          _id: null,
+          total: { $sum: 1 },
+          approved: {
+            $sum: { $cond: [{ $eq: ["$status", "approved"] }, 1, 0] },
+          },
+          rejected: {
+            $sum: { $cond: [{ $eq: ["$status", "rejected"] }, 1, 0] },
+          },
+          pending: {
+            $sum: { $cond: [{ $eq: ["$status", "pending"] }, 1, 0] },
+          },
+          new: {
+            $sum: { $cond: [{ $eq: ["$status", "new"] }, 1, 0] },
+          },
+        },
+      },
+      {
+        $project: {
+          _id: 0,
+        },
+      },
+    ]);
+
+    res.status(200).json({ data: data[0] });
   } catch (err) {
     console.log(err);
     res.status(500).json("Internal server error");

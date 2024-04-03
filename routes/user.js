@@ -10,6 +10,13 @@ const {
 } = require("../middleware/access");
 const jwt = require("jsonwebtoken");
 const mailService = require("../mailService");
+const mongoose = require("mongoose");
+
+let userTypes = {
+  manager: "manager",
+  assistant_manager: "assistantManager",
+  team_lead: "teamLead",
+};
 
 router.post("/", isSupAndSubAdmin, async (req, res) => {
   const { name, email, role } = req.body;
@@ -206,7 +213,30 @@ router.post("/userUpdateById/:id", isSupAndSubAdmin, async (req, res) => {
 });
 
 router.delete("/:id", isSupAndSubAdmin, async (req, res) => {
+  let customId = new mongoose.Types.ObjectId("111111111111111111111111");
   try {
+    const user = await User.findById(req.params.id);
+    if (!user) return res.status(404).json("User not found");
+    const userId = req.params.id;
+
+    const teams = await Team.find({
+      $or: [
+        { manager: userId },
+        { assistantManager: userId },
+        { teamLead: userId },
+      ],
+    });
+
+    await Promise.all(
+      teams.map(async (TM) => {
+        if (TM.manager?.toString() === userId) TM.manager = customId;
+        if (TM.assistantManager?.toString() === userId) TM.assistantManager = customId;
+        if (TM.teamLead?.toString() === userId) TM.teamLead = customId;
+
+        await TM.save();
+      })
+    );
+
     await User.findByIdAndDelete(req.params.id);
 
     return res.status(201).json("User deleted succesfully");
