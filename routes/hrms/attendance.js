@@ -323,7 +323,7 @@ router.get("/getDetailsById/:id", verifyToken, async (req, res) => {
   }
 });
 
-router.post("/updateStatus/:id", verifyToken, async (req, res) => {
+router.post("/updateStatusById/:id", verifyToken, async (req, res) => {
   const { status, remarks } = req.body;
 
   try {
@@ -345,7 +345,7 @@ router.post("/updateStatus/:id", verifyToken, async (req, res) => {
   }
 });
 
-router.post("/issueRaise/:id", verifyToken, async (req, res) => {
+router.post("/issueRaiseById/:id", verifyToken, async (req, res) => {
   const { status, remarks } = req.body;
 
   try {
