@@ -11,6 +11,7 @@ const userSchema = new mongoose.Schema(
     mobile: { type: String },
     role: { type: String, required: true },
     customId: { type: String, unique: true, required: true },
+    emp_code: String,
     deviceId: String,
     notifications: [
       {

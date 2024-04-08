@@ -14,6 +14,7 @@ const developerRouter = require("./routes/developer");
 const dashboardRouter = require("./routes/dashboard");
 const hrmsUserRouter = require("./routes/hrms/user");
 const hrmsLeaveRouter = require("./routes/hrms/leaves");
+const hrmsAttRouter = require("./routes/hrms/attendance");
 const dailyUpdate = require("./dailyUpdate");
 const socket = require("./socket");
 
@@ -49,6 +50,7 @@ app.use("/api/developer", developerRouter);
 app.use("/api/dashboard", dashboardRouter);
 app.use("/api/hrms/user", hrmsUserRouter);
 app.use("/api/hrms/leave", hrmsLeaveRouter);
+app.use("/api/hrms/att", hrmsAttRouter);
 
 const server = app.listen(PORT, () => {
   console.log(`Server running on PORT:${PORT}`);

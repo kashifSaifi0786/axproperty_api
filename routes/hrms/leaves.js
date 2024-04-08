@@ -108,7 +108,6 @@ router.get("/", verifyToken, async (req, res) => {
         team.agents.forEach((ag) => ids.push(ag));
       });
 
-
       query.$and = [];
       query.$and.push({
         user: { $in: ids },
@@ -280,14 +279,18 @@ router.post(
       const user = await User.findById(req.user?._id);
       if (!user) return res.status(404).json("User not found");
 
+      console.log('date1', date1)
+      console.log('date2', date2)
+
       const leave = await Leave({
         user: req.user._id,
         name: user.name,
         lastName: user.lastName,
         email: user.email,
         role: user.role,
-        startDate,
-        endDate,
+        mobile: user.mobile,
+        startDate: date1,
+        endDate: date2.endOf('day'),
         days: date2.diff(date1, "day") + 1,
         reason,
         remarks,
@@ -343,7 +346,8 @@ router.post("/leaveApproveById/:id", verifyToken, async (req, res) => {
     const { remarks } = req.body;
     const leave = await Leave.findById(req.params.id);
     if (!leave) return res.status(403).json("Leave not found");
-    if (leave.status === 'approved') return res.status(403).json("Leave already approved");
+    if (leave.status === "approved")
+      return res.status(403).json("Leave already approved");
     const status = req?.user?.role === "manager" ? "forwarded" : "approved";
 
     leave.status = status;
@@ -353,6 +357,7 @@ router.post("/leaveApproveById/:id", verifyToken, async (req, res) => {
       role: req.user.role,
       remarks,
     });
+
 
     await leave.save();
 
@@ -370,7 +375,8 @@ router.post("/leaveRejectById/:id", verifyToken, async (req, res) => {
     const { remarks } = req.body;
     const leave = await Leave.findById(req.params.id);
     if (!leave) return res.status(403).json("Leave not found");
-    if (leave.status === 'rejected') return res.status(403).json("Leave already rejected");
+    if (leave.status === "rejected")
+      return res.status(403).json("Leave already rejected");
     const status = "rejected";
 
     leave.status = status;

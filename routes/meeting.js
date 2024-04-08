@@ -18,6 +18,7 @@ const socket = require("../socket");
 const axios = require("axios");
 const meeting = require("../model/meeting");
 const { Expo } = require("expo-server-sdk");
+const dayjs = require("dayjs");
 
 router.post("/", verifyToken, async (req, res) => {
   const connection = socket.connection();
@@ -1502,6 +1503,69 @@ router.post("/filterMeetings", verifyToken, async (req, res) => {
     }
 
     res.status(200).json(meetings);
+  } catch (err) {
+    console.log(err);
+    res.status(500).json("Internal server error");
+  }
+});
+
+router.get("/getTodaysMeetings", verifyToken, async (req, res) => {
+  const userObjId = new mongoose.Types.ObjectId(req.user._id);
+  const startDate = dayjs(new Date()).startOf("day").toDate();
+  const endDate = dayjs(new Date()).endOf("day").toDate();
+
+  try {
+    const options = await Meeting.aggregate([
+      {
+        $match: {
+          createdBy: userObjId,
+          scheduleDate: {
+            $gte: startDate,
+            $lt: endDate,
+          },
+        },
+      },
+      // {
+      //   $addFields:  {
+      //     lastMeeting: { $arrayElemAt: ["$meetings", -1] }
+      //   }
+      // },
+      {
+        $project: {
+          lead:1,
+          // lastMeeting: 1
+        }
+      },
+      {
+        $lookup: {
+          from: 'leads',
+          localField: 'lead',
+          foreignField: "_id",
+          as: 'leadUser'
+        }
+      },
+      {
+        $unwind: '$leadUser'
+      },
+      {
+        $addFields: {
+          value: '$_id',
+          label: { $concat: [
+            { $ifNull: ["$leadUser.clientName", ""] }, // Provide an empty string if clientCity is null
+            // " ",
+            // { $ifNull: ["$leadUser.clientEmail", ""] } // Provide an empty string if clientCountry is null
+        ]}
+        }
+      },
+      {
+        $project: {
+          value: 1,
+          label: 1
+        }
+      }
+    ]);
+
+    res.status(200).json({ options });
   } catch (err) {
     console.log(err);
     res.status(500).json("Internal server error");

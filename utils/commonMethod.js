@@ -1,3 +1,12 @@
+const dayjs = require("dayjs");
+const utc = require("dayjs/plugin/utc");
+const timezone = require("dayjs/plugin/timezone");
+
+dayjs.extend(utc);
+dayjs.extend(timezone);
+
+dayjs.tz.setDefault('Asia/Dubai')
+
 function generatePassword() {
   let length = 8,
     charset = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789",
@@ -33,9 +42,42 @@ function generateOTP() {
   return OTP;
 }
 
+function calculateDistance(lat1, lon1, lat2, lon2) {
+  const earthRadius = 6371; // Radius of the earth in kilometers
+  const dLat = deg2rad(lat2 - lat1);
+  const dLon = deg2rad(lon2 - lon1);
+
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(deg2rad(lat1)) *
+      Math.cos(deg2rad(lat2)) *
+      Math.sin(dLon / 2) *
+      Math.sin(dLon / 2);
+
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  const distance = earthRadius * c * 1000; // Distance in meters
+
+  return distance;
+}
+
+function deg2rad(deg) {
+  return deg * (Math.PI / 180);
+}
+
+function ToIsoTime(date) {
+  const dubaiDate = date;
+
+  const dateObj = dayjs.tz(dubaiDate)
+
+  // return dateObj.toISOString()
+  return dateObj
+}
+
 module.exports = {
   generatePassword,
   publicIdGenerator,
   uniqueId,
   generateOTP,
+  calculateDistance,
+  ToIsoTime,
 };

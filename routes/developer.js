@@ -1,5 +1,5 @@
 const router = require("express").Router();
-const { isSupAndSubAdmin } = require("../middleware/access");
+const { isSupAndSubAdmin, verifyToken } = require("../middleware/access");
 const Developer = require("../model/developers");
 
 router.post("/", isSupAndSubAdmin, async (req, res) => {
@@ -27,9 +27,12 @@ router.get("/", async (req, res) => {
 });
 
 router.post("/developerUpdateById/:id", isSupAndSubAdmin, async (req, res) => {
+  const { name, coordinates } = req.body;
+
   try {
     const developer = await Developer.findById(req.params.id);
-    developer.name = req.body.name;
+    developer.name = name;
+    developer.coordinates = coordinates;
 
     const saved = await developer.save();
     res.status(200).json(saved);
@@ -48,6 +51,30 @@ router.post("/deleteDevelopersByIds", isSupAndSubAdmin, async (req, res) => {
     });
 
     res.status(200).json("Developers deleted successfully");
+  } catch (err) {
+    console.log(err);
+    res.status(500).json("Internal server error");
+  }
+});
+
+router.get("/getDeveloperOptions", verifyToken, async (req, res) => {
+  try {
+    const options = await Developer.aggregate([
+      {
+        $addFields: {
+          value: '$_id',
+          label: '$name'
+        }
+      },
+      {
+        $project: {
+          value: 1,
+          label: 1
+        }
+      }
+    ])
+
+  res.status(200).json({ options });
   } catch (err) {
     console.log(err);
     res.status(500).json("Internal server error");

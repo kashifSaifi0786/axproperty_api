@@ -11,6 +11,7 @@ const leaveSchema = new mongoose.Schema(
     lastName: String,
     role: String,
     email: String,
+    mobile: String,
     startDate: {
       type: Date,
       required: true,
