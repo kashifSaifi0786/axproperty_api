@@ -14,6 +14,9 @@ const { calculateDistance, ToIsoTime } = require("../../utils/commonMethod");
 // const uploadImage = require("../../utils/uploadImage");
 const axios = require("axios");
 const { updateAttData } = require("../../controllers/attendance");
+const { getTeamUsers } = require("../../controllers/common");
+
+let supSubAdmin = ["sup_admin", "sub_admin"];
 
 router.get("/", verifyToken, async (req, res) => {
   const search = req?.query?.search;
@@ -23,184 +26,31 @@ router.get("/", verifyToken, async (req, res) => {
   const per_page = 10;
   let query = {};
 
-  //   //     const startDate = dayjs(new Date()).startOf("day").toDate();
-
-  //   //   await Att.deleteMany({
-  //   //     createdAt: {
-  //   //         $gte: startDate
-  //   //     }
-  //   //   })
-
-  //   try {
-  //     const users = await User.find().select("-notifications -password");
-
-  //     const startDate = dayjs(new Date()).startOf("day").toDate();
-  //     const startDateDate = new Date(new Date()).toISOString().split("T")[0];
-
-  //     users.map(async (us) => {
-  //       if (true) {
-  //         const { data: result } = await axios.get(
-  //           `http://135.181.234.24:8086/iclock/api/transctions/?page_size=100&emp_code=4&start_time=2024-04-03&end_time=2024-04-04`,
-  //           {
-  //             headers: {
-  //               Authorization:
-  //                 "JWT YWRtaW5faXFjT1BOT2c3N25RRjhJRzZBeUowV0hzaHh1MHNmNktTR3NHdHU5QkRsa3JKK0ZhWTdMVy9pLzdlNjFFV201OVNOVkRJdldtWXlPdHU5eXBMTlhRaDdHT0tvTGloVyt0N0Jac1Nhc1VrZi9QUmRSUmN2bWRNQXJPNC9JSXFkbmdfMjAyNC0wNC0wNQ==",
-  //             },
-  //           }
-  //         );
-  //         console.log("result:", result);
-  //         let dataLength = result?.data?.length;
-  //         if (dataLength > 0) {
-  //           const att = await Att.findOne({
-  //             user: us._id,
-  //             createdAt: {
-  //               $gte: startDate,
-  //             },
-  //           });
-
-  //           if (!att) {
-  //             let firstPunch = result.data[0];
-  //             let IsoTime = ToIsoTime(firstPunch.punch_time);
-  //             const newAtt = new Att({
-  //               punchedInType: "office",
-  //               punchedIn: IsoTime.toISOString(),
-  //               status: "present",
-  //               user: us._id,
-  //             });
-
-  //             console.log("puchIn:", newAtt);
-
-  //             await newAtt.save();
-  //           } else {
-  //             let lastPunch = result.data[dataLength - 1];
-  //             console.log("last", att);
-  //             if (
-  //               !att.punchedOut ||
-  //               !["leave", "remote"].includes(att.punchedOutType)
-  //             ) {
-  //               let IsoTime = ToIsoTime(lastPunch.punch_time);
-  //               console.log("iso", IsoTime.format("YYYY-MM-DD HH:MM:A"));
-  //               // if (!att.punchedOut || att.punchedOut < punchOutTime) {
-  //               //   if (!att.punchedOut || IsoTime.isAfter(att.punchedOut)) {
-  //               att.punchedOut = IsoTime.toISOString();
-  //               att.punchedOutType = "office";
-  //               att.user = us._id;
-
-  //               console.log("puchout:", att);
-  //               await att.save();
-  //               //   }
-  //             }
-  //           }
-  //         }
-  //       }
-  //     });
-  //   } catch (err) {
-  //     console.log(err);
-  //   }
-
   await updateAttData();
 
   try {
-    //updating query according to role
-    if (req.user.role === "sup_admin" || req.user.role === "sub_admin") {
-    } else if (req.user.role === "sr_manager") {
-      let teamQuery = [
-        {
-          $project: {
-            allIds: {
-              $setUnion: [
-                ["$manager"],
-                ["$assistantManager"],
-                ["$teamLead"],
-                "$agents",
-              ],
-            },
-          },
-        },
-        { $unwind: "$allIds" },
-        { $group: { _id: null, idArray: { $addToSet: "$allIds" } } },
-        { $project: { _id: 0, idArray: 1 } },
-      ];
-
-      const filterWithManager = await Team.aggregate([
-        {
-          $match: {
-            srManager: new mongoose.Types.ObjectId(req.user._id),
-          },
-        },
-        ...teamQuery,
-      ]);
-
-      const ids =
-        filterWithManager.length > 0 ? filterWithManager[0].idArray : [];
-
-      query.$and = [];
-
-      query.$and.push({
-        $or: [
-          {
-            user: {
-              $in: ids,
-            },
-          },
-        ],
-      });
-    } else if (req.user.role === "manager") {
-      const teams = await Team.find({ manager: req.user._id });
-      const ids = [];
-      teams.forEach((team) => {
-        ids.push(team.assistantManager);
-        ids.push(team.teamLead);
-        team.agents.forEach((ag) => ids.push(ag));
-      });
-
+    if (!supSubAdmin.includes(req.user.role)) {
+      const ids = await getTeamUsers(req.user);
       query.$and = [];
       query.$and.push({
         user: { $in: ids },
-      });
-    } else if (req.user.role === "assistant_manager") {
-      const teams = await Team.find({ assistantManager: req.user._id });
-      const ids = [];
-      teams.forEach((team) => {
-        ids.push(team.teamLead);
-        team.agents.forEach((ag) => ids.push(ag));
-      });
-
-      query.$and = [];
-      query.$and.push({
-        user: { $in: ids },
-      });
-    } else if (req.user.role === "team_lead") {
-      const teams = await Team.find({ teamLead: req.user._id });
-      const ids = [];
-      teams.forEach((team) => {
-        team.agents.forEach((ag) => ids.push(ag));
-      });
-
-      query.$and = [];
-      query.$and.push({
-        user: { $in: ids },
-      });
-    } else {
-      query.$and = [];
-      query.$and.push({
-        user: req.user._id,
       });
     }
 
     //will do after
-    // if (search) {
-    //   let regex = { $regex: search, $options: "i" };
-    //   query.$and = query.$and ?? [];
-    //   query.$and.push({
-    //     $or: [
-    //       { name: regex },
-    //       { lastName: regex },
-    //       { role: regex },
-    //       { status: regex },
-    //     ],
-    //   });
-    // }
+    if (search) {
+      let regex = { $regex: search, $options: "i" };
+      query.$and = query.$and ?? [];
+      query.$and.push({
+        $or: [
+          { name: regex },
+          { lastName: regex },
+          { role: regex },
+          { email: regex },
+          { status: regex },
+        ],
+      });
+    }
 
     //logic for pagination
     const skip = (page - 1) * per_page;

@@ -1,6 +1,7 @@
 const router = require("express").Router();
 const { verifyToken, isSupAndSubAdmin } = require("../../middleware/access");
 const User = require("../../model/user");
+const Att = require("../../model/hrms/attendance");
 const Team = require("../../model/team");
 const mailService = require("../../mailService");
 const CryptoJs = require("crypto-js");
@@ -12,6 +13,8 @@ const {
 } = require("../../utils/commonMethod");
 const upload = require("../../middleware/upload");
 const uploadImage = require("../../utils/uploadImage");
+const { getTeamUsers } = require("../../controllers/common");
+const dayjs = require("dayjs");
 
 router.get("/", verifyToken, async (req, res) => {
   const search = req?.query?.search;
@@ -620,67 +623,82 @@ router.post("/approveById/:id", isSupAndSubAdmin, async (req, res) => {
 // });
 
 router.get("/dashboardData", verifyToken, async (req, res) => {
+  let supSubAdmin = ["sup_admin", "sub_admin"];
   let match = [];
+  let attMatch = [];
 
   try {
-    if (req.user?.role === "sup_admin" || req.user?.role === "sub_admin") {
-    } else if (req.user?.role === "sr_manager") {
-      let ids = [];
-      const teams = await Team.find({ srManager: req.user._id });
-      teams.forEach((tm) => {
-        ids.push(tm.manager);
-        ids.push(tm.assistantManager);
-        ids.push(tm.teamLead);
-        tm.agents?.forEach((ag) => ids.push(ag));
-      });
+    // if (req.user?.role === "sup_admin" || req.user?.role === "sub_admin") {
+    // } else if (req.user?.role === "sr_manager") {
+    //   let ids = [];
+    //   const teams = await Team.find({ srManager: req.user._id });
+    //   teams.forEach((tm) => {
+    //     ids.push(tm.manager);
+    //     ids.push(tm.assistantManager);
+    //     ids.push(tm.teamLead);
+    //     tm.agents?.forEach((ag) => ids.push(ag));
+    //   });
 
+    //   match.push({
+    //     $match: {
+    //       _id: { $in: ids },
+    //     },
+    //   });
+    // } else if (req.user?.role === "manager") {
+    //   let ids = [];
+    //   const teams = await Team.find({ manager: req.user._id });
+    //   teams.forEach((tm) => {
+    //     ids.push(tm.assistantManager);
+    //     ids.push(tm.teamLead);
+    //     tm.agents?.forEach((ag) => ids.push(ag));
+    //   });
+
+    //   match.push({
+    //     $match: {
+    //       _id: { $in: ids },
+    //     },
+    //   });
+    // } else if (req.user?.role === "assistant_manager") {
+    //   let ids = [];
+    //   const teams = await Team.find({ assistantManager: req.user._id });
+    //   teams.forEach((tm) => {
+    //     ids.push(tm.teamLead);
+    //     tm.agents?.forEach((ag) => ids.push(ag));
+    //   });
+
+    //   match.push({
+    //     $match: {
+    //       _id: { $in: ids },
+    //     },
+    //   });
+    // } else if (req.user?.role === "team_lead") {
+    //   let ids = [];
+    //   const teams = await Team.find({ teamLead: req.user._id });
+    //   teams.forEach((tm) => {
+    //     tm.agents?.forEach((ag) => ids.push(ag));
+    //   });
+
+    //   match.push({
+    //     $match: {
+    //       _id: { $in: ids },
+    //     },
+    //   });
+    // } else {
+    //   match.push({
+    //     $match: { _id: new mongoose.Types.ObjectId(req.user._id) },
+    //   });
+    // }
+    if (!supSubAdmin.includes(req.user.role)) {
+      const ids = await getTeamUsers(req.user);
       match.push({
         $match: {
           _id: { $in: ids },
         },
       });
-    } else if (req.user?.role === "manager") {
-      let ids = [];
-      const teams = await Team.find({ manager: req.user._id });
-      teams.forEach((tm) => {
-        ids.push(tm.assistantManager);
-        ids.push(tm.teamLead);
-        tm.agents?.forEach((ag) => ids.push(ag));
-      });
-
-      match.push({
+      attMatch.push({
         $match: {
-          _id: { $in: ids },
+          user: { $in: ids },
         },
-      });
-    } else if (req.user?.role === "assistant_manager") {
-      let ids = [];
-      const teams = await Team.find({ assistantManager: req.user._id });
-      teams.forEach((tm) => {
-        ids.push(tm.teamLead);
-        tm.agents?.forEach((ag) => ids.push(ag));
-      });
-
-      match.push({
-        $match: {
-          _id: { $in: ids },
-        },
-      });
-    } else if (req.user?.role === "team_lead") {
-      let ids = [];
-      const teams = await Team.find({ teamLead: req.user._id });
-      teams.forEach((tm) => {
-        tm.agents?.forEach((ag) => ids.push(ag));
-      });
-
-      match.push({
-        $match: {
-          _id: { $in: ids },
-        },
-      });
-    } else {
-      match.push({
-        $match: { _id: new mongoose.Types.ObjectId(req.user._id) },
       });
     }
 
@@ -711,7 +729,49 @@ router.get("/dashboardData", verifyToken, async (req, res) => {
       },
     ]);
 
-    res.status(200).json({ data: data[0] });
+    const today = dayjs().startOf("day"); // Get the start of today
+    const endOf = today.add(1, "day");
+    
+    const leaveAbsent = await Att.aggregate([
+      ...attMatch,
+      {
+        $match: {
+          createdAt: { $gte: today.toDate(), $lt: endOf.toDate() },
+        },
+      },
+      {
+        $group: {
+          _id: null,
+          total: { $sum: 1 },
+          present: {
+            $sum: { $cond: [{ $eq: ["$status", "present"] }, 1, 0] },
+          },
+          absent: {
+            $sum: { $cond: [{ $eq: ["$status", "absent"] }, 1, 0] },
+          },
+          leave: {
+            $sum: { $cond: [{ $eq: ["$status", "leave"] }, 1, 0] },
+          },
+        },
+      },
+      {
+        $project: {
+          _id: 0,
+        },
+      },
+    ]);
+
+    let userObj = data[0] || {};
+    let leaveObj = leaveAbsent[0] || {};
+
+    res.status(200).json({
+      data: {
+        ...userObj,
+        present: leaveObj.present,
+        absent: leaveObj.absent,
+        leave: leaveObj.leave,
+      },
+    });
   } catch (err) {
     console.log(err);
     res.status(500).json("Internal server error");
