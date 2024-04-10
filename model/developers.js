@@ -6,7 +6,8 @@ const developerSchema = new mongoose.Schema(
     coordinates: {
       lat: { type: "string", default: null },
       lng: { type: "string", default: null },
-    }
+    },
+    location: String
   },
   { timestamps: true }
 );

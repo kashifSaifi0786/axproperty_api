@@ -13,6 +13,7 @@ const userSchema = new mongoose.Schema(
     customId: { type: String, unique: true, required: true },
     emp_code: String,
     deviceId: String,
+    DOB: Date,
     notifications: [
       {
         message: { type: String, required: true },
@@ -23,8 +24,8 @@ const userSchema = new mongoose.Schema(
       },
     ],
     address: {
-      flat: String,
-      flatAddress: String,
+      currentAdd: String,
+      permAdd: String,
       city: String,
       country: String,
       postCode: String,
@@ -35,6 +36,21 @@ const userSchema = new mongoose.Schema(
       sortCode: String,
       accountNumber: String,
     },
+    emergency: {
+      egcMobile: String,
+      egcName: String,
+      egcRelation: String,
+    },
+    passport: {
+      passNumber: String,
+      passDateOfIssue: Date,
+      passExpiry: Date,
+    },
+    visa: {
+      vType: String,
+      vExpiry: Date,
+    },
+    countryIdNumber: String,
     addressProof: [String],
     bankStatements: [String],
     isApproved: { type: Boolean, default: false },

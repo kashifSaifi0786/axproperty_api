@@ -27,12 +27,13 @@ router.get("/", async (req, res) => {
 });
 
 router.post("/developerUpdateById/:id", isSupAndSubAdmin, async (req, res) => {
-  const { name, coordinates } = req.body;
+  const { name, coordinates, location } = req.body;
 
   try {
     const developer = await Developer.findById(req.params.id);
     developer.name = name;
     developer.coordinates = coordinates;
+    developer.location = location;
 
     const saved = await developer.save();
     res.status(200).json(saved);

@@ -73,6 +73,20 @@ function ToIsoTime(date) {
   return dateObj
 }
 
+const updateNestedObjects = (sourceObj, dataObj) => {
+  Object.keys(dataObj).forEach((key) => {
+
+    if (typeof dataObj[key] === "object" && sourceObj[key]) {
+      // If the value is an object and user object has corresponding key, update recursively
+
+      updateNestedObjects(sourceObj[key], dataObj[key]);
+    } else  {
+      // Update the field if it exists in the user object
+      sourceObj[key] = dataObj[key];
+    }
+  });
+};
+
 module.exports = {
   generatePassword,
   publicIdGenerator,
@@ -80,4 +94,5 @@ module.exports = {
   generateOTP,
   calculateDistance,
   ToIsoTime,
+  updateNestedObjects
 };

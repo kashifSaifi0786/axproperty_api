@@ -5,6 +5,7 @@ const Att = require("../../model/hrms/attendance");
 const Team = require("../../model/team");
 const User = require("../../model/user");
 const Meeting = require("../../model/meeting");
+const Developer = require("../../model/developers");
 const mongoose = require("mongoose");
 const dayjs = require("dayjs");
 const { calculateDistance, ToIsoTime } = require("../../utils/commonMethod");
@@ -241,6 +242,7 @@ router.post("/remotePunch", verifyToken, async (req, res) => {
   let lat = req.body.coor?.lat || 0;
   let lng = req.body.coor?.lng || 0;
   let selected = req.body.selected || "meeting";
+  let coor = {};
 
   try {
     const att = await Att.findOne({
@@ -253,35 +255,35 @@ router.post("/remotePunch", verifyToken, async (req, res) => {
     if (att && type === "punchIn")
       return res.status(403).json("Already Punched In");
 
-    // const meeting = await Meeting.findOne({
-    //   _id: meetingId,
-    //   scheduleDate: {
-    //     $gte: today,
-    //     $lt: endDate,
-    //   },
-    // });
-
-    const meetings = await Meeting.aggregate([
-      {
-        $match: {
-          _id: new mongoose.Types.ObjectId(meetingId),
-          scheduleDate: {
-            $gte: startDate,
-            $lt: endDate,
+    if (selected === "meeting") {
+      const meetings = await Meeting.aggregate([
+        {
+          $match: {
+            _id: new mongoose.Types.ObjectId(meetingId),
+            scheduleDate: {
+              $gte: startDate,
+              $lt: endDate,
+            },
           },
         },
-      },
-      {
-        $addFields: {
-          lastMeeting: { $arrayElemAt: ["$meetings", -1] },
+        {
+          $addFields: {
+            lastMeeting: { $arrayElemAt: ["$meetings", -1] },
+          },
         },
-      },
-    ]);
+      ]);
 
-    if (!meetings || meetings.length === 0)
-      return res.status(403).json("Meeting not found.");
-    const meeting = meetings[0];
-    const coor = meeting.lastMeeting?.coordinates || {};
+      if (!meetings || meetings.length === 0)
+        return res.status(403).json("Meeting not found.");
+      const meeting = meetings[0];
+      coor = meeting.lastMeeting?.coordinates || {};
+    } else {
+      const developer = await Developer.findById(developerId);
+      if (!developer) return res.status(403).json("Developer not found.");
+
+      coor = developer.coordinates || {};
+    }
+
     const distance = calculateDistance(lat, lng, coor.lat, coor.lng);
 
     if (distance > 1000)

@@ -5,7 +5,11 @@ const Team = require("../../model/team");
 const mailService = require("../../mailService");
 const CryptoJs = require("crypto-js");
 const jwt = require("jsonwebtoken");
-const { generatePassword, uniqueId } = require("../../utils/commonMethod");
+const {
+  generatePassword,
+  uniqueId,
+  updateNestedObjects,
+} = require("../../utils/commonMethod");
 const upload = require("../../middleware/upload");
 const uploadImage = require("../../utils/uploadImage");
 
@@ -205,7 +209,7 @@ router.post("/sendInvitation/:id", isSupAndSubAdmin, async (req, res) => {
 
   try {
     const user = await User.findById(req.params.id);
-    if (!user) return res.status(404), json("User not found");
+    if (!user) return res.status(404).json("User not found");
 
     //first have to do some operations for sending mail
 
@@ -427,9 +431,9 @@ router.post(
       if (!user) return res.status(404).json("User not found");
       const isSupSubAdmin =
         req?.user?.role === "sup_admin" || req?.user?.role === "sub_admin";
-      console.log("user", user);
+
       // const { isEditable, token, ...rest } = req.body;
-      const { data, token } = req.body;
+      const { data, token, finalStage = false } = req.body;
       const parsedData = JSON.parse(data || "{}");
 
       const { addressProof, bankStatements } = req?.files || {};
@@ -444,7 +448,7 @@ router.post(
         } catch (err) {
           return res.status(403).json("Invalid Token");
         }
-        console.log("user", user);
+
         //other checks
         if (user.isFilled) {
           for (let key in parsedData) {
@@ -465,14 +469,20 @@ router.post(
             }
           }
         }
-        user.isFilled = true;
+
+        if (finalStage) user.isFilled = true;
+        if (finalStage) user.isEditable = [];
       }
 
-      user.$set({
-        ...parsedData,
-        isEditable: isSupAndSubAdmin ? req.body.isEditable : [],
-        status: "pending",
-      });
+      updateNestedObjects(user, parsedData);
+
+      user.status = "pending";
+      // user.isEditable = isSupAndSubAdmin ? req.body.isEditable : [];
+      // user.$set({
+      //   ...parsedData,
+      //   // isEditable: isSupAndSubAdmin ? req.body.isEditable : [],
+      //   status: "pending",
+      // });
 
       if (addressProof && addressProof.length > 0) {
         const uploadPromises = addressProof.map(async (item) => {
@@ -494,8 +504,6 @@ router.post(
         let resolve = await Promise.all(uploadPromises);
         user.bankStatements = resolve;
       }
-
-      console.log("user", user);
 
       await user.save();
 
