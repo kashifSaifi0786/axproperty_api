@@ -11,8 +11,10 @@ const userSchema = new mongoose.Schema(
     mobile: { type: String },
     role: { type: String, required: true },
     customId: { type: String, unique: true, required: true },
-    emp_code: String,
+    empCode: String,
     deviceId: String,
+    salary: String,
+    dateOfJoining: Date,
     DOB: Date,
     notifications: [
       {
@@ -23,12 +25,17 @@ const userSchema = new mongoose.Schema(
         time: { type: Date, default: Date.now },
       },
     ],
-    address: {
+    currentAddress: {
       currentAdd: String,
+      currentCity: String,
+      currentCountry: String,
+      currentPostCode: String,
+    },
+    permAddress: {
       permAdd: String,
-      city: String,
-      country: String,
-      postCode: String,
+      permCity: String,
+      permCountry: String,
+      permPostCode: String,
     },
     bankDetails: {
       nameOnBank: String,
@@ -52,7 +59,10 @@ const userSchema = new mongoose.Schema(
     },
     countryIdNumber: String,
     addressProof: [String],
+    permAddressProof: [String],
     bankStatements: [String],
+    passportFile: [String],
+    visaFile: [String],
     isApproved: { type: Boolean, default: false },
     isInvited: { type: Boolean, default: false },
     status: {

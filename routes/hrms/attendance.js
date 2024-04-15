@@ -14,7 +14,7 @@ const { calculateDistance, ToIsoTime } = require("../../utils/commonMethod");
 // const uploadImage = require("../../utils/uploadImage");
 const axios = require("axios");
 const { updateAttData } = require("../../controllers/attendance");
-const { getTeamUsers } = require("../../controllers/common");
+const { getTeamUsers, checkInTeam } = require("../../controllers/common");
 
 let supSubAdmin = ["sup_admin", "sub_admin"];
 
@@ -23,13 +23,15 @@ router.get("/", verifyToken, async (req, res) => {
   // const sort = req.query.sort || '';  //new
   const page = req?.query?.page || 1;
   const today = req?.query?.today || false;
+  const issue = req?.query?.issue || false;
+  const userId = req.query.userId || null;
   const per_page = 10;
   let query = {};
 
   await updateAttData();
 
   try {
-    if (!supSubAdmin.includes(req.user.role)) {
+    if (!supSubAdmin.includes(req.user.role) && !userId) {
       const ids = await getTeamUsers(req.user);
       query.$and = [];
       query.$and.push({
@@ -37,7 +39,27 @@ router.get("/", verifyToken, async (req, res) => {
       });
     }
 
-    //will do after
+    if (today) {
+      const today = dayjs().startOf("day"); // Get the start of today
+      const endOf = today.add(1, "day");
+
+      query.$and = query.$and ?? [];
+      query.$and.push({
+        createdAt: { $gte: today.toDate(), $lt: endOf.toDate() },
+      });
+    }
+
+    if (userId) {
+      const ids = supSubAdmin.includes(req.user.role)
+        ? [userId]
+        : await checkInTeam(req.user, userId);
+
+      query.$and = query.$and ?? [];
+      query.$and.push({
+        user: { $in: ids },
+      });
+    }
+
     if (search) {
       let regex = { $regex: search, $options: "i" };
       query.$and = query.$and ?? [];
@@ -52,6 +74,12 @@ router.get("/", verifyToken, async (req, res) => {
       });
     }
 
+    if (issue) {
+      query.$and = query.$and ?? [];
+      query.$and.push({
+        issue: { $eq: true },
+      });
+    }
     //logic for pagination
     const skip = (page - 1) * per_page;
     const count = await Att.countDocuments(query); //count total items
@@ -93,6 +121,9 @@ router.post("/remotePunch", verifyToken, async (req, res) => {
   let lng = req.body.coor?.lng || 0;
   let selected = req.body.selected || "meeting";
   let coor = {};
+  let meetingType = "meeting";
+  let meetingTime = new Date();
+  let self = false;
 
   try {
     const att = await Att.findOne({
@@ -127,11 +158,14 @@ router.post("/remotePunch", verifyToken, async (req, res) => {
         return res.status(403).json("Meeting not found.");
       const meeting = meetings[0];
       coor = meeting.lastMeeting?.coordinates || {};
+      meetingTime = meeting.lastMeeting?.scheduleDate;
+      self = meeting.self;
     } else {
       const developer = await Developer.findById(developerId);
       if (!developer) return res.status(403).json("Developer not found.");
 
       coor = developer.coordinates || {};
+      meetingType = "developer";
     }
 
     const distance = calculateDistance(lat, lng, coor.lat, coor.lng);
@@ -145,6 +179,13 @@ router.post("/remotePunch", verifyToken, async (req, res) => {
         punchedIn: new Date(),
         status: "present",
         user: req.user._id,
+        type: meetingType,
+        meetingTime,
+        self,
+        userLocation: {
+          lat,
+          lng,
+        },
       });
 
       await newAtt.save();
@@ -182,9 +223,14 @@ router.post("/updateStatusById/:id", verifyToken, async (req, res) => {
     const att = await Att.findById(req.params.id);
     if (!att) return res.status(404).json("Record not found");
 
+    att.issueDetails.changedBy = req.user._id;
+    att.issueDetails.name = req.user.name;
+    att.issueDetails.oldStatus = att.status;
+    att.issueDetails.role = req.user.role;
+
     att.remarks = remarks;
     att.status = status;
-    att.issue = false;
+    att.resolve = false;
 
     await att.save();
 

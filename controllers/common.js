@@ -95,7 +95,75 @@ const getTeamUsers = async (user) => {
 
       return filter.length > 0 ? filter[0].idArray : [];
     } else {
-        return [new mongoose.Types.ObjectId(user._id)];
+      return [new mongoose.Types.ObjectId(user._id)];
+    }
+  } catch (err) {
+    return [];
+  }
+};
+
+const checkInTeam = async (user, id) => {
+  try {
+    if (user.role === "sr_manager") {
+      const team = await Team.findOne({
+        srManager: user._id,
+        $or: [
+          { manager: id },
+          { assistantManager: id },
+          { teamLead: id },
+          {
+            agents: {
+              $in: [id],
+            },
+          },
+        ],
+      });
+
+      return team ? [id] : [];
+    } else if (user.role === "manager") {
+      const team = await Team.findOne({
+        manager: user._id,
+        $or: [
+          { assistantManager: id },
+          { teamLead: id },
+          {
+            agents: {
+              $in: [id],
+            },
+          },
+        ],
+      });
+
+      return team ? [id] : [];
+    } else if (user.role === "assistant_manager") {
+      const team = await Team.findOne({
+        assistantManager: user._id,
+        $or: [
+          { teamLead: id },
+          {
+            agents: {
+              $in: [id],
+            },
+          },
+        ],
+      });
+
+      return team ? [id] : [];
+    } else if (user.role === "team_lead") {
+      const team = await Team.findOne({
+        teamLead: user._id,
+        $or: [
+          {
+            agents: {
+              $in: [id],
+            },
+          },
+        ],
+      });
+
+      return team ? [id] : [];
+    } else {
+      return [user._id];
     }
   } catch (err) {
     return [];
@@ -104,4 +172,5 @@ const getTeamUsers = async (user) => {
 
 module.exports = {
   getTeamUsers,
+  checkInTeam
 };

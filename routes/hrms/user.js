@@ -15,6 +15,7 @@ const upload = require("../../middleware/upload");
 const uploadImage = require("../../utils/uploadImage");
 const { getTeamUsers } = require("../../controllers/common");
 const dayjs = require("dayjs");
+const { supSubAdminArr } = require("../../utils/common");
 
 router.get("/", verifyToken, async (req, res) => {
   const search = req?.query?.search;
@@ -47,55 +48,10 @@ router.get("/", verifyToken, async (req, res) => {
   }
 
   try {
-    //updating query according to role
-    if (req.user.role === "sup_admin" || req.user.role === "sub_admin") {
-    } else if (req.user.role === "sr_manager") {
-      const teams = await Team.find({ srManager: req.user._id });
-      const ids = [];
-      teams.forEach((team) => {
-        ids.push(team.manager);
-        ids.push(team.assistantManager);
-        ids.push(team.teamLead);
-        team.agents.forEach((ag) => ids.push(ag));
-      });
+    if (!supSubAdminArr.includes(req.user.role)) {
+      const ids = await getTeamUsers(req.user);
 
-      // query._id = { $in: ids };
       pipeline.push({ $match: { _id: { $in: ids } } });
-    } else if (req.user.role === "manager") {
-      const teams = await Team.find({ manager: req.user._id });
-      const ids = [];
-      teams.forEach((team) => {
-        ids.push(team.assistantManager);
-        ids.push(team.teamLead);
-        team.agents.forEach((ag) => ids.push(ag));
-      });
-
-      // query._id = { $in: ids };
-      pipeline.push({ $match: { _id: { $in: ids } } });
-    } else if (req.user.role === "assistant_manager") {
-      const teams = await Team.find({ assistantManager: req.user._id });
-      const ids = [];
-      teams.forEach((team) => {
-        ids.push(team.teamLead);
-        team.agents.forEach((ag) => ids.push(ag));
-      });
-
-      // query._id = { $in: ids };
-      pipeline.push({ $match: { _id: { $in: ids } } });
-    } else if (req.user.role === "team_lead") {
-      const teams = await Team.find({ teamLead: req.user._id });
-      const ids = [];
-      teams.forEach((team) => {
-        team.agents.forEach((ag) => ids.push(ag));
-      });
-
-      // query._id = { $in: ids };
-      pipeline.push({ $match: { _id: { $in: ids } } });
-    } else {
-      query._id = req.user._id;
-      pipeline.push({
-        $match: { _id: { $eq: { $toObjectId: req?.user?._id } } },
-      });
     }
 
     const skip = (page - 1) * per_page;
@@ -328,8 +284,19 @@ router.get("/getUserDetailsById/:id", verifyToken, async (req, res) => {
 
 router.post("/", isSupAndSubAdmin, async (req, res) => {
   try {
-    const { name, lastName, email, mobile, team, teamName, srManager, role } =
-      req.body;
+    const {
+      name,
+      lastName,
+      email,
+      mobile,
+      team,
+      teamName,
+      srManager,
+      role,
+      dateOfJoining,
+      salary,
+      empCode,
+    } = req.body;
 
     const linkValidTIme = 30;
     if (!name || !email || !role)
@@ -352,6 +319,9 @@ router.post("/", isSupAndSubAdmin, async (req, res) => {
       mobile,
       password: CryptoJs.AES.encrypt(genPas, process.env.PAS_SEC).toString(),
       customId,
+      dateOfJoining,
+      salary,
+      empCode,
     });
 
     if (team) {
@@ -424,6 +394,8 @@ router.post(
     upload.fields([
       { name: "addressProof", maxCount: 5 },
       { name: "bankStatements", maxCount: 5 },
+      { name: "passportFile", maxCount: 5 },
+      { name: "visaFile", maxCount: 5 },
     ]),
   ],
   async (req, res) => {
@@ -439,7 +411,8 @@ router.post(
       const { data, token, finalStage = false } = req.body;
       const parsedData = JSON.parse(data || "{}");
 
-      const { addressProof, bankStatements } = req?.files || {};
+      const { addressProof, bankStatements, passportFile, visaFile } =
+        req?.files || {};
       let existing = false;
 
       if (!isSupSubAdmin) {
@@ -506,6 +479,26 @@ router.post(
         });
         let resolve = await Promise.all(uploadPromises);
         user.bankStatements = resolve;
+      }
+      if (passportFile && passportFile.length > 0) {
+        const uploadPromises = passportFile.map(async (item) => {
+          const res = await uploadImage(item, {
+            folder: "User_Passport",
+          });
+          return res;
+        });
+        let resolve = await Promise.all(uploadPromises);
+        user.passportFile = resolve;
+      }
+      if (visaFile && visaFile.length > 0) {
+        const uploadPromises = visaFile.map(async (item) => {
+          const res = await uploadImage(item, {
+            folder: "User_Visa",
+          });
+          return res;
+        });
+        let resolve = await Promise.all(uploadPromises);
+        user.visaFile = resolve;
       }
 
       await user.save();
@@ -731,7 +724,7 @@ router.get("/dashboardData", verifyToken, async (req, res) => {
 
     const today = dayjs().startOf("day"); // Get the start of today
     const endOf = today.add(1, "day");
-    
+
     const leaveAbsent = await Att.aggregate([
       ...attMatch,
       {
