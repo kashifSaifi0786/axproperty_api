@@ -102,52 +102,59 @@ router.get("/", verifyToken, async (req, res) => {
           },
         ],
       });
-    } else if (req.user.role === "manager") {
-      const teams = await Team.find({ manager: req.user._id });
-      const ids = [];
-      teams.forEach((team) => {
-        ids.push(team.assistantManager);
-        ids.push(team.teamLead);
-        team.agents.forEach((ag) => ids.push(ag));
-      });
-
-      query.$and = [];
-      query.$and.push({
-        user: { $in: ids },
-      });
-      //   query._id = { $in: ids };
-    } else if (req.user.role === "assistant_manager") {
-      const teams = await Team.find({ assistantManager: req.user._id });
-      const ids = [];
-      teams.forEach((team) => {
-        ids.push(team.teamLead);
-        team.agents.forEach((ag) => ids.push(ag));
-      });
-
-      query.$and = [];
-      query.$and.push({
-        user: { $in: ids },
-      });
-      //   query._id = { $in: ids };
-    } else if (req.user.role === "team_lead") {
-      const teams = await Team.find({ teamLead: req.user._id });
-      const ids = [];
-      teams.forEach((team) => {
-        team.agents.forEach((ag) => ids.push(ag));
-      });
-
-      query.$and = [];
-      query.$and.push({
-        user: { $in: ids },
-      });
-      //   query._id = { $in: ids };
     } else {
+      const ids = await getTeamUsers(req.user);
       query.$and = [];
       query.$and.push({
-        user: req.user._id,
+        user: { $in: ids },
       });
-      //   query._id = req.user._id;
     }
+    // } else if (req.user.role === "manager") {
+    //   const teams = await Team.find({ manager: req.user._id });
+    //   const ids = [];
+    //   teams.forEach((team) => {
+    //     ids.push(team.assistantManager);
+    //     ids.push(team.teamLead);
+    //     team.agents.forEach((ag) => ids.push(ag));
+    //   });
+
+    //   query.$and = [];
+    //   query.$and.push({
+    //     user: { $in: ids },
+    //   });
+    //   //   query._id = { $in: ids };
+    // } else if (req.user.role === "assistant_manager") {
+    //   const teams = await Team.find({ assistantManager: req.user._id });
+    //   const ids = [];
+    //   teams.forEach((team) => {
+    //     ids.push(team.teamLead);
+    //     team.agents.forEach((ag) => ids.push(ag));
+    //   });
+
+    //   query.$and = [];
+    //   query.$and.push({
+    //     user: { $in: ids },
+    //   });
+    //   //   query._id = { $in: ids };
+    // } else if (req.user.role === "team_lead") {
+    //   const teams = await Team.find({ teamLead: req.user._id });
+    //   const ids = [];
+    //   teams.forEach((team) => {
+    //     team.agents.forEach((ag) => ids.push(ag));
+    //   });
+
+    //   query.$and = [];
+    //   query.$and.push({
+    //     user: { $in: ids },
+    //   });
+    //   //   query._id = { $in: ids };
+    // } else {
+    //   query.$and = [];
+    //   query.$and.push({
+    //     user: req.user._id,
+    //   });
+    //   //   query._id = req.user._id;
+    // }
 
     if (search) {
       let regex = { $regex: search, $options: "i" };
@@ -359,6 +366,10 @@ router.post("/leaveApproveById/:id", verifyToken, async (req, res) => {
       name: req.user.name,
       role: req.user.role,
       remarks,
+    });
+
+    await User.findByIdAndUpdate(leave.user, {
+      $inc: { usedLeaves: 1 },
     });
 
     await leave.save();

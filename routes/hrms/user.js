@@ -42,6 +42,7 @@ router.get("/", verifyToken, async (req, res) => {
           { email: regex },
           { mobile: regex },
           { role: regex },
+          { status: regex },
         ],
       },
     });
@@ -399,13 +400,22 @@ router.post(
     ]),
   ],
   async (req, res) => {
+    let isSupSubAdmin = false;
+    //check auth header for sup access
+    const authHeader = req.headers.token;
+    if (authHeader) {
+      const tok = authHeader.split(" ")[1];
+      try {
+        let extractUser = jwt.verify(tok, process.env.JWT_SEC);
+        if (supSubAdminArr.includes(extractUser?.role)) isSupSubAdmin = true;
+      } catch (err) {}
+    }
+    //super access ends
     try {
       const user = await User.findById(req.params.id).select(
         "-password -notifications"
       );
       if (!user) return res.status(404).json("User not found");
-      const isSupSubAdmin =
-        req?.user?.role === "sup_admin" || req?.user?.role === "sub_admin";
 
       // const { isEditable, token, ...rest } = req.body;
       const { data, token, finalStage = false } = req.body;

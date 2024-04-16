@@ -6,13 +6,15 @@ const dayjs = require("dayjs");
 const axios = require("axios");
 
 const updateAttData = async () => {
-    //   const startDate = dayjs(new Date()).startOf("day").toDate();
+  const today = dayjs();
+  if(today.day() === 0 ||  today.day() === 6) return;
+  //   const startDate = dayjs(new Date()).startOf("day").toDate();
 
-    // await Att.deleteMany({
-    //   createdAt: {
-    //       $gte: startDate
-    //   }
-    // })
+  // await Att.deleteMany({
+  //   createdAt: {
+  //       $gte: startDate
+  //   }
+  // })
 
   // return;
   try {

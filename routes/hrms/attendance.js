@@ -25,6 +25,8 @@ router.get("/", verifyToken, async (req, res) => {
   const today = req?.query?.today || false;
   const issue = req?.query?.issue || false;
   const userId = req.query.userId || null;
+  const startDate = req.query.startDate || null;
+  const endDate = req.query.endDate || null;
   const per_page = 10;
   let query = {};
 
@@ -46,6 +48,22 @@ router.get("/", verifyToken, async (req, res) => {
       query.$and = query.$and ?? [];
       query.$and.push({
         createdAt: { $gte: today.toDate(), $lt: endOf.toDate() },
+      });
+    }
+
+    if (startDate) {
+      const date = dayjs(startDate);
+      query.$and = query.$and ?? [];
+      query.$and.push({
+        createdAt: { $gte: date },
+      });
+    }
+
+    if (endDate) {
+      const date = dayjs(endDate);
+      query.$and = query.$and ?? [];
+      query.$and.push({
+        createdAt: { $lte: date },
       });
     }
 

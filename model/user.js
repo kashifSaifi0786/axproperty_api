@@ -74,6 +74,8 @@ const userSchema = new mongoose.Schema(
     addedFrom: { type: String, enum: ["crms", "hrms"], default: "crms" },
     linkDate: Date,
     isEditable: [String],
+    totalLeaves: Number,
+    usedLeaves: Number
   },
   { timestamps: true }
 );
