@@ -230,7 +230,8 @@ router.delete("/:id", isSupAndSubAdmin, async (req, res) => {
     await Promise.all(
       teams.map(async (TM) => {
         if (TM.manager?.toString() === userId) TM.manager = customId;
-        if (TM.assistantManager?.toString() === userId) TM.assistantManager = customId;
+        if (TM.assistantManager?.toString() === userId)
+          TM.assistantManager = customId;
         if (TM.teamLead?.toString() === userId) TM.teamLead = customId;
 
         await TM.save();
@@ -260,23 +261,44 @@ router.get("/getNotificationById/:id", verifyToken, async (req, res) => {
   }
 });
 
-router.post("/notificationSeenById/:id", verifyToken, async (req, res) => {
+router.post("/notificationSeenById/:id", async (req, res) => {
   try {
     const { notifyId } = req.body;
-    const user = await User.findById(req.params.id);
-    if (!user) return res.status(404).json("User not found");
-
-    user.notifications = user.notifications.map((notify) => {
-      if (notify._id.toString() === notifyId) {
-        return { ...notify, seen: true };
-      } else {
-        return notify;
+    const userId = req.params.id;
+    const updatedNotification = await User.findOneAndUpdate(
+      {
+        _id: userId,
+        "notifications._id": notifyId,
+      },
+      {
+        $set: {
+          "notifications.$.seen": true,
+        },
+      },
+      {
+        new: true,
+        projection: {
+          notifications: {
+            $elemMatch: { _id: new mongoose.Types.ObjectId(notifyId) },
+          },
+        },
       }
-    });
+    );
 
-    await user.save();
+    if (
+      !updatedNotification ||
+      !updatedNotification.notifications ||
+      updatedNotification.notifications.length === 0
+    ) {
+      return res.status(404).json("Notification not found");
+    }
 
-    res.status(200).json("Notification Seen");
+    res
+      .status(200)
+      .json({
+        data: updatedNotification.notifications[0],
+        message: "Notification Seen",
+      });
   } catch (err) {
     console.log(err);
     res.status(500).json("Internal server error");
@@ -293,6 +315,63 @@ router.get("/getUserInfo/:id", verifyToken, async (req, res) => {
     );
     if (!user) return res.status(404).json("User not found");
     res.status(200).json({ data: user });
+  } catch (err) {
+    console.log(err);
+    res.status(500).json("Internal server error");
+  }
+});
+
+router.get("/getNotificationsById/:id", async (req, res) => {
+  const search = req?.query?.search;
+  const userId = req.params.id;
+  const page = req?.query?.page || 1;
+  const per_page = 10;
+
+  try {
+    const user = await User.findById(userId);
+
+    if (!user) {
+      return res.status(404).json({ message: "User not found" });
+    }
+
+    const skip = (page - 1) * per_page;
+
+    const pipeline = [
+      { $match: { _id: new mongoose.Types.ObjectId(userId) } },
+      {
+        $project: {
+          notifications: 1,
+          _id: 0,
+        },
+      },
+      {
+        $unwind: "$notifications",
+      },
+      {
+        $replaceRoot: { newRoot: "$notifications" },
+      },
+      { $skip: skip },
+      { $limit: per_page },
+    ];
+
+    const data = await User.aggregate(pipeline);
+
+    const count = user.notifications.length;
+    const pageCount = Math.ceil(count / per_page);
+    const isNextPage = page < pageCount;
+    const isPrevPage = page > 1;
+
+    res.status(200).json({
+      data,
+      pagination: {
+        isNextPage,
+        isPrevPage,
+        currentPage: parseInt(page),
+        totalPage: pageCount,
+        per_page,
+        totalItem: count,
+      },
+    });
   } catch (err) {
     console.log(err);
     res.status(500).json("Internal server error");
