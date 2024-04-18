@@ -418,7 +418,7 @@ router.post(
       if (!user) return res.status(404).json("User not found");
 
       // const { isEditable, token, ...rest } = req.body;
-      const { data, token, finalStage = false } = req.body;
+      const { data, token, finalStage } = req.body;
       const parsedData = JSON.parse(data || "{}");
 
       const { addressProof, bankStatements, passportFile, visaFile } =
@@ -455,10 +455,10 @@ router.post(
             }
           }
         }
-
-        if (finalStage) user.isFilled = true;
-        if (finalStage) user.isEditable = [];
       }
+
+      if (finalStage) user.isFilled = true;
+      if (finalStage) user.isEditable = [];
 
       updateNestedObjects(user, parsedData);
 
@@ -601,6 +601,7 @@ router.post("/approveById/:id", isSupAndSubAdmin, async (req, res) => {
       req.params.id,
       {
         status: "approved",
+        isApproved: true
       },
       { new: true }
     );

@@ -52,15 +52,15 @@ router.get("/", verifyToken, async (req, res) => {
     }
 
     if (startDate) {
-      const date = dayjs(startDate);
+      const date = dayjs(startDate).startOf("day");
       query.$and = query.$and ?? [];
       query.$and.push({
         createdAt: { $gte: date },
       });
     }
-
+    
     if (endDate) {
-      const date = dayjs(endDate);
+      const date = dayjs(endDate).endOf('day');
       query.$and = query.$and ?? [];
       query.$and.push({
         createdAt: { $lte: date },
@@ -245,7 +245,7 @@ router.post("/updateStatusById/:id", verifyToken, async (req, res) => {
     att.issueDetails.name = req.user.name;
     att.issueDetails.oldStatus = att.status;
     att.issueDetails.role = req.user.role;
-
+// console.log('body', req.body)
     att.remarks = remarks;
     att.status = status;
     att.resolve = false;
