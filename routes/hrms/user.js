@@ -297,6 +297,7 @@ router.post("/", isSupAndSubAdmin, async (req, res) => {
       dateOfJoining,
       salary,
       empCode,
+      addedFrom = "crms",
     } = req.body;
 
     const linkValidTIme = 30;
@@ -323,6 +324,7 @@ router.post("/", isSupAndSubAdmin, async (req, res) => {
       dateOfJoining,
       salary,
       empCode,
+      addedFrom,
     });
 
     if (team) {
@@ -455,6 +457,7 @@ router.post(
             }
           }
         }
+        user.status = "pending";
       }
 
       if (finalStage) user.isFilled = true;
@@ -462,7 +465,6 @@ router.post(
 
       updateNestedObjects(user, parsedData);
 
-      user.status = "pending";
       // user.isEditable = isSupAndSubAdmin ? req.body.isEditable : [];
       // user.$set({
       //   ...parsedData,
@@ -601,7 +603,7 @@ router.post("/approveById/:id", isSupAndSubAdmin, async (req, res) => {
       req.params.id,
       {
         status: "approved",
-        isApproved: true
+        isApproved: true,
       },
       { new: true }
     );
