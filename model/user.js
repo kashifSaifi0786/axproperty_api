@@ -18,8 +18,18 @@ const userSchema = new mongoose.Schema(
     DOB: Date,
     notifications: [
       {
-        message: { type: String, required: true },
+        message: { type: String },
         type: { type: String, required: true },
+        dataId: { type: String },
+        seen: { type: Boolean, default: false },
+        time: { type: Date, default: Date.now },
+      },
+    ],
+    hrmsNotifications: [
+      {
+        message: { type: String },
+        title: String,
+        type: { type: String, enum: ["user", "leave", "attendance"] },
         dataId: { type: String },
         seen: { type: Boolean, default: false },
         time: { type: Date, default: Date.now },
@@ -75,7 +85,7 @@ const userSchema = new mongoose.Schema(
     linkDate: Date,
     isEditable: [String],
     totalLeaves: Number,
-    usedLeaves: Number
+    usedLeaves: Number,
   },
   { timestamps: true }
 );

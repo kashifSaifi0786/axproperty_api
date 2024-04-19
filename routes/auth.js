@@ -48,7 +48,7 @@ router.post("/login", async (req, res) => {
   const { email, password, deviceId } = req.body;
 
   try {
-    const user = await User.findOne({ email }).select('-notifications')
+    const user = await User.findOne({ email }).select('-notifications -hrmsNotifications')
     if (!user) return res.status(401).json("Wrong credentials");
 
     const hashedPass = CryptoJs.AES.decrypt(user.password, process.env.PAS_SEC);

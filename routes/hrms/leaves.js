@@ -292,6 +292,8 @@ router.post(
       console.log("date1", date1);
       console.log("date2", date2);
 
+      let days = date2.diff(date1, "day") + 1;
+
       const leave = await Leave({
         user: req.user._id,
         name: user.name,
@@ -301,7 +303,7 @@ router.post(
         mobile: user.mobile,
         startDate: date1,
         endDate: date2.endOf("day"),
-        days: date2.diff(date1, "day") + 1,
+        days,
         reason,
         remarks,
       });
@@ -316,6 +318,26 @@ router.post(
         let resolve = await Promise.all(uploadPromises);
         leave.attachments = resolve;
       }
+
+      let message = `New Leave Application of ${user.name} for ${days} days`;
+
+      await User.updateMany(
+        {
+          role: {
+            $in: ["sup_admin", "sub_admin"],
+          },
+        },
+        {
+          $push: {
+            hrmsNotifications: {
+              title: "Leave Request",
+              message,
+              dataId: leave._id,
+              type: "leave",
+            },
+          },
+        }
+      );
 
       await leave.save();
 
@@ -368,9 +390,23 @@ router.post("/leaveApproveById/:id", verifyToken, async (req, res) => {
       remarks,
     });
 
-    await User.findByIdAndUpdate(leave.user, {
-      $inc: { usedLeaves: 1 },
-    });
+    const savedUser = await User.findByIdAndUpdate(
+      leave.user,
+      {
+        $inc: { usedLeaves: 1 },
+        $push: {
+          hrmsNotifications: {
+            title: 'Leave Request',
+            message: "Your leave has been Approved.",
+            dataId: leave._id,
+            type: "leave",
+          },
+        },
+      },
+      { new: true }
+    );
+
+    if (!savedUser) return res.status(404).json("User not found");
 
     await leave.save();
 
@@ -400,11 +436,54 @@ router.post("/leaveRejectById/:id", verifyToken, async (req, res) => {
       remarks,
     });
 
+    const savedUser = await User.findByIdAndUpdate(
+      leave.user,
+      {
+        $push: {
+          hrmsNotifications: {
+            title: 'Leave Request',
+            message: "Your leave has been Rejected.",
+            dataId: leave._id,
+            type: "leave",
+          },
+        },
+      },
+      { new: true }
+    );
+
     await leave.save();
 
     res
       .status(200)
       .json({ data: leave, message: `Leave successfully ${status}` });
+  } catch (err) {
+    console.log(err);
+    res.status(500).json("Internal server error");
+  }
+});
+
+router.post("/leaveCancelById/:id", isSupAndSubAdmin, async (req, res) => {
+  try {
+    const leave = await Leave.findByIdAndUpdate(
+      req.params.id,
+      {
+        $set: {
+          status: "cancel",
+        },
+      },
+      {
+        new: true,
+      }
+    );
+    const user = await User.findById(leave.user);
+
+    user.usedLeaves = user.usedLeaves - 1;
+
+    await user.save();
+
+    res
+      .status(200)
+      .json({ data: leave, message: `Leave Cancelled successfully` });
   } catch (err) {
     console.log(err);
     res.status(500).json("Internal server error");

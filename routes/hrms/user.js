@@ -16,6 +16,7 @@ const uploadImage = require("../../utils/uploadImage");
 const { getTeamUsers } = require("../../controllers/common");
 const dayjs = require("dayjs");
 const { supSubAdminArr } = require("../../utils/common");
+const mongoose = require('mongoose');
 
 router.get("/", verifyToken, async (req, res) => {
   const search = req?.query?.search;
@@ -582,11 +583,16 @@ router.post("/accessUpdate/:id", isSupAndSubAdmin, async (req, res) => {
     user.linkDate = date;
     user.isInvited = true;
     user.isEditable = isEditable;
+    user.hrmsNotifications.push({
+      title: "User Application",
+      message: "Your Application is Rejected and sent for updation.",
+      dataId: user._id,
+      type: "user",
+    });
     // user.remarks = req.body.remarks;
     user.status = "rejected";
 
     await user.save();
-    console.log("user", user);
 
     res
       .status(200)
@@ -604,9 +610,17 @@ router.post("/approveById/:id", isSupAndSubAdmin, async (req, res) => {
       {
         status: "approved",
         isApproved: true,
+        $push: {
+          hrmsNotifications: {
+            title: "User Application",
+            message: "Your Application is approved.",
+            dataId: req.params._id,
+            type: "user",
+          },
+        },
       },
       { new: true }
-    );
+    ).select("-password -notifiactions -hrmsNotifications");
 
     res.status(200).json({ data: user, message: "User approved successfully" });
   } catch (err) {
@@ -776,6 +790,66 @@ router.get("/dashboardData", verifyToken, async (req, res) => {
         present: leaveObj.present,
         absent: leaveObj.absent,
         leave: leaveObj.leave,
+      },
+    });
+  } catch (err) {
+    console.log(err);
+    res.status(500).json("Internal server error");
+  }
+});
+
+router.get("/getNotifications", verifyToken, async (req, res) => {
+  const search = req?.query?.search;
+  const userId = req.user._id;
+  const page = req?.query?.page || 1;
+  const per_page = req.query.per_page || 5;
+
+  try {
+    const user = await User.findById(userId);
+
+    if (!user) {
+      return res.status(404).json({ message: "User not found" });
+    }
+
+    const skip = (page - 1) * per_page;
+
+    const pipeline = [
+      { $match: { _id: new mongoose.Types.ObjectId(userId) } },
+      {
+        $project: {
+          hrmsNotifications: 1,
+          _id: 0,
+        },
+      },
+      {
+        $unwind: "$hrmsNotifications",
+      },
+      {
+        $replaceRoot: { newRoot: "$hrmsNotifications" },
+      },
+      {
+        $sort: { time: -1 },
+      },
+      { $skip: skip },
+      { $limit: per_page },
+    ];
+
+    const data = await User.aggregate(pipeline);
+
+    const count = user.hrmsNotifications.length;
+    const pageCount = Math.ceil(count / per_page);
+    const isNextPage = page < pageCount;
+    const isPrevPage = page > 1;
+
+    res.status(200).json({
+      data,
+      pagination: {
+        isNextPage,
+        isPrevPage,
+        currentPage: parseInt(page),
+        totalPage: pageCount,
+        per_page,
+        totalItem: count,
       },
     });
   } catch (err) {
