@@ -339,7 +339,16 @@ router.post(
         }
       );
 
-      await leave.save();
+      // await leave.save();
+
+      // const mailOptions = {
+      //   from: process.env.SMTP_EMAIL, // Sender's email address
+      //   to: savedUser.email, // Recipient's email address
+      //   // cc: `${emails.join(", ")}`,
+      //   subject: "Leave Request",
+      //   text: message,
+      // };
+      // mailService(mailOptions);
 
       res
         .status(200)
@@ -390,14 +399,16 @@ router.post("/leaveApproveById/:id", verifyToken, async (req, res) => {
       remarks,
     });
 
+    let message = "Your leave has been Approved.";
+
     const savedUser = await User.findByIdAndUpdate(
       leave.user,
       {
         $inc: { usedLeaves: 1 },
         $push: {
           hrmsNotifications: {
-            title: 'Leave Request',
-            message: "Your leave has been Approved.",
+            title: "Leave Request",
+            message,
             dataId: leave._id,
             type: "leave",
           },
@@ -407,6 +418,15 @@ router.post("/leaveApproveById/:id", verifyToken, async (req, res) => {
     );
 
     if (!savedUser) return res.status(404).json("User not found");
+
+    const mailOptions = {
+      from: process.env.SMTP_EMAIL, // Sender's email address
+      to: savedUser.email, // Recipient's email address
+      // cc: `${emails.join(", ")}`,
+      subject: "Leave Request",
+      text: message,
+    };
+    mailService(mailOptions);
 
     await leave.save();
 
@@ -436,13 +456,15 @@ router.post("/leaveRejectById/:id", verifyToken, async (req, res) => {
       remarks,
     });
 
+    let message = "Your leave has been Rejected.";
+
     const savedUser = await User.findByIdAndUpdate(
       leave.user,
       {
         $push: {
           hrmsNotifications: {
-            title: 'Leave Request',
-            message: "Your leave has been Rejected.",
+            title: "Leave Request",
+            message,
             dataId: leave._id,
             type: "leave",
           },
@@ -452,6 +474,15 @@ router.post("/leaveRejectById/:id", verifyToken, async (req, res) => {
     );
 
     await leave.save();
+
+    const mailOptions = {
+      from: process.env.SMTP_EMAIL, // Sender's email address
+      to: savedUser.email, // Recipient's email address
+      // cc: `${emails.join(", ")}`,
+      subject: "Leave Request",
+      text: message,
+    };
+    mailService(mailOptions);
 
     res
       .status(200)
@@ -477,9 +508,26 @@ router.post("/leaveCancelById/:id", isSupAndSubAdmin, async (req, res) => {
     );
     const user = await User.findById(leave.user);
 
+    let message = `Your leave for ${leave.days} days is Cancelled.`;
+
     user.usedLeaves = user.usedLeaves - 1;
+    user.hrmsNotifications.push({
+      title: "Leave Request",
+      message,
+      dataId: leave._id,
+      type: "leave",
+    });
 
     await user.save();
+
+    const mailOptions = {
+      from: process.env.SMTP_EMAIL, // Sender's email address
+      to: user.email, // Recipient's email address
+      // cc: `${emails.join(", ")}`,
+      subject: "Leave Request",
+      text: message,
+    };
+    mailService(mailOptions);
 
     res
       .status(200)

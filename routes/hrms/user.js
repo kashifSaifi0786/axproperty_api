@@ -16,7 +16,7 @@ const uploadImage = require("../../utils/uploadImage");
 const { getTeamUsers } = require("../../controllers/common");
 const dayjs = require("dayjs");
 const { supSubAdminArr } = require("../../utils/common");
-const mongoose = require('mongoose');
+const mongoose = require("mongoose");
 
 router.get("/", verifyToken, async (req, res) => {
   const search = req?.query?.search;
@@ -605,6 +605,7 @@ router.post("/accessUpdate/:id", isSupAndSubAdmin, async (req, res) => {
 
 router.post("/approveById/:id", isSupAndSubAdmin, async (req, res) => {
   try {
+    let message =  "Your Application is approved.";
     const user = await User.findByIdAndUpdate(
       req.params.id,
       {
@@ -613,7 +614,7 @@ router.post("/approveById/:id", isSupAndSubAdmin, async (req, res) => {
         $push: {
           hrmsNotifications: {
             title: "User Application",
-            message: "Your Application is approved.",
+            message,
             dataId: req.params._id,
             type: "user",
           },
@@ -621,6 +622,18 @@ router.post("/approveById/:id", isSupAndSubAdmin, async (req, res) => {
       },
       { new: true }
     ).select("-password -notifiactions -hrmsNotifications");
+
+    if (!user) return res.status(404).json("User not found");
+
+    const mailOptions = {
+      from: process.env.SMTP_EMAIL, // Sender's email address
+      to: user.email, // Recipient's email address
+      // cc: `${emails.join(", ")}`,
+      subject: "User Approval",
+      text: message,
+    };
+
+    mailService(mailOptions);
 
     res.status(200).json({ data: user, message: "User approved successfully" });
   } catch (err) {

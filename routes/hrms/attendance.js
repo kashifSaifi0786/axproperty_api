@@ -20,7 +20,7 @@ let supSubAdmin = ["sup_admin", "sub_admin"];
 
 router.get("/", verifyToken, async (req, res) => {
   const search = req?.query?.search;
-  // const sort = req.query.sort || '';  //new
+  // const sort = req.query.sort || "";
   const page = req?.query?.page || 1;
   const today = req?.query?.today || false;
   const issue = req?.query?.issue || false;
@@ -58,9 +58,9 @@ router.get("/", verifyToken, async (req, res) => {
         createdAt: { $gte: date },
       });
     }
-    
+
     if (endDate) {
-      const date = dayjs(endDate).endOf('day');
+      const date = dayjs(endDate).endOf("day");
       query.$and = query.$and ?? [];
       query.$and.push({
         createdAt: { $lte: date },
@@ -98,6 +98,7 @@ router.get("/", verifyToken, async (req, res) => {
         issue: { $eq: true },
       });
     }
+
     //logic for pagination
     const skip = (page - 1) * per_page;
     const count = await Att.countDocuments(query); //count total items
@@ -106,7 +107,7 @@ router.get("/", verifyToken, async (req, res) => {
     const isPrevPage = page != 1;
 
     const leaves = await Att.find(query)
-      .sort({ createdAt: -1 })
+      .sort({ [issue ? "updatedAt" : "createdAt"]: -1 })
       .limit(page === "all" ? null : per_page)
       .skip(page === "all" ? null : skip);
 
@@ -236,19 +237,22 @@ router.get("/getDetailsById/:id", verifyToken, async (req, res) => {
 
 router.post("/updateStatusById/:id", verifyToken, async (req, res) => {
   const { status, remarks } = req.body;
+  const today = dayjs().startOf("day");
 
   try {
     const att = await Att.findById(req.params.id);
     if (!att) return res.status(404).json("Record not found");
+    if (today < att.createdAt)
+      return res.status(403).json("Todays attendance is unchangable");
 
     att.issueDetails.changedBy = req.user._id;
     att.issueDetails.name = req.user.name;
     att.issueDetails.oldStatus = att.status;
     att.issueDetails.role = req.user.role;
-// console.log('body', req.body)
+    // console.log('body', req.body)
     att.remarks = remarks;
     att.status = status;
-    att.resolve = false;
+    att.resolve = true;
 
     await att.save();
 
@@ -263,10 +267,15 @@ router.post("/updateStatusById/:id", verifyToken, async (req, res) => {
 
 router.post("/issueRaiseById/:id", verifyToken, async (req, res) => {
   const { status, remarks } = req.body;
+  const today = dayjs().startOf("day");
 
   try {
     const att = await Att.findById(req.params.id);
     if (!att) return res.status(404).json("Record not found");
+    if (today < att.createdAt)
+      return res
+        .status(403)
+        .json("Not allowed to raise issue for today's attendance");
 
     att.remarks = remarks;
     att.issue = true;

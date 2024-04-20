@@ -4,6 +4,7 @@ const Team = require("../model/team");
 const User = require("../model/user");
 const mailService = require("../mailService");
 const { Expo } = require("expo-server-sdk");
+const dayjs = require("dayjs");
 
 const meetingsCheck = async () => {
   const expo = new Expo();
@@ -184,7 +185,56 @@ AX Property
   });
 };
 
-// cron.schedule("*/20 * * * * *", meetingsCheck);
+const leaveCredit = async () => {
+  try {
+    const sixMonthsAgo = dayjs().subtract(6, "month");
+    const onePointSixYearsAgo = dayjs()
+      .subtract(1, "year")
+      .subtract(6, "month");
+
+    const sixMonthUsers = await User.updateMany(
+      {
+        dateOfJoining: {
+          $lte: sixMonthsAgo.toDate(),
+        },
+        lastLeaveCredit: {
+          $lte: sixMonthsAgo.toDate(),
+        },
+        totalLeaves: { $lt: 15 },
+      },
+      {
+        $set: {
+          totalLeaves: 15,
+          usedLeaves: 0,
+          lastLeaveCredit: new Date(),
+        },
+      }
+    );
+
+    const yearlyUpdateUsers = await User.updateMany(
+      {
+        dateOfJoining: {
+          $lte: onePointSixYearsAgo.toDate(),
+        },
+        lastLeaveCredit: {
+          $lte: onePointSixYearsAgo.toDate(),
+        },
+      },
+      {
+        $set: {
+          totalLeaves: 32,
+          usedLeaves: 0,
+          lastLeaveCredit: new Date(),
+        },
+      }
+    );
+    
+  } catch (err) {
+    console.log(err);
+  }
+};
+
+// cron.schedule("*/20 * * * * *", leaveCredit);
 cron.schedule("0 10  * * *", meetingsCheck);
 cron.schedule("30 10,12,14,16,18 * * *", meetingUpdatingReminder);
 // cron.schedule("*/20 * * * * *", meetingUpdatingReminder);
