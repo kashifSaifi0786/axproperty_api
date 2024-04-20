@@ -400,6 +400,13 @@ router.post(
       { name: "bankStatements", maxCount: 5 },
       { name: "passportFile", maxCount: 5 },
       { name: "visaFile", maxCount: 5 },
+      { name: "resume", maxCount: 5 },
+      { name: "emiratesId", maxCount: 5 },
+      { name: "pancard", maxCount: 5 },
+      { name: "aadharCard", maxCount: 5 },
+      { name: "sscDuc", maxCount: 5 },
+      { name: "hscDuc", maxCount: 5 },
+      { name: "degreeCertificate", maxCount: 5 },
     ]),
   ],
   async (req, res) => {
@@ -424,8 +431,19 @@ router.post(
       const { data, token, finalStage } = req.body;
       const parsedData = JSON.parse(data || "{}");
 
-      const { addressProof, bankStatements, passportFile, visaFile } =
-        req?.files || {};
+      const {
+        addressProof,
+        bankStatements,
+        passportFile,
+        visaFile,
+        resume,
+        emiratesId,
+        pancard,
+        aadharCard,
+        sscDuc,
+        hscDuc,
+        degreeCertificate,
+      } = req?.files || {};
       let existing = false;
 
       if (!isSupSubAdmin) {
@@ -512,6 +530,79 @@ router.post(
         });
         let resolve = await Promise.all(uploadPromises);
         user.visaFile = resolve;
+      }
+
+      if (resume && resume.length > 0) {
+        const uploadPromises = resume.map(async (item) => {
+          const res = await uploadImage(item, {
+            folder: "User_docs",
+          });
+          return res;
+        });
+        let resolve = await Promise.all(uploadPromises);
+        user.resume = resolve;
+      }
+      if (emiratesId && emiratesId.length > 0) {
+        const uploadPromises = emiratesId.map(async (item) => {
+          const res = await uploadImage(item, {
+            folder: "User_docs",
+          });
+          return res;
+        });
+        let resolve = await Promise.all(uploadPromises);
+        user.emiratesId = resolve;
+      }
+
+      if (pancard && pancard.length > 0) {
+        const uploadPromises = pancard.map(async (item) => {
+          const res = await uploadImage(item, {
+            folder: "User_docs",
+          });
+          return res;
+        });
+        let resolve = await Promise.all(uploadPromises);
+        user.pancard = resolve;
+      }
+      if (aadharCard && aadharCard.length > 0) {
+        const uploadPromises = aadharCard.map(async (item) => {
+          const res = await uploadImage(item, {
+            folder: "User_docs",
+          });
+          return res;
+        });
+        let resolve = await Promise.all(uploadPromises);
+        user.aadharCard = resolve;
+      }
+
+      if (sscDuc && sscDuc.length > 0) {
+        const uploadPromises = sscDuc.map(async (item) => {
+          const res = await uploadImage(item, {
+            folder: "User_docs",
+          });
+          return res;
+        });
+        let resolve = await Promise.all(uploadPromises);
+        user.sscDuc = resolve;
+      }
+      if (hscDuc && hscDuc.length > 0) {
+        const uploadPromises = hscDuc.map(async (item) => {
+          const res = await uploadImage(item, {
+            folder: "User_docs",
+          });
+          return res;
+        });
+        let resolve = await Promise.all(uploadPromises);
+        user.hscDuc = resolve;
+      }
+      if (degreeCertificate && degreeCertificate.length > 0) {
+        const uploadPromises = degreeCertificate.map(async (item) => {
+          const res = await uploadImage(item, {
+            folder: "User_docs",
+          });
+          return res;
+        });
+        let resolve = await Promise.all(uploadPromises);
+        user.degreeCertificate = resolve;
       }
 
       await user.save();
@@ -605,7 +696,7 @@ router.post("/accessUpdate/:id", isSupAndSubAdmin, async (req, res) => {
 
 router.post("/approveById/:id", isSupAndSubAdmin, async (req, res) => {
   try {
-    let message =  "Your Application is approved.";
+    let message = "Your Application is approved.";
     const user = await User.findByIdAndUpdate(
       req.params.id,
       {

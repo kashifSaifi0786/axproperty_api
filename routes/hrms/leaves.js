@@ -10,6 +10,7 @@ const upload = require("../../middleware/upload");
 const uploadImage = require("../../utils/uploadImage");
 const { supSubAdminArr } = require("../../utils/common");
 const { getTeamUsers } = require("../../controllers/common");
+const mailService = require("../../mailService");
 
 router.get("/", verifyToken, async (req, res) => {
   const search = req?.query?.search;
