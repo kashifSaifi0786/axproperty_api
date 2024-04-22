@@ -7,7 +7,7 @@ const axios = require("axios");
 
 const updateAttData = async () => {
   const today = dayjs();
-  if(today.day() === 0 ||  today.day() === 6) return;
+  if (today.day() === 0 || today.day() === 6) return;
   //   const startDate = dayjs(new Date()).startOf("day").toDate();
 
   // await Att.deleteMany({
@@ -21,16 +21,16 @@ const updateAttData = async () => {
     const users = await User.find().select("-notifications -password");
 
     const startDate = dayjs(new Date()).startOf("day").toDate();
-    const startDateDate = new Date(new Date()).toISOString().split("T")[0];
-    // const endDateDate = new Date(startDate.setDate(startDate.getDate() + 1)).toISOString().split("T")[0];
-    // console.log('startDate', new Date(startDate.setDate(startDate.getDate() + 1)));
-    // console.log('startDate', startDateDate);
-    // console.log('endDate', endDateDate);
+    const startDateDate = new Date(today).toISOString().split("T")[0];
+    const endDateDate = new Date(today.add(1, "day"))
+      .toISOString()
+      .split("T")[0];
+    
     const token = await getJWTToken();
 
     await Promise.all(
       users.map(async (us) => {
-        if (true) {
+        if (us.empCode) {
           //check for leave
           const leave = await Leave.findOne({
             user: us._id,
@@ -40,16 +40,14 @@ const updateAttData = async () => {
           });
           if (!leave) {
             const { data: result } = await axios.get(
-              `${process.env["PUNCH_URL"]}/iclock/api/transctions/?page_size=100&emp_code=2&start_time=2024-04-03&end_time=2024-04-04`,
+              `${process.env["PUNCH_URL"]}/iclock/api/transctions/?page_size=100&emp_code=${us.empCode}&start_time=${startDateDate}&end_time=${endDateDate}`,
               {
                 headers: {
                   Authorization:
-                    // "JWT YWRtaW5faXFjT1BOT2c3N25RRjhJRzZBeUowV0hzaHh1MHNmNktTR3NHdHU5QkRsa3JKK0ZhWTdMVy9pLzdlNjFFV201OVNOVkRJdldtWXlPdHU5eXBMTlhRaDdHT0tvTGloVyt0N0Jac1Nhc1VrZi9QUmRSUmN2bWRNQXJPNC9JSXFkbmdfMjAyNC0wNC0wNw==",
                     `JWT ${token}`,
                 },
               }
             );
-            //   console.log("result:", result);
             let dataLength = result?.data?.length;
 
             //logic for absent

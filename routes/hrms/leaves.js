@@ -290,10 +290,12 @@ router.post(
       const user = await User.findById(req.user?._id);
       if (!user) return res.status(404).json("User not found");
 
-      console.log("date1", date1);
-      console.log("date2", date2);
-
       let days = date2.diff(date1, "day") + 1;
+      let availableLeaves = user.totalLeaves - user.usedLeaves;
+
+      //check for enough leaves
+      if (days > availableLeaves)
+        return res.status(403).json("Don't have Enough Leaves");
 
       const leave = await Leave({
         user: req.user._id,
@@ -322,11 +324,32 @@ router.post(
 
       let message = `New Leave Application of ${user.name} for ${days} days`;
 
+      //Users to be inform
+      const team = await Team.findOne({
+        $or: [
+          { srManager: leave.user },
+          { manager: leave.user },
+          { assistantManager: leave.user },
+          { teamLead: leave.user },
+          {
+            agents: {
+              $in: [leave.user],
+            },
+          },
+        ],
+      })
+        .select("srManager manager")
+        .populate("srManager", "email name")
+        .populate("manager", "email name");
+
+      let existUser = team?.manager ?? team?.srManager;
+
+      let id = existUser?._id;
+      let email = existUser?.email;
+
       await User.updateMany(
         {
-          role: {
-            $in: ["sup_admin", "sub_admin"],
-          },
+          $or: [{ role: "sub_admin" }, { _id: id }],
         },
         {
           $push: {
@@ -340,16 +363,16 @@ router.post(
         }
       );
 
-      // await leave.save();
+      await leave.save();
 
-      // const mailOptions = {
-      //   from: process.env.SMTP_EMAIL, // Sender's email address
-      //   to: savedUser.email, // Recipient's email address
-      //   // cc: `${emails.join(", ")}`,
-      //   subject: "Leave Request",
-      //   text: message,
-      // };
-      // mailService(mailOptions);
+      const mailOptions = {
+        from: process.env.SMTP_EMAIL, // Sender's email address
+        to: email, // Recipient's email address
+        // cc: `${emails.join(", ")}`,
+        subject: "New Leave Request",
+        text: message,
+      };
+      mailService(mailOptions);
 
       res
         .status(200)
@@ -390,6 +413,14 @@ router.post("/leaveApproveById/:id", verifyToken, async (req, res) => {
     if (!leave) return res.status(403).json("Leave not found");
     if (leave.status === "approved")
       return res.status(403).json("Leave already approved");
+
+    const user = await User.findById(leave.user);
+    if (!user) return res.status(404).json("User not found");
+    let availableLeaves = user.totalLeaves - user.usedLeaves;
+
+    if (leave.days > availableLeaves)
+      return res.status(403).json("Don't have Enough Leaves");
+
     const status = req?.user?.role === "manager" ? "forwarded" : "approved";
 
     leave.status = status;
@@ -400,33 +431,59 @@ router.post("/leaveApproveById/:id", verifyToken, async (req, res) => {
       remarks,
     });
 
-    let message = "Your leave has been Approved.";
+    let mailOptions = {};
 
-    const savedUser = await User.findByIdAndUpdate(
-      leave.user,
-      {
-        $inc: { usedLeaves: 1 },
-        $push: {
-          hrmsNotifications: {
-            title: "Leave Request",
-            message,
-            dataId: leave._id,
-            type: "leave",
+    if (status === "forwarded") {
+      const team = await Team.findOne({
+        $or: [
+          { srManager: leave.user },
+          { manager: leave.user },
+          { assistantManager: leave.user },
+          { teamLead: leave.user },
+          {
+            agents: {
+              $in: [leave.user],
+            },
+          },
+        ],
+      })
+        .select("srManager")
+        .populate("srManager", "email name");
+
+      if (team?.srManager?.email) {
+        mailOptions = {
+          from: process.env.SMTP_EMAIL, // Sender's email address
+          to: team?.srManager?.email, // Recipient's email address
+          subject: "Leave Request Forward",
+          text: `New leave of ${user.name} for ${leave.days} days has been forwarded.`,
+        };
+      }
+    } else {
+      let message = `Your leave request for ${leave.days} has been approved`;
+
+      const savedUser = await User.findByIdAndUpdate(
+        leave.user,
+        {
+          $inc: { usedLeaves: leave.days },
+          $push: {
+            hrmsNotifications: {
+              title: "Leave Request",
+              message,
+              dataId: leave._id,
+              type: "leave",
+            },
           },
         },
-      },
-      { new: true }
-    );
+        { new: true }
+      );
 
-    if (!savedUser) return res.status(404).json("User not found");
-
-    const mailOptions = {
-      from: process.env.SMTP_EMAIL, // Sender's email address
-      to: savedUser.email, // Recipient's email address
-      // cc: `${emails.join(", ")}`,
-      subject: "Leave Request",
-      text: message,
-    };
+      mailOptions = {
+        from: process.env.SMTP_EMAIL, // Sender's email address
+        to: savedUser.email, // Recipient's email address
+        subject: "Leave Request Approved",
+        text: message,
+      };
+    }
     mailService(mailOptions);
 
     await leave.save();
@@ -511,7 +568,7 @@ router.post("/leaveCancelById/:id", isSupAndSubAdmin, async (req, res) => {
 
     let message = `Your leave for ${leave.days} days is Cancelled.`;
 
-    user.usedLeaves = user.usedLeaves - 1;
+    user.usedLeaves = user.usedLeaves - leave.days;
     user.hrmsNotifications.push({
       title: "Leave Request",
       message,
@@ -519,6 +576,7 @@ router.post("/leaveCancelById/:id", isSupAndSubAdmin, async (req, res) => {
       type: "leave",
     });
 
+    console.log
     await user.save();
 
     const mailOptions = {
@@ -543,66 +601,6 @@ router.get("/dashboardData", verifyToken, async (req, res) => {
   let match = [];
 
   try {
-    // if (req.user?.role === "sup_admin" || req.user?.role === "sub_admin") {
-    // } else if (req.user?.role === "sr_manager") {
-    //   let ids = [];
-    //   const teams = await Team.find({ srManager: req.user._id });
-    //   teams.forEach((tm) => {
-    //     ids.push(tm.manager);
-    //     ids.push(tm.assistantManager);
-    //     ids.push(tm.teamLead);
-    //     tm.agents?.forEach((ag) => ids.push(ag));
-    //   });
-
-    //   match.push({
-    //     $match: {
-    //       user: { $in: ids },
-    //     },
-    //   });
-    // } else if (req.user?.role === "manager") {
-    //   let ids = [];
-    //   const teams = await Team.find({ manager: req.user._id });
-    //   teams.forEach((tm) => {
-    //     ids.push(tm.assistantManager);
-    //     ids.push(tm.teamLead);
-    //     tm.agents?.forEach((ag) => ids.push(ag));
-    //   });
-
-    //   match.push({
-    //     $match: {
-    //       user: { $in: ids },
-    //     },
-    //   });
-    // } else if (req.user?.role === "assistant_manager") {
-    //   let ids = [];
-    //   const teams = await Team.find({ assistantManager: req.user._id });
-    //   teams.forEach((tm) => {
-    //     ids.push(tm.teamLead);
-    //     tm.agents?.forEach((ag) => ids.push(ag));
-    //   });
-
-    //   match.push({
-    //     $match: {
-    //       user: { $in: ids },
-    //     },
-    //   });
-    // } else if (req.user?.role === "team_lead") {
-    //   let ids = [];
-    //   const teams = await Team.find({ teamLead: req.user._id });
-    //   teams.forEach((tm) => {
-    //     tm.agents?.forEach((ag) => ids.push(ag));
-    //   });
-
-    //   match.push({
-    //     $match: {
-    //       user: { $in: ids },
-    //     },
-    //   });
-    // } else {
-    //   match.push({
-    //     $match: { user: new mongoose.Types.ObjectId(req.user._id) },
-    //   });
-    // }
     if (!supSubAdminArr.includes(req.user.role)) {
       const ids = await getTeamUsers(req.user);
       match.push({
@@ -626,6 +624,9 @@ router.get("/dashboardData", verifyToken, async (req, res) => {
           },
           pending: {
             $sum: { $cond: [{ $eq: ["$status", "pending"] }, 1, 0] },
+          },
+          cancel: {
+            $sum: { $cond: [{ $eq: ["$status", "cancel"] }, 1, 0] },
           },
           // employeesOnLeave: {
           //   $sum: {

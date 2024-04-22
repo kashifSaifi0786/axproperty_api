@@ -145,6 +145,14 @@ router.post("/remotePunch", verifyToken, async (req, res) => {
   let self = false;
 
   try {
+    if (!lat && !lng) return res.status(403).json("Please send location");
+
+    if (selected === "developer" && !developerId) {
+      return res.status(403).json("Fields are required");
+    } else if (selected === "meeting" && !meetingId) {
+      return res.status(403).json("Fields are required");
+    }
+
     const att = await Att.findOne({
       user: req.user._id,
       createdAt: {

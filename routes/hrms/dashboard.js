@@ -4,6 +4,8 @@ const { getTeamUsers } = require("../../controllers/common");
 const { verifyToken } = require("../../middleware/access");
 const Att = require("../../model/hrms/attendance");
 const Leave = require("../../model/hrms/leaves");
+const User = require("../../model/user");
+const mongoose = require("mongoose");
 
 let supSubRoles = ["sup_admin", "sub_admin"];
 
@@ -75,6 +77,35 @@ router.get("/", verifyToken, async (req, res) => {
     });
 
     res.status(200).json({ data: { ...dataObj, leaveApplications } });
+  } catch (err) {
+    console.log(err);
+    res.status(500).json("Internal server error");
+  }
+});
+
+router.get("/creditleaves", verifyToken, async (req, res) => {
+  const userId = new mongoose.Types.ObjectId(req.user._id);
+
+  try {
+    const data = await User.aggregate([
+      {
+        $match: {
+          _id: userId,
+        }
+      },
+      {
+        $project: {
+          _id: null,
+          totalLeaves: "$totalLeaves",
+          usedLeaves: "$usedLeaves",
+          unusedLeaves: {
+            $subtract: ["$totalLeaves", "$usedLeaves"],
+          },
+        },
+      },
+    ]);
+
+    res.status(200).json({ data: data[0] })
   } catch (err) {
     console.log(err);
     res.status(500).json("Internal server error");

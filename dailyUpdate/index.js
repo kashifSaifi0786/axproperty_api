@@ -228,7 +228,7 @@ const leaveCredit = async () => {
         },
       }
     );
-    
+
   } catch (err) {
     console.log(err);
   }

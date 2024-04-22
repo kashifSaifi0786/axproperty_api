@@ -273,7 +273,7 @@ router.get("/getAvailableRoles/:id", async (req, res) => {
 router.get("/getUserDetailsById/:id", verifyToken, async (req, res) => {
   try {
     const user = await User.findById(req.params.id).select(
-      "-notifications -password"
+      "-notifications -password -hrmsNotifications"
     );
     if (!user) return res.status(404).json("User not found");
 
@@ -423,7 +423,7 @@ router.post(
     //super access ends
     try {
       const user = await User.findById(req.params.id).select(
-        "-password -notifications"
+        "-password -notifications -hrmsNotifications"
       );
       if (!user) return res.status(404).json("User not found");
 
@@ -604,7 +604,6 @@ router.post(
         let resolve = await Promise.all(uploadPromises);
         user.degreeCertificate = resolve;
       }
-
       await user.save();
 
       res
@@ -906,7 +905,7 @@ router.get("/getNotifications", verifyToken, async (req, res) => {
   const search = req?.query?.search;
   const userId = req.user._id;
   const page = req?.query?.page || 1;
-  const per_page = req.query.per_page || 5;
+  const per_page = parseInt(req.query.per_page) || 5;
 
   try {
     const user = await User.findById(userId);
