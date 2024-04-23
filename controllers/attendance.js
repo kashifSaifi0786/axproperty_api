@@ -29,8 +29,9 @@ const updateAttData = async () => {
     const token = await getJWTToken();
 
     await Promise.all(
-      users.map(async (us) => {
-        if (us.empCode) {
+      users.map(async (us, i) => {
+        console.log(i)
+        if (us.empCode && us.empCode.length > 0) {
           //check for leave
           const leave = await Leave.findOne({
             user: us._id,
@@ -62,6 +63,11 @@ const updateAttData = async () => {
                 const newAtt = new Att({
                   user: us._id,
                   status: "absent",
+                  name: us.name,
+                  lastName: us.lastName,
+                  role: us.role,
+                  email: us.email,
+                  mobile: us.mobile,
                 });
 
                 await newAtt.save();
@@ -111,9 +117,9 @@ const updateAttData = async () => {
                 att.punchedOut = IsoTime.toISOString();
                 att.punchedOutType = "office";
 
-                if (att.status === "present") {
+                // if (att.status === "present") {
                   att.status = punchOutHour < 18 ? "halfDay" : "present";
-                }
+                // }
               }
               // console.log(result.data);
               await att.save();

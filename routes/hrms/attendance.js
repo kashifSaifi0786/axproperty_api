@@ -30,7 +30,9 @@ router.get("/", verifyToken, async (req, res) => {
   const per_page = 10;
   let query = {};
 
-  await updateAttData();
+  if (!issue) {
+    await updateAttData();
+  }
 
   try {
     if (!supSubAdmin.includes(req.user.role) && !userId) {
