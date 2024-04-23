@@ -29,8 +29,7 @@ const updateAttData = async () => {
     const token = await getJWTToken();
 
     await Promise.all(
-      users.map(async (us, i) => {
-        console.log(i)
+      users.map(async (us) => {
         if (us.empCode && us.empCode.length > 0) {
           //check for leave
           const leave = await Leave.findOne({
@@ -105,7 +104,7 @@ const updateAttData = async () => {
 
                 att.punchedInType = "office";
                 att.punchedIn = IsoTime.toISOString();
-                att.status = punchInHour > 11 ? "halfDay" : "present";
+                att.status = punchInHour >= 11 ? "halfDay" : "present";
               }
               if (
                 lastPunch &&
