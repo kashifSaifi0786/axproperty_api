@@ -18,7 +18,7 @@ const attendanceSchema = new mongoose.Schema(
     punchedInType: {
       type: String,
       enum: ["office", "remote", "leave"],
-      default: "office",
+      // default: "office",
     },
     punchedOut: {
       type: Date,

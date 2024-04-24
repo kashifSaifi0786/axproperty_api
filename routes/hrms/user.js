@@ -166,7 +166,7 @@ router.get("/", verifyToken, async (req, res) => {
 
 router.post("/sendInvitation/:id", isSupAndSubAdmin, async (req, res) => {
   const type = req.query.type; //new or existing
-  const linkValidTIme = 30;
+  const linkValidTIme = 45;
 
   try {
     const user = await User.findById(req.params.id);
@@ -301,7 +301,7 @@ router.post("/", isSupAndSubAdmin, async (req, res) => {
       addedFrom = "crms",
     } = req.body;
 
-    const linkValidTIme = 30;
+    const linkValidTIme = 45;
     if (!name || !email || !role)
       return res.status(401).json("Fields are required.");
 
@@ -327,6 +327,13 @@ router.post("/", isSupAndSubAdmin, async (req, res) => {
       empCode,
       addedFrom,
     });
+
+    const sixMonthsAgo = dayjs().subtract(6, "month");
+
+    if (sixMonthsAgo.isAfter(user.dateOfJoining)) {
+      user.totalLeaves = 32;
+      user.lastLeaveCredit = new Date();
+    }
 
     if (team) {
       if (team === "new" && !teamName)
@@ -618,7 +625,7 @@ router.post(
 
 router.post("/accessUpdate/:id", isSupAndSubAdmin, async (req, res) => {
   const { remark, isEditable } = req.body;
-  const linkValidTIme = 30;
+  const linkValidTIme = 45;
 
   if (!remark && !isEditable)
     return res.status(401).json("Fields are required");

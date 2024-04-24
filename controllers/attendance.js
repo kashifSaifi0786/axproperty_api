@@ -7,7 +7,7 @@ const axios = require("axios");
 
 const updateAttData = async () => {
   const today = dayjs();
-  if (today.day() === 0 || today.day() === 6) return;
+  // if (today.day() === 0 || today.day() === 6) return;
   //   const startDate = dayjs(new Date()).startOf("day").toDate();
 
   // await Att.deleteMany({

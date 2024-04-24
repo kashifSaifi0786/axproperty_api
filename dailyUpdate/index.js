@@ -192,33 +192,46 @@ const leaveCredit = async () => {
       .subtract(1, "year")
       .subtract(6, "month");
 
-    const sixMonthUsers = await User.updateMany(
-      {
-        dateOfJoining: {
-          $lte: sixMonthsAgo.toDate(),
-        },
-        lastLeaveCredit: {
-          $lte: sixMonthsAgo.toDate(),
-        },
-        totalLeaves: { $lt: 15 },
-      },
-      {
-        $set: {
-          totalLeaves: 15,
-          usedLeaves: 0,
-          lastLeaveCredit: new Date(),
-        },
-      }
-    );
+    // const sixMonthUsers = await User.updateMany(
+    //   {
+    //     dateOfJoining: {
+    //       $lte: sixMonthsAgo.toDate(),
+    //     },
+    //     lastLeaveCredit: {
+    //       $lte: sixMonthsAgo.toDate(),
+    //     },
+    //     totalLeaves: { $lt: 15 },
+    //   },
+    //   {
+    //     $set: {
+    //       totalLeaves: 15,
+    //       usedLeaves: 0,
+    //       lastLeaveCredit: new Date(),
+    //     },
+    //   }
+    // );
 
     const yearlyUpdateUsers = await User.updateMany(
       {
-        dateOfJoining: {
-          $lte: onePointSixYearsAgo.toDate(),
-        },
-        lastLeaveCredit: {
-          $lte: onePointSixYearsAgo.toDate(),
-        },
+        $or: [
+          {
+            dateOfJoining: {
+              $lte: sixMonthsAgo.toDate(),
+            },
+            lastLeaveCredit: {
+              $lte: sixMonthsAgo.toDate(),
+            },
+            totalLeaves: { $lt: 32 },
+          },
+          {
+            dateOfJoining: {
+              $lte: onePointSixYearsAgo.toDate(),
+            },
+            lastLeaveCredit: {
+              $lte: onePointSixYearsAgo.toDate(),
+            },
+          },
+        ],
       },
       {
         $set: {
@@ -228,13 +241,13 @@ const leaveCredit = async () => {
         },
       }
     );
-
   } catch (err) {
     console.log(err);
   }
 };
 
 // cron.schedule("*/20 * * * * *", leaveCredit);
+cron.schedule("0 6 * * *", leaveCredit);
 cron.schedule("0 10  * * *", meetingsCheck);
 cron.schedule("30 10,12,14,16,18 * * *", meetingUpdatingReminder);
 // cron.schedule("*/20 * * * * *", meetingUpdatingReminder);
