@@ -271,7 +271,13 @@ router.post(
     try {
       const { data } = req.body;
       const parsedData = JSON.parse(data || "{}");
-      const { startDate, endDate, reason, remarks } = parsedData;
+      const {
+        startDate,
+        endDate,
+        reason,
+        remarks,
+        payType = "paid",
+      } = parsedData;
       // const { startDate, endDate, reason, remarks } = req.body;
       const { attachments } = req.files || {};
 
@@ -294,8 +300,9 @@ router.post(
       let availableLeaves = user.totalLeaves - user.usedLeaves;
 
       //check for enough leaves
-      if (days > availableLeaves)
+      if (payType === "paid" && days > availableLeaves) {
         return res.status(403).json("Don't have Enough Leaves");
+      }
 
       const leave = await Leave({
         user: req.user._id,
@@ -309,6 +316,7 @@ router.post(
         days,
         reason,
         remarks,
+        payType,
       });
 
       if (attachments && attachments.length > 0) {
@@ -418,7 +426,7 @@ router.post("/leaveApproveById/:id", verifyToken, async (req, res) => {
     if (!user) return res.status(404).json("User not found");
     let availableLeaves = user.totalLeaves - user.usedLeaves;
 
-    if (leave.days > availableLeaves)
+    if (leave.payType === "paid" && leave.days > availableLeaves)
       return res.status(403).json("Don't have Enough Leaves");
 
     const status = req?.user?.role === "manager" ? "forwarded" : "approved";
@@ -464,7 +472,8 @@ router.post("/leaveApproveById/:id", verifyToken, async (req, res) => {
       const savedUser = await User.findByIdAndUpdate(
         leave.user,
         {
-          $inc: { usedLeaves: leave.days },
+          // $inc: { usedLeaves: leave.days },
+          ...(leave.payType === "paid" && { $inc: { usedLeaves: leave.days } }),
           $push: {
             hrmsNotifications: {
               title: "Leave Request",
@@ -568,7 +577,10 @@ router.post("/leaveCancelById/:id", isSupAndSubAdmin, async (req, res) => {
 
     let message = `Your leave for ${leave.days} days is Cancelled.`;
 
-    user.usedLeaves = user.usedLeaves - leave.days;
+    if (leave.payType === "paid") {
+      user.usedLeaves = user.usedLeaves - leave.days;
+    }
+    
     user.hrmsNotifications.push({
       title: "Leave Request",
       message,
@@ -576,7 +588,7 @@ router.post("/leaveCancelById/:id", isSupAndSubAdmin, async (req, res) => {
       type: "leave",
     });
 
-    console.log
+    console.log;
     await user.save();
 
     const mailOptions = {

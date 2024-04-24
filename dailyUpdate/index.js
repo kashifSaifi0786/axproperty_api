@@ -246,6 +246,26 @@ const leaveCredit = async () => {
   }
 };
 
+const sendPunchNotification = async () => {
+  // const expo = new Expo();
+  // const messages = [];
+  const users = await User.aggregate([
+    {
+      $match: {
+        empCode: { $ne: "", $exists: true },
+        deviceId: { $ne: null },
+      },
+    },
+    {
+      $project: {
+        to: "$deviceId",
+        title: "Punch Reminder",
+        body: "You are not Punch In in System", // Replace "text" with the actual text you want to use
+      },
+    },
+  ]);
+};
+
 // cron.schedule("*/20 * * * * *", leaveCredit);
 cron.schedule("0 6 * * *", leaveCredit);
 cron.schedule("0 10  * * *", meetingsCheck);

@@ -30,8 +30,13 @@ const leaveSchema = new mongoose.Schema(
     attachments: [String],
     status: {
       type: String,
-      enum: ["pending", "approved", "forwarded", "rejected", 'cancel'],
+      enum: ["pending", "approved", "forwarded", "rejected", "cancel"],
       default: "pending",
+    },
+    payType: {
+      type: String,
+      enum: ["paid", "unpaid"],
+      default: "paid",
     },
     respondentDetails: [
       {

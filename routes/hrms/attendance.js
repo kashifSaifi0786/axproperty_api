@@ -143,6 +143,7 @@ router.post("/remotePunch", verifyToken, async (req, res) => {
   let selected = req.body.selected || "meeting";
   let coor = {};
   let meetingType = "meeting";
+  let meetingLocation = "";
   let meetingTime = new Date();
   let self = false;
 
@@ -186,14 +187,17 @@ router.post("/remotePunch", verifyToken, async (req, res) => {
       if (!meetings || meetings.length === 0)
         return res.status(403).json("Meeting not found.");
       const meeting = meetings[0];
-      coor = meeting.lastMeeting?.coordinates || {};
-      meetingTime = meeting.lastMeeting?.scheduleDate;
+      const lastMeeting = meeting?.lastMeeting || {};
+      coor = lastMeeting?.coordinates || {};
+      meetingTime = lastMeeting?.scheduleDate;
       self = meeting.self;
+      meetingLocation = meeting.location;
     } else {
       const developer = await Developer.findById(developerId);
       if (!developer) return res.status(403).json("Developer not found.");
 
       coor = developer.coordinates || {};
+      meetingLocation = developer.location;
       meetingType = "developer";
     }
 
@@ -211,6 +215,8 @@ router.post("/remotePunch", verifyToken, async (req, res) => {
         type: meetingType,
         meetingTime,
         self,
+        punchInMeetingLocation: meetingLocation,
+        punchInMeetingTime: meetingTime,
         userLocation: {
           lat,
           lng,
@@ -219,9 +225,16 @@ router.post("/remotePunch", verifyToken, async (req, res) => {
 
       await newAtt.save();
     } else {
+      att.user = req.user._id;
       att.punchedOut = new Date();
       att.punchedOutType = "remote";
-      att.user = req.user._id;
+      att.self = self;  
+      att.punchOutMeetingLocation = meetingLocation;
+      att.punchOutMeetingTime = meetingTime;
+      att.userLocation = {
+        lat,
+        lng,
+      };
 
       await att.save();
     }

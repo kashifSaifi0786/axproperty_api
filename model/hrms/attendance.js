@@ -31,11 +31,6 @@ const attendanceSchema = new mongoose.Schema(
     remarks: {
       type: String,
     },
-    meetingLocation: {
-      lat: { type: "string", default: null },
-      lng: { type: "string", default: null },
-    },
-    meetingTime: Date,
     status: {
       type: String,
       enum: ["absent", "present", "halfDay", "leave"],
@@ -51,7 +46,7 @@ const attendanceSchema = new mongoose.Schema(
     },
     self: {
       type: Boolean,
-      default: false,
+      // default: false,
     },
     resolve: {
       type: Boolean,
@@ -63,6 +58,16 @@ const attendanceSchema = new mongoose.Schema(
       name: String,
       role: String,
     },
+    //locations
+    punchInMeetingLocation: String,
+    punchOutMeetingLocation: String,
+    punchInMeetingTime: Date,
+    punchOutMeetingTime: Date,
+    meetingLocation: {
+      lat: { type: "string", default: null },
+      lng: { type: "string", default: null },
+    },
+    meetingTime: Date,
     userLocation: {
       lat: { type: "string", default: null },
       lng: { type: "string", default: null },
