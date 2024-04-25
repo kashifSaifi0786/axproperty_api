@@ -218,6 +218,9 @@ router.post("/remotePunch", verifyToken, async (req, res) => {
       return res.status(403).json("You are not in the range.");
 
     const time = dayjs();
+    const officeStart = dayjs().set("hour", 11).set("minute", 16);
+    const officeEnd = dayjs().set("hour", 20).set("minute", 30);
+
     if (!att.punchedIn) {
       att.punchedIn = time.toDate();
       att.punchedInType = "remote";
@@ -229,7 +232,8 @@ router.post("/remotePunch", verifyToken, async (req, res) => {
         lng,
       };
       att.type = meetingType;
-      att.status = time.hour() >= 12 ? "halfDay" : "present";
+      // att.status = time.hour() >= 12 ? "halfDay" : "present";
+      att.status = officeStart.isAfter(time) ? "present" : "halfDay";
 
       // const newAtt = new Att({
       //   punchedInType: "remote",
@@ -258,8 +262,15 @@ router.post("/remotePunch", verifyToken, async (req, res) => {
         lat,
         lng,
       };
-      att.status =
-        att.status === "halfDay" || time.hour() < 19 ? "halfDay" : "present";
+      if (time.isAfter(officeEnd)) {
+        att.status = officeStart.isAfter(time) ? "present" : "halfDay";
+      } else {
+        //if he goes before time
+        att.status =
+          time.diff(att.punchedIn, "hour") < 5 ? "absent" : "halfDay";
+      }
+      // att.status =
+      //   att.status === "halfDay" || time.hour() < 19 ? "halfDay" : "present";
     }
 
     await att.save();
