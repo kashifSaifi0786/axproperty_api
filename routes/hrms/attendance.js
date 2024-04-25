@@ -156,15 +156,26 @@ router.post("/remotePunch", verifyToken, async (req, res) => {
       return res.status(403).json("Fields are required");
     }
 
-    const att = await Att.findOne({
+    let att = await Att.findOne({
       user: req.user._id,
       createdAt: {
         $gte: startDate,
       },
     });
 
-    if (att && type === "punchIn")
+    if (att?.punchedIn && type === "punchIn")
       return res.status(403).json("Already Punched In");
+
+    if (!att) {
+      att = new Att({
+        user: us._id,
+        name: us.name,
+        lastName: us.lastName,
+        role: us.role,
+        email: us.email,
+        mobile: us.mobile,
+      });
+    }
 
     if (selected === "meeting") {
       const meetings = await Meeting.aggregate([
@@ -191,7 +202,7 @@ router.post("/remotePunch", verifyToken, async (req, res) => {
       coor = lastMeeting?.coordinates || {};
       meetingTime = lastMeeting?.scheduleDate;
       self = meeting.self;
-      meetingLocation = meeting.location;
+      meetingLocation = lastMeeting?.location;
     } else {
       const developer = await Developer.findById(developerId);
       if (!developer) return res.status(403).json("Developer not found.");
@@ -206,38 +217,52 @@ router.post("/remotePunch", verifyToken, async (req, res) => {
     if (distance > 1000)
       return res.status(403).json("You are not in the range.");
 
-    if (!att) {
-      const newAtt = new Att({
-        punchedInType: "remote",
-        punchedIn: new Date(),
-        status: "present",
-        user: req.user._id,
-        type: meetingType,
-        meetingTime,
-        self,
-        punchInMeetingLocation: meetingLocation,
-        punchInMeetingTime: meetingTime,
-        userLocation: {
-          lat,
-          lng,
-        },
-      });
+    const time = dayjs();
+    if (!att.punchedIn) {
+      att.punchedIn = time.toDate();
+      att.punchedInType = "remote";
+      att.punchInSelf = self;
+      att.punchInMeetingLocation = meetingLocation;
+      att.punchInMeetingTime = meetingTime;
+      att.userLocation = {
+        lat,
+        lng,
+      };
+      att.type = meetingType;
+      att.status = time.hour() >= 12 ? "halfDay" : "present";
 
-      await newAtt.save();
+      // const newAtt = new Att({
+      //   punchedInType: "remote",
+      //   punchedIn: new Date(),
+      //   status: "present",
+      //   user: req.user._id,
+      //   type: meetingType,
+      //   meetingTime,
+      //   self,
+      //   punchInMeetingLocation: meetingLocation,
+      //   punchInMeetingTime: meetingTime,
+      //   userLocation: {
+      //     lat,
+      //     lng,
+      //   },
+      // });
+
+      // await newAtt.save();
     } else {
-      att.user = req.user._id;
-      att.punchedOut = new Date();
+      att.punchedOut = time.toDate();
       att.punchedOutType = "remote";
-      att.self = self;  
+      att.punchOutSelf = self;
       att.punchOutMeetingLocation = meetingLocation;
       att.punchOutMeetingTime = meetingTime;
       att.userLocation = {
         lat,
         lng,
       };
-
-      await att.save();
+      att.status =
+        att.status === "halfDay" || time.hour() < 19 ? "halfDay" : "present";
     }
+
+    await att.save();
 
     return res.status(200).json({ message: "Record added successfully" });
   } catch (err) {

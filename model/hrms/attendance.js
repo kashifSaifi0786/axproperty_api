@@ -44,10 +44,6 @@ const attendanceSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
-    self: {
-      type: Boolean,
-      // default: false,
-    },
     resolve: {
       type: Boolean,
       default: false,
@@ -60,6 +56,12 @@ const attendanceSchema = new mongoose.Schema(
     },
     //locations
     punchInMeetingLocation: String,
+    punchInSelf: {
+      type: Boolean,
+    },
+    punchOutSelf: {
+      type: Boolean,
+    },
     punchOutMeetingLocation: String,
     punchInMeetingTime: Date,
     punchOutMeetingTime: Date,

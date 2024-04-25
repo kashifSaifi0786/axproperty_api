@@ -94,6 +94,11 @@ const userSchema = new mongoose.Schema(
     totalLeaves: { type: Number, default: 0 },
     usedLeaves: { type: Number, default: 0 },
     lastLeaveCredit: Date,
+    activeStatus: {
+      type: String,
+      default: "onboard",
+      enum: ["onboard", "resign', terminated"],
+    },
   },
   { timestamps: true }
 );

@@ -48,8 +48,13 @@ router.post("/login", async (req, res) => {
   const { email, password, deviceId } = req.body;
 
   try {
-    const user = await User.findOne({ email }).select('-notifications -hrmsNotifications')
+    const user = await User.findOne({ email }).select(
+      "-notifications -hrmsNotifications"
+    );
     if (!user) return res.status(401).json("Wrong credentials");
+
+    if (user.activeStatus !== "onboard")
+      return res.status(401).json("You are not allowed to log in");
 
     const hashedPass = CryptoJs.AES.decrypt(user.password, process.env.PAS_SEC);
     const originalPas = hashedPass.toString(CryptoJs.enc.Utf8);

@@ -25,7 +25,7 @@ const updateAttData = async () => {
     const endDateDate = new Date(today.add(1, "day"))
       .toISOString()
       .split("T")[0];
-    
+
     const token = await getJWTToken();
 
     await Promise.all(
@@ -43,8 +43,7 @@ const updateAttData = async () => {
               `${process.env["PUNCH_URL"]}/iclock/api/transctions/?page_size=100&emp_code=${us.empCode}&start_time=${startDateDate}&end_time=${endDateDate}`,
               {
                 headers: {
-                  Authorization:
-                    `JWT ${token}`,
+                  Authorization: `JWT ${token}`,
                 },
               }
             );
@@ -104,7 +103,10 @@ const updateAttData = async () => {
 
                 att.punchedInType = "office";
                 att.punchedIn = IsoTime.toISOString();
-                att.status = punchInHour >= 11 ? "halfDay" : "present";
+                att.status =
+                  att.status === "halfDay" || punchInHour >= 11
+                    ? "halfDay"
+                    : "present";
               }
               if (
                 lastPunch &&
@@ -117,46 +119,11 @@ const updateAttData = async () => {
                 att.punchedOutType = "office";
 
                 // if (att.status === "present") {
-                  att.status = punchOutHour < 18 ? "halfDay" : "present";
+                att.status = punchOutHour < 18 ? "halfDay" : "present";
                 // }
               }
-              // console.log(result.data);
+
               await att.save();
-              // if (!att) {
-              //   //   let IsoTime = ToIsoTime(firstPunch.punch_time);
-              //   //   const newAtt = new Att({
-              //   //     punchedInType: "office",
-              //   //     punchedIn: IsoTime.toISOString(),
-              //   //     status: "present",
-              //   //     user: us._id,
-              //   //     name: us.name,
-              //   //     lastName: us.lastName,
-              //   //     role: us.role,
-              //   //     email: us.email,
-              //   //     mobile: us.mobile,
-              //   //   });
-
-              //   // console.log("puchIn:", newAtt);
-
-              //   await newAtt.save();
-              // } else {
-              //   let lastPunch = result.data[dataLength - 1];
-              //   // console.log("last", att);
-              //   if (
-              //     !att.punchedOut ||
-              //     !["leave", "remote"].includes(att.punchedOutType)
-              //   ) {
-              //     let IsoTime = ToIsoTime(lastPunch.punch_time);
-              //     //   if (!att.punchedOut || IsoTime.isAfter(att.punchedOut)) {
-              //     att.punchedOut = IsoTime.toISOString();
-              //     att.punchedOutType = "office";
-              //     att.user = us._id;
-
-              //     // console.log("puchout:", att);
-              //     await att.save();
-              //     //   }
-              //   }
-              // }
             }
           } else {
             //logic for leave
