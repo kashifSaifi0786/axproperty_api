@@ -97,7 +97,7 @@ const userSchema = new mongoose.Schema(
     activeStatus: {
       type: String,
       default: "onboard",
-      enum: ["onboard", "resign', terminated"],
+      enum: ["onboard", "resign", "terminated"],
     },
   },
   { timestamps: true }
