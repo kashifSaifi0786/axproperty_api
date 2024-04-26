@@ -12,6 +12,7 @@ const mongoose = require("mongoose");
 const ObjectId = mongoose.Types.ObjectId;
 const socket = require("../socket");
 const { Expo } = require("expo-server-sdk");
+const { getTeamUsers } = require("../controllers/common");
 
 router.post("/", verifyToken, async (req, res) => {
   let lead;
@@ -148,27 +149,30 @@ router.get("/", verifyToken, async (req, res) => {
         .populate("assign", "name role")
         .populate("team");
     } else if (req.user.role === "sr_manager") {
-      const teams = await Team.find({ srManager: req.user._id });
+      // const teams = await Team.find({ srManager: req.user._id });
 
-      const ids = [];
+      // const ids = [];
+      // ids.push(req.user._id);
+
+      // teams.forEach((team) => {
+      //   if (!ids.includes(team.manager)) {
+      //     ids.push(team.manager);
+      //   }
+      //   if (!ids.includes(team.assistantManager)) {
+      //     ids.push(team.assistantManager);
+      //   }
+      //   if (!ids.includes(team.teamLead)) {
+      //     ids.push(team.teamLead);
+      //   }
+      //   if (team.agents && team.agents.length > 0) {
+      //     team.agents.forEach((ag) => {
+      //       ids.push(ag);
+      //     });
+      //   }
+      // });
+
+      const ids = await getTeamUsers(req.user);
       ids.push(req.user._id);
-
-      teams.forEach((team) => {
-        if (!ids.includes(team.manager)) {
-          ids.push(team.manager);
-        }
-        if (!ids.includes(team.assistantManager)) {
-          ids.push(team.assistantManager);
-        }
-        if (!ids.includes(team.teamLead)) {
-          ids.push(team.teamLead);
-        }
-        if (team.agents && team.agents.length > 0) {
-          team.agents.forEach((ag) => {
-            ids.push(ag);
-          });
-        }
-      });
 
       query = {
         ...{
@@ -190,24 +194,26 @@ router.get("/", verifyToken, async (req, res) => {
         .populate("team")
         .populate("assign", "name role");
     } else if (req.user.role === "manager") {
-      const teams = await Team.find({ manager: req.user._id });
+      // const teams = await Team.find({ manager: req.user._id });
 
-      const ids = [];
+      // const ids = [];
+      // ids.push(req.user._id);
+
+      // teams.forEach((team) => {
+      //   if (!ids.includes(team.assistantManager)) {
+      //     ids.push(team.assistantManager);
+      //   }
+      //   if (!ids.includes(team.teamLead)) {
+      //     ids.push(team.teamLead);
+      //   }
+      //   if (team.agents && team.agents.length > 0) {
+      //     team.agents.forEach((ag) => {
+      //       ids.push(ag);
+      //     });
+      //   }
+      // });
+      const ids = await getTeamUsers(req.user);
       ids.push(req.user._id);
-
-      teams.forEach((team) => {
-        if (!ids.includes(team.assistantManager)) {
-          ids.push(team.assistantManager);
-        }
-        if (!ids.includes(team.teamLead)) {
-          ids.push(team.teamLead);
-        }
-        if (team.agents && team.agents.length > 0) {
-          team.agents.forEach((ag) => {
-            ids.push(ag);
-          });
-        }
-      });
 
       query = {
         ...{
@@ -243,21 +249,23 @@ router.get("/", verifyToken, async (req, res) => {
         }
       });
     } else if (req.user.role === "assistant_manager") {
-      const teams = await Team.find({ assistantManager: req.user._id });
+      // const teams = await Team.find({ assistantManager: req.user._id });
 
-      const ids = [];
+      // const ids = [];
+      // ids.push(req.user._id);
+
+      // teams.forEach((team) => {
+      //   if (!ids.includes(team.teamLead)) {
+      //     ids.push(team.teamLead);
+      //   }
+      //   if (team.agents && team.agents.length > 0) {
+      //     team.agents.forEach((ag) => {
+      //       ids.push(ag);
+      //     });
+      //   }
+      // });
+      const ids = await getTeamUsers(req.user);
       ids.push(req.user._id);
-
-      teams.forEach((team) => {
-        if (!ids.includes(team.teamLead)) {
-          ids.push(team.teamLead);
-        }
-        if (team.agents && team.agents.length > 0) {
-          team.agents.forEach((ag) => {
-            ids.push(ag);
-          });
-        }
-      });
 
       query = {
         ...{
@@ -293,18 +301,20 @@ router.get("/", verifyToken, async (req, res) => {
         }
       });
     } else if (req.user.role === "team_lead") {
-      const teams = await Team.find({ teamLead: req.user._id });
+      // const teams = await Team.find({ teamLead: req.user._id });
 
-      const ids = [];
+      // const ids = [];
+      // ids.push(req.user._id);
+
+      // teams.forEach((team) => {
+      //   if (team.agents && team.agents.length > 0) {
+      //     team.agents.forEach((ag) => {
+      //       ids.push(ag);
+      //     });
+      //   }
+      // });
+      const ids = await getTeamUsers(req.user);
       ids.push(req.user._id);
-
-      teams.forEach((team) => {
-        if (team.agents && team.agents.length > 0) {
-          team.agents.forEach((ag) => {
-            ids.push(ag);
-          });
-        }
-      });
 
       query = {
         ...{
@@ -610,9 +620,9 @@ router.post("/statusUpdateById/:id", verifyToken, async (req, res) => {
       ],
     });
 
-   if(req.body.status){
-    lead.status = req.body.status
-   };
+    if (req.body.status) {
+      lead.status = req.body.status;
+    }
     lead.statusInfo = req.body.statusInfo;
     lead.comments = req.body.comments;
 
