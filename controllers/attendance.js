@@ -251,7 +251,7 @@ const updateAttData = async () => {
                 });
               }
 
-              if (!att.punchedIn) {
+              if (!att.punchedIn || punchInIsoTime.isBefore(att.punchedIn)) {
                 att.punchedIn = punchInIsoTime.toISOString();
                 att.punchedInType = "office";
                 att.status = punchInIsoTime.isBefore(officeStart)
@@ -292,6 +292,9 @@ const updateAttData = async () => {
                   delete att.punchedInType;
                 }
               }
+              console.log('user', us.name)
+              console.log('data', result.data);
+              console.log('att', att)
               await att.save();
             }
           } else {
