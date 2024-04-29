@@ -189,6 +189,7 @@ AX Property
 const leaveCredit = async () => {
   try {
     const sixMonthsAgo = dayjs().subtract(6, "month");
+    const oneYearsAgo = dayjs().subtract(1, "year");
     const onePointSixYearsAgo = dayjs()
       .subtract(1, "year")
       .subtract(6, "month");
@@ -222,21 +223,21 @@ const leaveCredit = async () => {
             lastLeaveCredit: {
               $lte: sixMonthsAgo.toDate(),
             },
-            totalLeaves: { $lt: 32 },
+            totalLeaves: { $lt: 30 },
           },
           {
             dateOfJoining: {
               $lte: onePointSixYearsAgo.toDate(),
             },
             lastLeaveCredit: {
-              $lte: onePointSixYearsAgo.toDate(),
+              $lte: oneYearsAgo.toDate(),
             },
           },
         ],
       },
       {
         $set: {
-          totalLeaves: 32,
+          totalLeaves: 30,
           usedLeaves: 0,
           lastLeaveCredit: new Date(),
         },
