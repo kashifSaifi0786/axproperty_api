@@ -166,7 +166,8 @@ router.get("/", verifyToken, async (req, res) => {
 
 router.post("/sendInvitation/:id", isSupAndSubAdmin, async (req, res) => {
   const type = req.query.type; //new or existing
-  const linkValidTIme = 45;
+  // const linkValidTIme = 45;
+  const linkValidTIme = 1;
 
   try {
     const user = await User.findById(req.params.id);
@@ -183,7 +184,8 @@ router.post("/sendInvitation/:id", isSupAndSubAdmin, async (req, res) => {
       },
       process.env.JWT_SEC,
       {
-        expiresIn: `${linkValidTIme}m`,
+        // expiresIn: `${linkValidTIme}m`,
+        expiresIn: `${linkValidTIme}d`,
       }
     );
 
@@ -201,9 +203,10 @@ router.post("/sendInvitation/:id", isSupAndSubAdmin, async (req, res) => {
     };
     mailService(mailOptions);
 
-    const date = new Date();
-    date.setMinutes(date.getMinutes() + linkValidTIme);
-    user.linkDate = date;
+    // const date = new Date();
+    // date.setMinutes(date.getMinutes() + linkValidTIme);
+    // user.linkDate = date;
+    user.linkDate = dayjs().add(1, 'day').toDate()
     user.isInvited = true;
     user.remarks = req.body.remarks;
 
