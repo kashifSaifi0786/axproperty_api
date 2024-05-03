@@ -663,7 +663,7 @@ router.post("/filterLeads", verifyToken, async (req, res) => {
   const cloneEndDate = endDate ? new Date(endDate) : new Date();
 
   console.log("before", cloneStartDate);
-  cloneStartDate.setHours(0, 0, 0, 0);
+  // cloneStartDate.setHours(0, 0, 0, 0);
   cloneEndDate.setHours(23, 59, 59, 999);
 
   console.log("after", cloneStartDate);
