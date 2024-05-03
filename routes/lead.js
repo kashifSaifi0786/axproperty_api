@@ -702,67 +702,85 @@ router.post("/filterLeads", verifyToken, async (req, res) => {
         .populate("team")
         .sort({ createdAt: -1 });
     } else if (req.user.role === "sr_manager") {
-      const teams = await Team.find({ srManager: req.user._id });
-
-      const usersInTeam = [];
-      const userIds = [];
-
-      usersInTeam.push(req.user._id);
-
-      //itrate over teams and get unique users
-      teams.forEach((team) => {
-        if (team.manager && !usersInTeam.includes(team.manager)) {
-          usersInTeam.push(team.manager.toString());
+      if (srManager) {
+        let userIds = [];
+        if (srManager === req.user._id) {
+          userIds.push(req.user._id);
         }
-        if (
-          team.assistantManager &&
-          !usersInTeam.includes(team.assistantManager)
-        ) {
-          usersInTeam.push(team.assistantManager.toString());
-        }
-        if (team.teamLead && !usersInTeam.includes(team.teamLead)) {
-          usersInTeam.push(team.teamLead.toString());
-        }
-        team.agents.forEach((agent) => {
-          if (agent && !usersInTeam.includes(agent)) {
-            usersInTeam.push(agent.toString());
-          }
+        match.push({
+          assign: {
+            $in: userIds,
+          },
         });
-      });
-
-      if (agent) {
-        if (usersInTeam.includes(agent)) {
-          userIds.push(agent);
-        }
-      } else if (teamLead) {
-        if (usersInTeam.includes(teamLead)) {
-          userIds.push(teamLead);
-        }
-      } else if (assistantManager) {
-        if (usersInTeam.includes(assistantManager)) {
-          userIds.push(assistantManager);
-        }
-      } else if (manager) {
-        if (usersInTeam.includes(manager)) {
-          userIds.push(manager);
-        }
       } else {
-        usersInTeam.forEach((user) => userIds.push(user));
+        const teams = await Team.find({ srManager: req.user._id });
+
+        const usersInTeam = [];
+        const userIds = [];
+
+        usersInTeam.push(req.user._id);
+
+        //itrate over teams and get unique users
+        teams.forEach((team) => {
+          if (team.manager && !usersInTeam.includes(team.manager)) {
+            usersInTeam.push(team.manager.toString());
+          }
+          if (
+            team.assistantManager &&
+            !usersInTeam.includes(team.assistantManager)
+          ) {
+            usersInTeam.push(team.assistantManager.toString());
+          }
+          if (team.teamLead && !usersInTeam.includes(team.teamLead)) {
+            usersInTeam.push(team.teamLead.toString());
+          }
+          team.agents.forEach((agent) => {
+            if (agent && !usersInTeam.includes(agent)) {
+              usersInTeam.push(agent.toString());
+            }
+          });
+        });
+
+        if (agent) {
+          if (usersInTeam.includes(agent)) {
+            userIds.push(agent);
+          }
+        } else if (teamLead) {
+          if (usersInTeam.includes(teamLead)) {
+            userIds.push(teamLead);
+          }
+        } else if (assistantManager) {
+          if (usersInTeam.includes(assistantManager)) {
+            userIds.push(assistantManager);
+          }
+        } else if (manager) {
+          if (usersInTeam.includes(manager)) {
+            userIds.push(manager);
+          }
+        } else {
+          usersInTeam.forEach((user) => userIds.push(user));
+        }
+        match.push({
+          assign: {
+            $in: userIds,
+          },
+        });
       }
-      match.push({
-        assign: {
-          $in: userIds,
-        },
-      });
 
-      const teamSelfLeads = await Lead.find({
-        $and: [...match, { self: true }],
-      })
-        .populate("assign", "name role")
-        .sort({ createdAt: -1 });
+      // const teamSelfLeads = await Lead.find({
+      //   $and: [...match, { self: true }],
+      // })
+      //   .populate("assign", "name role")
+      //   .sort({ createdAt: -1 });
 
-      const nonSelfLeads = await Lead.find({
-        $and: [...match, { self: false }],
+      // const nonSelfLeads = await Lead.find({
+      //   $and: [...match, { self: false }],
+      // })
+      //   .populate("team")
+      //   .populate("assign", "name role")
+      //   .sort({ createdAt: -1 });
+      lead = await Lead.find({
+        $and: match,
       })
         .populate("team")
         .populate("assign", "name role")
@@ -774,7 +792,7 @@ router.post("/filterLeads", verifyToken, async (req, res) => {
       //   }
       // });
 
-      lead = [...teamSelfLeads, ...nonSelfLeads];
+      // lead = [...teamSelfLeads, ...nonSelfLeads];
     } else if (req.user.role === "manager") {
       const teams = await Team.find({
         manager: req.user._id,

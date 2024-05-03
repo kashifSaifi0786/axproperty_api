@@ -172,7 +172,7 @@ const updateAttData = async () => {
     const users = await User.find({
       empCode: { $ne: "", $exists: true },
       activeStatus: "onboard",
-    }).select("-notifications -password");
+    }).select("-notifications -password -hrmsNotifications");
 
     const startDate = dayjs(new Date()).startOf("day").toDate();
     const startDateDate = new Date(today).toISOString().split("T")[0];
@@ -182,7 +182,10 @@ const updateAttData = async () => {
 
     //set 9 45 according to gst
     const officeStart = dayjs().set("hour", 11).set("minute", 16);
+    // const officeEnd = dayjs().set("hour", 20).set("minute", 30).set("date", 1);
     const officeEnd = dayjs().set("hour", 20).set("minute", 30);
+
+    //last daytime after that one autoloop will be executed
     const endOfDay = dayjs().set("hour", 22).set("minute", 0);
 
     const token = await getJWTToken();
@@ -199,7 +202,8 @@ const updateAttData = async () => {
           });
           if (!leave) {
             const { data: result } = await axios.get(
-              `${process.env["PUNCH_URL"]}/iclock/api/transctions/?page_size=${us.empCode}&emp_code=${us.empCode}&start_time=${startDateDate}&end_time=${endDateDate}`,
+              `${process.env["PUNCH_URL"]}/iclock/api/transctions/?page_size=500&emp_code=${us.empCode}&start_time=${startDateDate}&end_time=${endDateDate}`,
+              // `${process.env["PUNCH_URL"]}/iclock/api/transctions/?page_size=500&emp_code=39&start_time=2024-05-01&end_time=2024-05-02`,
               {
                 headers: {
                   Authorization: `JWT ${token}`,
@@ -259,6 +263,8 @@ const updateAttData = async () => {
                   : "halfDay";
               }
 
+              // console.log("firstPunch", firstPunch);
+              // console.log("lastPunch", lastPunch);
               //if punchout data is present
               if (lastPunch) {
                 //if punchout data is not in record or data comming from punchin machine is lastest.
@@ -292,9 +298,9 @@ const updateAttData = async () => {
                   delete att.punchedInType;
                 }
               }
-              console.log('user', us.name)
-              console.log('data', result.data);
-              console.log('att', att)
+              // console.log('user', us.name)
+              // console.log('data', result.data);
+              // console.log('att', att)
               await att.save();
             }
           } else {
