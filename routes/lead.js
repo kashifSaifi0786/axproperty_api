@@ -610,9 +610,9 @@ router.post("/statusUpdateById/:id", verifyToken, async (req, res) => {
       ],
     });
 
-   if(req.body.status){
-    lead.status = req.body.status
-   };
+    if (req.body.status) {
+      lead.status = req.body.status;
+    }
     lead.statusInfo = req.body.statusInfo;
     lead.comments = req.body.comments;
 
@@ -662,9 +662,11 @@ router.post("/filterLeads", verifyToken, async (req, res) => {
   const cloneStartDate = startDate ? new Date(startDate) : new Date();
   const cloneEndDate = endDate ? new Date(endDate) : new Date();
 
+  console.log("before", cloneStartDate);
   cloneStartDate.setHours(0, 0, 0, 0);
   cloneEndDate.setHours(23, 59, 59, 999);
 
+  console.log("after", cloneStartDate);
   match.push({
     createdAt: {
       $gte: cloneStartDate,
@@ -983,6 +985,345 @@ router.post("/filterLeads", verifyToken, async (req, res) => {
     res.status(500).json("Internal Server Error");
   }
 });
+
+// router.post("/filterLeads", verifyToken, async (req, res) => {
+//   const {
+//     type,
+//     startDate,
+//     status,
+//     endDate,
+//     srManager,
+//     manager,
+//     assistantManager,
+//     teamLead,
+//     agent,
+//   } = req.body;
+//   const match = [];
+
+//   const cloneStartDate = startDate ? new Date(startDate) : new Date();
+//   const cloneEndDate = endDate ? new Date(endDate) : new Date();
+
+//   cloneStartDate.setHours(0, 0, 0, 0);
+//   cloneEndDate.setHours(23, 59, 59, 999);
+
+//   match.push({
+//     createdAt: {
+//       $gte: cloneStartDate,
+//       $lte: cloneEndDate,
+//     },
+//   });
+
+//   if (type) {
+//     match.push({ type });
+//   }
+//   if (status) {
+//     match.push({ status });
+//   }
+
+//   try {
+//     let lead = [];
+
+//     if (req.user.role === "sup_admin" || req.user.role === "sub_admin") {
+//       if (agent) {
+//         match.push({ assign: agent });
+//       } else if (teamLead) {
+//         match.push({ assign: teamLead });
+//       } else if (assistantManager) {
+//         match.push({ assign: assistantManager });
+//       } else if (manager) {
+//         match.push({ assign: manager });
+//       } else if (srManager) {
+//         match.push({ assign: srManager });
+//       }
+
+//       lead = await Lead.find({
+//         $and: match,
+//       })
+//         .populate("assign", "name role")
+//         .populate("team")
+//         .sort({ createdAt: -1 });
+//     } else if (req.user.role === "sr_manager") {
+//       const teams = await Team.find({ srManager: req.user._id });
+
+//       const usersInTeam = [];
+//       const userIds = [];
+
+//       usersInTeam.push(req.user._id);
+
+//       //itrate over teams and get unique users
+//       teams.forEach((team) => {
+//         if (team.manager && !usersInTeam.includes(team.manager)) {
+//           usersInTeam.push(team.manager.toString());
+//         }
+//         if (
+//           team.assistantManager &&
+//           !usersInTeam.includes(team.assistantManager)
+//         ) {
+//           usersInTeam.push(team.assistantManager.toString());
+//         }
+//         if (team.teamLead && !usersInTeam.includes(team.teamLead)) {
+//           usersInTeam.push(team.teamLead.toString());
+//         }
+//         team.agents.forEach((agent) => {
+//           if (agent && !usersInTeam.includes(agent)) {
+//             usersInTeam.push(agent.toString());
+//           }
+//         });
+//       });
+
+//       if (agent) {
+//         if (usersInTeam.includes(agent)) {
+//           userIds.push(agent);
+//         }
+//       } else if (teamLead) {
+//         if (usersInTeam.includes(teamLead)) {
+//           userIds.push(teamLead);
+//         }
+//       } else if (assistantManager) {
+//         if (usersInTeam.includes(assistantManager)) {
+//           userIds.push(assistantManager);
+//         }
+//       } else if (manager) {
+//         if (usersInTeam.includes(manager)) {
+//           userIds.push(manager);
+//         }
+//       } else {
+//         usersInTeam.forEach((user) => userIds.push(user));
+//       }
+//       match.push({
+//         assign: {
+//           $in: userIds,
+//         },
+//       });
+
+//       const teamSelfLeads = await Lead.find({
+//         $and: [...match, { self: true }],
+//       })
+//         .populate("assign", "name role")
+//         .sort({ createdAt: -1 });
+
+//       const nonSelfLeads = await Lead.find({
+//         $and: [...match, { self: false }],
+//       })
+//         .populate("team")
+//         .populate("assign", "name role")
+//         .sort({ createdAt: -1 });
+
+//       // const filtered = nonSelfLeads.filter((lead) => {
+//       //   if (lead.team && lead.team.srManager == req.user._id) {
+//       //     return lead;
+//       //   }
+//       // });
+
+//       lead = [...teamSelfLeads, ...nonSelfLeads];
+//     } else if (req.user.role === "manager") {
+//       const teams = await Team.find({
+//         manager: req.user._id,
+//       });
+
+//       const usersInTeam = [];
+//       const userIds = [];
+
+//       usersInTeam.push(req.user._id);
+
+//       //itrate over teams and get unique users
+//       teams.forEach((team) => {
+//         if (
+//           team.assistantManager &&
+//           !usersInTeam.includes(team.assistantManager)
+//         ) {
+//           usersInTeam.push(team.assistantManager.toString());
+//         }
+//         if (team.teamLead && !usersInTeam.includes(team.teamLead)) {
+//           usersInTeam.push(team.teamLead.toString());
+//         }
+//         team.agents.forEach((agent) => {
+//           if (agent && !usersInTeam.includes(agent)) {
+//             usersInTeam.push(agent.toString());
+//           }
+//         });
+//       });
+
+//       if (agent) {
+//         if (usersInTeam.includes(agent)) {
+//           userIds.push(agent);
+//         }
+//       } else if (teamLead) {
+//         if (usersInTeam.includes(teamLead)) {
+//           userIds.push(teamLead);
+//         }
+//       } else if (assistantManager) {
+//         if (usersInTeam.includes(assistantManager)) {
+//           userIds.push(assistantManager);
+//         }
+//       } else if (manager) {
+//         if (usersInTeam.includes(manager)) {
+//           userIds.push(manager);
+//         }
+//       } else {
+//         usersInTeam.forEach((user) => userIds.push(user));
+//       }
+
+//       match.push({
+//         assign: {
+//           $in: userIds,
+//         },
+//       });
+//       const selfLeads = await Lead.find({
+//         $and: [{ self: true }, { assign: req.user._id }],
+//       })
+//         .populate("assign", "name role")
+//         .sort({ createdAt: -1 });
+
+//       const nonSelfLeads = await Lead.find({
+//         $and: [...match, { self: false }],
+//       })
+//         .populate("team")
+//         .populate("assign", "name role")
+//         .sort({ createdAt: -1 });
+
+//       const modified = nonSelfLeads.map((lead) => {
+//         if (lead.assign && lead.assign._id == req.user._id) {
+//           return lead;
+//         } else {
+//           const { clientEmail, clientMobile, whatsapp, ...rest } = lead._doc;
+//           return rest;
+//         }
+//       });
+
+//       lead = [...selfLeads, ...modified];
+//     } else if (req.user.role === "assistant_manager") {
+//       const teams = await Team.find({
+//         assistantManager: req.user._id,
+//       });
+
+//       const usersInTeam = [];
+//       const userIds = [];
+
+//       usersInTeam.push(req.user._id);
+
+//       //itrate over teams and get unique users
+//       teams.forEach((team) => {
+//         if (team.teamLead && !usersInTeam.includes(team.teamLead)) {
+//           usersInTeam.push(team.teamLead.toString());
+//         }
+//         team.agents.forEach((agent) => {
+//           if (agent && !usersInTeam.includes(agent)) {
+//             usersInTeam.push(agent.toString());
+//           }
+//         });
+//       });
+
+//       if (agent) {
+//         if (usersInTeam.includes(agent)) {
+//           userIds.push(agent);
+//         }
+//       } else if (teamLead) {
+//         if (usersInTeam.includes(teamLead)) {
+//           userIds.push(teamLead);
+//         }
+//       } else {
+//         usersInTeam.forEach((user) => userIds.push(user));
+//       }
+
+//       match.push({
+//         assign: {
+//           $in: userIds,
+//         },
+//       });
+//       const selfLeads = await Lead.find({
+//         $and: [{ self: true }, { assign: req.user._id }],
+//       })
+//         .populate("assign", "name role")
+//         .sort({ createdAt: -1 });
+
+//       const nonSelfLeads = await Lead.find({
+//         $and: [...match, { self: false }],
+//       })
+//         .populate("team")
+//         .populate("assign", "name role")
+//         .sort({ createdAt: -1 });
+
+//       const modified = nonSelfLeads.map((lead) => {
+//         if (lead.assign && lead.assign._id == req.user._id) {
+//           return lead;
+//         } else {
+//           const { clientEmail, clientMobile, whatsapp, ...rest } = lead._doc;
+//           return rest;
+//         }
+//       });
+
+//       lead = [...selfLeads, ...modified];
+//     } else if (req.user.role === "team_lead") {
+//       const teams = await Team.find({
+//         teamLead: req.user._id,
+//       });
+
+//       const usersInTeam = [];
+//       const userIds = [];
+
+//       usersInTeam.push(req.user._id);
+
+//       //itrate over teams and get unique users
+//       teams.forEach((team) => {
+//         team.agents.forEach((agent) => {
+//           if (agent && !usersInTeam.includes(agent)) {
+//             usersInTeam.push(agent.toString());
+//           }
+//         });
+//       });
+
+//       if (agent) {
+//         if (usersInTeam.includes(agent)) {
+//           userIds.push(agent);
+//         }
+//       } else {
+//         usersInTeam.forEach((user) => userIds.push(user));
+//       }
+
+//       match.push({
+//         assign: {
+//           $in: userIds,
+//         },
+//       });
+//       const selfLeads = await Lead.find({
+//         $and: [{ self: true }, { assign: req.user._id }],
+//       })
+//         .populate("assign", "name role")
+//         .sort({ createdAt: -1 });
+
+//       const nonSelfLeads = await Lead.find({
+//         $and: [...match, { self: false }],
+//       })
+//         .populate("team")
+//         .populate("assign", "name role")
+//         .sort({ createdAt: -1 });
+
+//       const modified = nonSelfLeads.map((lead) => {
+//         if (lead.assign && lead.assign._id == req.user._id) {
+//           return lead;
+//         } else {
+//           const { clientEmail, clientMobile, whatsapp, ...rest } = lead._doc;
+//           return rest;
+//         }
+//       });
+
+//       lead = [...selfLeads, ...modified];
+//     } else if (req.user.role === "agent") {
+//       lead = await Lead.find({
+//         $and: [...match, { assign: req.user._id }],
+//       })
+//         .populate("team")
+//         .populate("assign", "name role")
+//         .sort({ createdAt: -1 });
+//     }
+
+//     res.status(200).json(lead);
+//   } catch (err) {
+//     console.log(err);
+//     res.status(500).json("Internal Server Error");
+//   }
+// });
 
 router.post("/updateCallLogById/:id", verifyToken, async (req, res) => {
   try {
