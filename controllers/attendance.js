@@ -273,10 +273,15 @@ const updateAttData = async () => {
                 punchOutIsoTime.toDate()
               );
               console.log(
+                "punch out",
+                punchOutIsoTime
+              );
+              console.log(
                 "office start",
                 officeStart.toDate()
               );
               console.log("office end", officeEnd.toDate());
+              console.log("office end", officeEnd);
               console.log("condition", punchOutIsoTime.isAfter(officeEnd));
 
               // console.log("firstPunch", firstPunch);
