@@ -167,7 +167,9 @@ router.post("/remotePunch", verifyToken, async (req, res) => {
       return res.status(403).json("Already Punched In");
 
     if (!att) {
-      const us = await User.findById(req.user._id);
+      const us = await User.findById(req.user._id).select(
+        "name lastName role email mobile"
+      );
 
       att = new Att({
         user: us._id,
