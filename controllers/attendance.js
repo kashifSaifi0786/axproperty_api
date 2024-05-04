@@ -181,12 +181,18 @@ const updateAttData = async () => {
       .split("T")[0];
 
     //set 9 45 according to gst
-    const officeStart = dayjs().tz('Asia/Dubai').set("hour", 9).set("minute", 45);
-    const officeEnd = dayjs().tz('Asia/Dubai').set("hour", 18).set("minute", 59).set("date", 3);
+    const officeStart = dayjs()
+      .tz("Asia/Dubai")
+      .set("hour", 9)
+      .set("minute", 45);
+    const officeEnd = dayjs()
+      .tz("Asia/Dubai")
+      .set("hour", 18)
+      .set("minute", 59);
     // const officeEnd = dayjs().set("hour", 20).set("minute", 30);
 
     //last daytime after that one autoloop will be executed
-    const endOfDay = dayjs().set("hour", 22).set("minute", 0);
+    const endOfDay = dayjs().tz("Asia/Dubai").set("hour", 22).set("minute", 0);
 
     const token = await getJWTToken();
 
@@ -202,8 +208,8 @@ const updateAttData = async () => {
           });
           if (!leave) {
             const { data: result } = await axios.get(
-              // `${process.env["PUNCH_URL"]}/iclock/api/transctions/?page_size=500&emp_code=${us.empCode}&start_time=${startDateDate}&end_time=${endDateDate}`,
-              `${process.env["PUNCH_URL"]}/iclock/api/transctions/?page_size=500&emp_code=39&start_time=2024-05-03&end_time=2024-05-04`,
+              `${process.env["PUNCH_URL"]}/iclock/api/transctions/?page_size=500&emp_code=${us.empCode}&start_time=${startDateDate}&end_time=${endDateDate}`,
+              // `${process.env["PUNCH_URL"]}/iclock/api/transctions/?page_size=500&emp_code=39&start_time=2024-05-03&end_time=2024-05-04`,
               {
                 headers: {
                   Authorization: `JWT ${token}`,
@@ -257,7 +263,6 @@ const updateAttData = async () => {
               }
 
               if (!att.punchedIn || punchInIsoTime.isBefore(att.punchedIn)) {
-                console.log("punch in");
                 att.punchedIn = punchInIsoTime.toISOString();
                 att.punchedInType = "office";
                 att.status = punchInIsoTime.isBefore(officeStart)
@@ -265,24 +270,15 @@ const updateAttData = async () => {
                   : "halfDay";
               }
 
-              console.log("comming punch in", firstPunch.punch_time);
-              console.log('punch in object', punchInIsoTime)
-              console.log("punchin", punchInIsoTime.toDate());
-              console.log(
-                "punch out",
-                punchOutIsoTime.toDate()
-              );
-              console.log(
-                "punch out",
-                punchOutIsoTime
-              );
-              console.log(
-                "office start",
-                officeStart.toDate()
-              );
-              console.log("office end", officeEnd.toDate());
-              console.log("office end", officeEnd);
-              console.log("condition", punchOutIsoTime.isAfter(officeEnd));
+              // console.log("comming punch in", firstPunch.punch_time);
+              // console.log("punch in object", punchInIsoTime);
+              // console.log("punchin", punchInIsoTime.toDate());
+              // console.log("punch out", punchOutIsoTime.toDate());
+              // console.log("punch out", punchOutIsoTime);
+              // console.log("office start", officeStart.toDate());
+              // console.log("office end", officeEnd.toDate());
+              // console.log("office end", officeEnd);
+              // console.log("condition", punchOutIsoTime.isAfter(officeEnd));
 
               // console.log("firstPunch", firstPunch);
               // console.log("lastPunch", lastPunch);
@@ -293,22 +289,16 @@ const updateAttData = async () => {
                   !att.punchedOut ||
                   punchOutIsoTime.isAfter(att.punchedOut)
                 ) {
-                  console.log("punch out");
-
                   att.punchedOut = punchOutIsoTime.toISOString();
                   att.punchedOutType = "office";
                   delete att.punchOutMeetingLocation;
                   delete att.punchOutMeetingTime;
                   // console.log("punch out", punchOutIsoTime.toDate().toLocaleString());
                   if (punchOutIsoTime.isAfter(officeEnd)) {
-                    console.log("after");
-
                     att.status = punchInIsoTime.isBefore(officeStart)
                       ? "present"
                       : "halfDay";
                   } else {
-                    console.log("before");
-
                     //if he goes before time
                     att.status =
                       punchOutIsoTime.diff(att.punchedIn, "hour") < 5
