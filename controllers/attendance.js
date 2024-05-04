@@ -158,7 +158,7 @@ const axios = require("axios");
 
 const updateAttData = async () => {
   const today = dayjs();
-  if (today.day() === 0 || today.day() === 6) return;
+  // if (today.day() === 0 || today.day() === 6) return;
   //   const startDate = dayjs(new Date()).startOf("day").toDate();
 
   // await Att.deleteMany({
@@ -182,8 +182,8 @@ const updateAttData = async () => {
 
     //set 9 45 according to gst
     const officeStart = dayjs().set("hour", 11).set("minute", 16);
-    // const officeEnd = dayjs().set("hour", 20).set("minute", 30).set("date", 1);
-    const officeEnd = dayjs().set("hour", 20).set("minute", 30);
+    const officeEnd = dayjs().set("hour", 20).set("minute", 30).set("date", 3);
+    // const officeEnd = dayjs().set("hour", 20).set("minute", 30);
 
     //last daytime after that one autoloop will be executed
     const endOfDay = dayjs().set("hour", 22).set("minute", 0);
@@ -202,8 +202,8 @@ const updateAttData = async () => {
           });
           if (!leave) {
             const { data: result } = await axios.get(
-              `${process.env["PUNCH_URL"]}/iclock/api/transctions/?page_size=500&emp_code=${us.empCode}&start_time=${startDateDate}&end_time=${endDateDate}`,
-              // `${process.env["PUNCH_URL"]}/iclock/api/transctions/?page_size=500&emp_code=39&start_time=2024-05-01&end_time=2024-05-02`,
+              // `${process.env["PUNCH_URL"]}/iclock/api/transctions/?page_size=500&emp_code=${us.empCode}&start_time=${startDateDate}&end_time=${endDateDate}`,
+              `${process.env["PUNCH_URL"]}/iclock/api/transctions/?page_size=500&emp_code=39&start_time=2024-05-03&end_time=2024-05-04`,
               {
                 headers: {
                   Authorization: `JWT ${token}`,
@@ -211,6 +211,7 @@ const updateAttData = async () => {
               }
             );
             let dataLength = result?.data?.length;
+            // console.log("date", result.data);
 
             let att = await Att.findOne({
               user: us._id,
@@ -256,12 +257,19 @@ const updateAttData = async () => {
               }
 
               if (!att.punchedIn || punchInIsoTime.isBefore(att.punchedIn)) {
+                console.log("punch in");
                 att.punchedIn = punchInIsoTime.toISOString();
                 att.punchedInType = "office";
                 att.status = punchInIsoTime.isBefore(officeStart)
                   ? "present"
                   : "halfDay";
               }
+
+              console.log('punchin', punchInIsoTime.toDate().toLocaleString())
+              console.log("punch out", punchOutIsoTime.toDate().toLocaleString());
+              console.log('office start', officeStart.toDate().toLocaleString())
+              console.log('office end', officeEnd.toDate().toLocaleString())
+              console.log('condition', punchOutIsoTime.isAfter(officeEnd))
 
               // console.log("firstPunch", firstPunch);
               // console.log("lastPunch", lastPunch);
@@ -272,16 +280,22 @@ const updateAttData = async () => {
                   !att.punchedOut ||
                   punchOutIsoTime.isAfter(att.punchedOut)
                 ) {
+                  console.log("punch out");
+
                   att.punchedOut = punchOutIsoTime.toISOString();
                   att.punchedOutType = "office";
                   delete att.punchOutMeetingLocation;
                   delete att.punchOutMeetingTime;
-
+                  // console.log("punch out", punchOutIsoTime.toDate().toLocaleString());
                   if (punchOutIsoTime.isAfter(officeEnd)) {
+                    console.log("after");
+
                     att.status = punchInIsoTime.isBefore(officeStart)
                       ? "present"
                       : "halfDay";
                   } else {
+                    console.log("before");
+
                     //if he goes before time
                     att.status =
                       punchOutIsoTime.diff(att.punchedIn, "hour") < 5
