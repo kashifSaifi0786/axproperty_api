@@ -265,11 +265,19 @@ const updateAttData = async () => {
                   : "halfDay";
               }
 
-              console.log('punchin', punchInIsoTime.toDate().toLocaleString())
-              console.log("punch out", punchOutIsoTime.toDate().toLocaleString());
-              console.log('office start', officeStart.toDate().toLocaleString())
-              console.log('office end', officeEnd.toDate().toLocaleString())
-              console.log('condition', punchOutIsoTime.isAfter(officeEnd))
+              console.log("comming punch in", firstPunch.punch_time);
+              console.log('punch in object', punchInIsoTime)
+              console.log("punchin", punchInIsoTime.toDate().toLocaleString());
+              console.log(
+                "punch out",
+                punchOutIsoTime.toDate().toLocaleString()
+              );
+              console.log(
+                "office start",
+                officeStart.toDate().toLocaleString()
+              );
+              console.log("office end", officeEnd.toDate().toLocaleString());
+              console.log("condition", punchOutIsoTime.isAfter(officeEnd));
 
               // console.log("firstPunch", firstPunch);
               // console.log("lastPunch", lastPunch);
