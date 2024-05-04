@@ -181,8 +181,8 @@ const updateAttData = async () => {
       .split("T")[0];
 
     //set 9 45 according to gst
-    const officeStart = dayjs().set("hour", 11).set("minute", 16);
-    const officeEnd = dayjs().set("hour", 20).set("minute", 30).set("date", 3);
+    const officeStart = dayjs().set("hour", 9).set("minute", 45);
+    const officeEnd = dayjs().set("hour", 19).set("minute", 0).set("date", 3);
     // const officeEnd = dayjs().set("hour", 20).set("minute", 30);
 
     //last daytime after that one autoloop will be executed
