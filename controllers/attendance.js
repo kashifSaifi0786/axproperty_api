@@ -157,7 +157,7 @@ const axios = require("axios");
 // };
 
 const updateAttData = async () => {
-  const today = dayjs();
+  const today = dayjs().tz("Asia/Dubai");
   // if (today.day() === 0 || today.day() === 6) return;
   //   const startDate = dayjs(new Date()).startOf("day").toDate();
 
@@ -174,7 +174,10 @@ const updateAttData = async () => {
       activeStatus: "onboard",
     }).select("-notifications -password -hrmsNotifications");
 
-    const startDate = dayjs(new Date()).startOf("day").toDate();
+    const startDate = dayjs(new Date())
+      .tz("Asia/Dubai")
+      .startOf("day")
+      .toDate();
     const startDateDate = new Date(today).toISOString().split("T")[0];
     const endDateDate = new Date(today.add(1, "day"))
       .toISOString()
