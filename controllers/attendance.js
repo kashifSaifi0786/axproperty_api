@@ -198,7 +198,7 @@ const updateAttData = async () => {
     const endOfDay = dayjs().tz("Asia/Dubai").set("hour", 22).set("minute", 0);
 
     const token = await getJWTToken();
-    console.log(startDate.toLocaleString());
+
     await Promise.all(
       users.map(async (us) => {
         if (us.empCode && us.empCode.length > 0) {
@@ -242,9 +242,7 @@ const updateAttData = async () => {
                 });
                 await att.save();
               }
-            }
-
-            if (dataLength > 0) {
+            } else if (dataLength > 0) {
               //first, last punch
               let firstPunch = result.data[0];
               let lastPunch =
