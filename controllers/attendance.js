@@ -310,10 +310,6 @@ const updateAttData = async () => {
               } else {
                 if (!att.punchedOut && endOfDay.isBefore(new Date())) {
                   att.status = "absent";
-                  delete att.punchedOut;
-                  delete att.punchedIn;
-                  delete att.punchedOutType;
-                  delete att.punchedInType;
                 }
               }
               // console.log('user', us.name)
