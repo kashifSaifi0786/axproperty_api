@@ -77,6 +77,14 @@ router.get("/", verifyToken, async (req, res) => {
         .populate("teamLead", "name role")
         .populate("agents", "name role")
         .sort({ createdAt: -1 });
+    } else if (user.role === "assistant_manager") {
+      teams = await Team.find({ assistantManager: user._id })
+        .populate("srManager", "name role")
+        .populate("manager", "name role")
+        .populate("assistantManager", "name role")
+        .populate("teamLead", "name role")
+        .populate("agents", "name role")
+        .sort({ createdAt: -1 });
     } else if (user.role === "team_lead") {
       teams = await Team.find({ teamLead: user._id })
         .populate("srManager", "name role")
