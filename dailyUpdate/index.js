@@ -220,9 +220,17 @@ const leaveCredit = async () => {
             dateOfJoining: {
               $lte: sixMonthsAgo.toDate(),
             },
-            lastLeaveCredit: {
-              $lte: sixMonthsAgo.toDate(),
-            },
+            $or: [
+              {
+                lastLeaveCredit: {
+                  $lte: sixMonthsAgo.toDate(),
+                },
+              },
+              { lastLeaveCredit: { $exists: false } },
+            ],
+            // lastLeaveCredit: {
+            //   $lte: sixMonthsAgo.toDate(),
+            // },
             totalLeaves: { $lt: 30 },
           },
           {
