@@ -685,36 +685,44 @@ router.post("/filterLeads", verifyToken, async (req, res) => {
 
     if (req.user.role === "sup_admin" || req.user.role === "sub_admin") {
       let ids = [];
+      let selected = false;
 
       if (agent) {
+        selected = true;
         ids = [agent];
       } else if (teamLead) {
+        selected = true;
         ids = await getTeamUsers({
           role: "team_lead",
           _id: teamLead,
         });
         ids.push(teamLead);
       } else if (assistantManager) {
+        selected = true;
         ids = await getTeamUsers({
           role: "assistant_manager",
           _id: assistantManager,
         });
         ids.push(assistantManager);
       } else if (manager) {
+        selected = true;
         ids = await getTeamUsers({
           role: "manager",
           _id: manager,
         });
         ids.push(manager);
       } else if (srManager) {
+        selected = true;
         ids = [srManager];
       }
 
-      match.push({
-        assign: {
-          $in: ids,
-        },
-      });
+      if (selected) {
+        match.push({
+          assign: {
+            $in: ids,
+          },
+        });
+      }
 
       lead = await Lead.find({
         $and: match,
