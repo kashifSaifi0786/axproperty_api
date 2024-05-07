@@ -251,6 +251,7 @@ const leaveCredit = async () => {
         },
       }
     );
+    console.log(yearlyUpdateUsers)
   } catch (err) {
     console.log(err);
   }
@@ -278,7 +279,7 @@ const sendPunchNotification = async () => {
 
 // cron.schedule("*/20 * * * * *", leaveCredit);
 cron.schedule("0 6 * * *", leaveCredit);
-cron.schedule("30 8,23 * * *", updateAttData);
+cron.schedule("30 9,23 * * *", updateAttData);
 cron.schedule("0 10  * * *", meetingsCheck);
 cron.schedule("30 10,12,14,16,18 * * *", meetingUpdatingReminder);
 // cron.schedule("*/20 * * * * *", meetingUpdatingReminder);
