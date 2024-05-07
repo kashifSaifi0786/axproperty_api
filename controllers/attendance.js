@@ -4,6 +4,12 @@ const Leave = require("../model/hrms/leaves");
 const { ToIsoTime } = require("../utils/commonMethod");
 const dayjs = require("dayjs");
 const axios = require("axios");
+const utc = require("dayjs/plugin/utc");
+const timezone = require("dayjs/plugin/timezone");
+
+//timezone update
+dayjs.extend(utc);
+dayjs.extend(timezone);
 
 // const updateAttData = async () => {
 //   const today = dayjs();
