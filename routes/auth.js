@@ -83,11 +83,16 @@ router.post("/login", async (req, res) => {
 router.post("/logout/:id", async (req, res) => {
   try {
     const user = await User.findById(req.params.id);
-    if (!user) return res.status(404).json("User not found");
+    // if (!user) return res.status(404).json("User not found");
 
-    user.deviceId = "";
+    // user.deviceId = "";
 
-    await user.save();
+    // await user.save();
+    if (!!user) {
+      user.deviceId = "";
+
+      await user.save();
+    }
 
     res.status(200).json("Successfully logout");
   } catch (err) {
