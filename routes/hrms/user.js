@@ -58,10 +58,15 @@ router.get("/", verifyToken, async (req, res) => {
 
     const skip = (page - 1) * per_page;
 
+    let limitingArr = [];
+    if (page !== "all") {
+      limitingArr.push({ $skip: skip }, { $limit: per_page });
+    }
+
     pipeline.push({
       $facet: {
         data: [
-          { $project: { notifications: 0, password: 0 } },
+          { $project: { notifications: 0, password: 0, hrmsNotifications: 0 } },
           // Sort documents by 'updatedAt' field in descending order
           // { $sort: { updatedAt: -1 } },
           // Limit documents based on the 'page' and 'per_page' values
@@ -109,9 +114,10 @@ router.get("/", verifyToken, async (req, res) => {
           },
           { $sort: { updatedAt: -1 } },
           // Skip documents based on the 'page' and 'per_page' values
-          { $skip: page === "all" ? 0 : skip },
-          // Limit documents based on the 'page' and 'per_page' values
-          { $limit: per_page },
+          // { $skip: page === "all" ? 0 : skip },
+          // // Limit documents based on the 'page' and 'per_page' values
+          // { $limit: per_page },
+          ...limitingArr,
         ],
         total: [
           {
@@ -206,7 +212,7 @@ router.post("/sendInvitation/:id", isSupAndSubAdmin, async (req, res) => {
     // const date = new Date();
     // date.setMinutes(date.getMinutes() + linkValidTIme);
     // user.linkDate = date;
-    user.linkDate = dayjs().add(1, 'day').toDate()
+    user.linkDate = dayjs().add(1, "day").toDate();
     user.isInvited = true;
     user.remarks = req.body.remarks;
 
