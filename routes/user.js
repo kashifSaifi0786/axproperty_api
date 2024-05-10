@@ -17,7 +17,7 @@ let userTypes = {
   assistant_manager: "assistantManager",
   team_lead: "teamLead",
 };
-
+// sdfsgwgit
 router.post("/", isSupAndSubAdmin, async (req, res) => {
   const { name, email, role } = req.body;
 
