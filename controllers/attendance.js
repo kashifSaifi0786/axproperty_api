@@ -302,7 +302,9 @@ const updateAttData = async () => {
                   delete att.punchOutMeetingTime;
                   // console.log("punch out", punchOutIsoTime.toDate().toLocaleString());
                   if (punchOutIsoTime.isAfter(officeEnd)) {
-                    att.status = punchInIsoTime.isBefore(officeStart)
+                    //bug resolve
+                    // att.status = punchInIsoTime.isBefore(officeStart)
+                    att.status = officeStart.isAfter(att.punchedIn)
                       ? "present"
                       : "halfDay";
                   } else {
