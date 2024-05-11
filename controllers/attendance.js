@@ -162,6 +162,16 @@ dayjs.extend(timezone);
 //   }
 // };
 
+const deleteTodayAtt = async () => {
+  const startDate = dayjs(new Date()).tz("Asia/Dubai").startOf("day").toDate();
+
+  await Att.deleteMany({
+    createdAt: {
+      $gte: startDate,
+    },
+  });
+};
+
 const updateAttData = async () => {
   const today = dayjs().tz("Asia/Dubai");
   // if (today.day() === 0 || today.day() === 6) return;
@@ -374,4 +384,5 @@ const getJWTToken = async () => {
 
 module.exports = {
   updateAttData,
+  deleteTodayAtt
 };
