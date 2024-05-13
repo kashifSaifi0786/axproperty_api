@@ -293,24 +293,34 @@ router.get("/getDetailsById/:id", verifyToken, async (req, res) => {
 });
 
 router.post("/updateStatusById/:id", verifyToken, async (req, res) => {
-  const { status, remarks } = req.body;
+  const { status, remarks, punchedIn, punchedOut } = req.body;
   const today = dayjs().startOf("day");
 
   try {
     const att = await Att.findById(req.params.id);
     if (!att) return res.status(404).json("Record not found");
     if (today < att.createdAt)
-      return res.status(403).json("Todays attendance is unchangable");
+      return res.status(403).json("Today's attendance is unchangeable");
 
     att.issueDetails.changedBy = req.user._id;
     att.issueDetails.name = req.user.name;
     att.issueDetails.oldStatus = att.status;
     att.issueDetails.role = req.user.role;
-    // console.log('body', req.body)
+    console.log('pucnjin', punchedIn)
+    console.log('pucnjout', punchedOut)
+    
+    if (punchedIn) {
+      att.punchedIn = dayjs(punchedIn).toDate();
+    }
+
+    if (punchedOut) {
+      att.punchedOut = dayjs(punchedOut).toDate();
+    }
+    
     att.remarks = remarks;
     att.status = status;
     att.resolve = true;
-
+console.log('att', att)
     await att.save();
 
     return res
@@ -321,6 +331,7 @@ router.post("/updateStatusById/:id", verifyToken, async (req, res) => {
     res.status(500).json("Internal server error");
   }
 });
+
 
 router.post("/issueRaiseById/:id", verifyToken, async (req, res) => {
   const { status, remarks } = req.body;
@@ -347,5 +358,33 @@ router.post("/issueRaiseById/:id", verifyToken, async (req, res) => {
     res.status(500).json("Internal server error");
   }
 });
+
+
+// router.post("/updatePunchTime/:id", async (req, res) => {
+//   const { punchedIn, punchedOut } = req.body;
+
+//   try {
+//     const id = req.params.id;
+//     const update = {
+//       $set: {
+//         punchedIn: dayjs(punchedIn).toDate(),
+//         punchedOut: dayjs(punchedOut).toDate()
+//       }
+//     };
+
+//     const updatedAtt = await Att.findOneAndUpdate({_id:id}, update, { new: true });
+
+//     if (!updatedAtt) {
+//       return res.status(404).json("Record not found");
+//     }
+
+//     return res.status(200).json({ data: updatedAtt, message: "Attendance updated successfully" });
+//   } catch (err) {
+//     console.log(err);
+//     res.status(500).json("Internal server error");
+//   }
+// });
+
+
 
 module.exports = router;
