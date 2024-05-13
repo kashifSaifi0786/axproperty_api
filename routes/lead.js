@@ -119,6 +119,7 @@ router.post("/", verifyToken, async (req, res) => {
 
 //create urgently so needs to recheck carefully
 router.get("/", verifyToken, async (req, res) => {
+  console.log("gsggsgs");
   //query
   // const sort = req.query.sort || "new"; //new
   // const page = req.query.page || "all";
