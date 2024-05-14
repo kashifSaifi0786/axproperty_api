@@ -394,111 +394,276 @@ router.delete("/:id", isSupAndSubAdmin, async (req, res) => {
   }
 });
 
+// router.put("/leadAssignById", verifyToken, async (req, res) => {
+//   const { assign, srManager, leads } = req.body;
+//   const connection = socket.connection();
+//   const participents = [];
+//   const expo = new Expo();
+
+//   try {
+//     const user = await User.findById(assign).select(
+//       "name email notifications deviceId"
+//     );
+//     if (!user) return res.status(404).json("User not found");
+
+//     const team = await Team.findOne({
+//       $and: [
+//         { srManager },
+//         {
+//           $or: [
+//             { srManager: assign },
+//             { manager: assign },
+//             { assistantManager: assign },
+//             { teamLead: assign },
+//             { agents: { $in: [assign] } },
+//           ],
+//         },
+//       ],
+//     });
+//     if (!team) return res.status(401).json("Team not found");
+
+//     const lds = await Lead.find({ _id: { $in: leads } });
+
+//     lds.forEach(async (lead) => {
+//       lead.team = team;
+//       lead.assign = assign;
+//       lead.status = "assign";
+//       lead.statusInfo = "";
+
+//       await lead.save();
+//     });
+
+//     const message = `${
+//       leads.length > 1 ? leads.length + " " + "New Leads" : "New Lead"
+//     } Assigned`;
+
+//     user.notifications.unshift({
+//       message,
+//       type: "Lead",
+//     });
+
+//     const updated = await Lead.updateMany(
+//       { _id: { $in: leads } },
+//       { $set: { team, assign, status: "assign", statusInfo: "" } }
+//     );
+
+//     if (team) {
+//       participents.push(team.srManager);
+//       participents.push(team.manager);
+//       participents.push(team.assistantManager);
+//       participents.push(team.teamLead);
+//     }
+//     //adding notification
+//     // leads.forEach(async (lead) => {
+//     //   user.notifications.unshift({
+//     //     message: `New Lead Assigned ${lead.clientName}`,
+//     //     type: "Lead",
+//     //     dataId: lead,
+//     //   });
+//     // });
+//     await user.save();
+
+//     //if you want multiple email then paste in loop
+//     const mailOptions = {
+//       from: process.env.SMTP_EMAIL, // Sender's email address
+//       to: user.email, // Recipient's email address
+//       subject: "AXP Connect",
+//       text: message,
+//     };
+//     if (connection) {
+//       connection.emit("Assign Lead", {
+//         type: "Lead",
+//         participents,
+//         actionBy: req.user._id,
+//         notifyUsers: [user._id],
+//         message,
+//       });
+//     }
+//     mailService(mailOptions);
+
+//     if (user.deviceId) {
+//       if (Expo.isExpoPushToken(user.deviceId)) {
+//         expo.sendPushNotificationsAsync([
+//           {
+//             to: user.deviceId,
+//             title: "Lead",
+//             body: message,
+//           },
+//         ]);
+//       }
+//     }
+
+//     res.status(200).json("Leads assigned successfully");
+//   } catch (err) {
+//     console.log(err);
+//     res.status(500).json("Internal server error");
+//   }
+// });
+
 router.put("/leadAssignById", verifyToken, async (req, res) => {
-  const { assign, srManager, leads } = req.body;
+  const { assign, leads } = req.body;
   const connection = socket.connection();
   const participents = [];
   const expo = new Expo();
 
   try {
-    const user = await User.findById(assign).select(
-      "name email notifications deviceId"
-    );
-    if (!user) return res.status(404).json("User not found");
+      const user = await User.findById(assign).select(
+                  "name email notifications deviceId"
+                );
+      if (!user) return res.status(404).json("User not found");
 
-    const team = await Team.findOne({
-      $and: [
-        { srManager },
-        {
-          $or: [
-            { srManager: assign },
-            { manager: assign },
-            { assistantManager: assign },
-            { teamLead: assign },
-            { agents: { $in: [assign] } },
-          ],
-        },
-      ],
-    });
-    if (!team) return res.status(401).json("Team not found");
-
-    const lds = await Lead.find({ _id: { $in: leads } });
-
-    lds.forEach(async (lead) => {
-      lead.team = team;
-      lead.assign = assign;
-      lead.status = "assign";
-      lead.statusInfo = "";
-
-      await lead.save();
-    });
-
-    const message = `${
-      leads.length > 1 ? leads.length + " " + "New Leads" : "New Lead"
-    } Assigned`;
-
-    user.notifications.unshift({
-      message,
-      type: "Lead",
-    });
-
-    const updated = await Lead.updateMany(
-      { _id: { $in: leads } },
-      { $set: { team, assign, status: "assign", statusInfo: "" } }
-    );
-
-    if (team) {
-      participents.push(team.srManager);
-      participents.push(team.manager);
-      participents.push(team.assistantManager);
-      participents.push(team.teamLead);
-    }
-    //adding notification
-    // leads.forEach(async (lead) => {
-    //   user.notifications.unshift({
-    //     message: `New Lead Assigned ${lead.clientName}`,
-    //     type: "Lead",
-    //     dataId: lead,
-    //   });
-    // });
-    await user.save();
-
-    //if you want multiple email then paste in loop
-    const mailOptions = {
-      from: process.env.SMTP_EMAIL, // Sender's email address
-      to: user.email, // Recipient's email address
-      subject: "AXP Connect",
-      text: message,
-    };
-    if (connection) {
-      connection.emit("Assign Lead", {
-        type: "Lead",
-        participents,
-        actionBy: req.user._id,
-        notifyUsers: [user._id],
-        message,
-      });
-    }
-    mailService(mailOptions);
-
-    if (user.deviceId) {
-      if (Expo.isExpoPushToken(user.deviceId)) {
-        expo.sendPushNotificationsAsync([
-          {
-            to: user.deviceId,
-            title: "Lead",
-            body: message,
-          },
-        ]);
+      if (user.role === "sup_admin" || user.role === "sub_admin") {
+          await assignLeads(user._id, leads);
+      } else {
+          const canAssignData = await checkInTeam(req.user, user._id);
+          if (!canAssignData.length>0) {
+              return res.status(401).json("You can only assign leads to users in the same team.");
+          }
+          await assignLeads(user._id, leads);
       }
-    }
 
-    res.status(200).json("Leads assigned successfully");
+      res.status(200).json("Leads assigned successfully");
   } catch (err) {
-    console.log(err);
-    res.status(500).json("Internal server error");
+      console.log(err);
+      res.status(500).json("Internal server error");
   }
 });
+
+async function assignLeads(assign, leads) {
+  const team = await Team.findOne({
+      $or: [
+          { srManager: assign },
+          { manager: assign },
+          { assistantManager: assign },
+          { teamLead: assign },
+          { agents: assign }
+      ]
+  });
+  if (!team) throw new Error("Team not found");
+
+  await Lead.updateMany(
+      { _id: { $in: leads } },
+      { $set: { team, assign, status: "assign", statusInfo: "" } }
+  );
+
+  const lds = await Lead.find({ _id: { $in: leads } });
+  const message = `${lds.length > 1 ? lds.length + " New Leads" : "New Leads"} Assigned`;
+
+  const user = await User.findById(assign).select("name email notifications deviceId");
+  if (!user) throw new Error("User not found");
+  user.notifications.unshift({ message, type: "Lead" });
+  await user.save();
+
+  const mailOptions = { from: process.env.SMTP_EMAIL, to: user.email, subject: "AXP Connect", text: message };
+  const connection = socket.connection();
+  if (connection) {
+      connection.emit("Assign Leads", { type: "Lead", participants: getTeamUsers(team), actionBy: req.user._id, notifyUsers: [user._id], message });
+  }
+  mailService(mailOptions);
+
+  const expo = new Expo();
+  if (user.deviceId && Expo.isExpoPushToken(user.deviceId)) {
+      expo.sendPushNotificationsAsync([{ to: user.deviceId, title: "leads", body: message }]);
+  }
+}
+// router.put("/leadAssignById", verifyToken, async (req, res) => {
+//   const { assign, leads } = req.body;
+//   const connection = socket.connection();
+//   const participents = [];
+//   const expo = new Expo();
+
+//   try {
+//     const user = await User.findById(assign).select(
+//       "name email notifications deviceId"
+//     );
+//     if (!user) return res.status(404).json("User not found");
+
+//     const team = await Team.findOne({
+//       $and: [
+//         { srManager },
+//         {
+//           $or: [
+//             { srManager: assign },
+//             { manager: assign },
+//             { assistantManager: assign },
+//             { teamLead: assign },
+//             { agents: { $in: [assign] } },
+//           ],
+//         },
+//       ],
+//     });
+//     if (!team) return res.status(401).json("Team not found");
+
+//     const lds = await Lead.find({ _id: { $in: leads } });
+
+//     lds.forEach(async (lead) => {
+//       lead.team = team;
+//       lead.assign = assign;
+//       lead.status = "assign";
+//       lead.statusInfo = "";
+
+//       await lead.save();
+//     });
+
+//     const message = `${
+//       leads.length > 1 ? leads.length + " " + "New Leads" : "New Lead"
+//     } Assigned`;
+
+//     user.notifications.unshift({
+//       message,
+//       type: "Lead",
+//     });
+
+//     const updated = await Lead.updateMany(
+//       { _id: { $in: leads } },
+//       { $set: { team, assign, status: "assign", statusInfo: "" } }
+//     );
+
+//     if (team) {
+//       participents.push(team.srManager);
+//       participents.push(team.manager);
+//       participents.push(team.assistantManager);
+//       participents.push(team.teamLead);
+//     }
+  
+//     await user.save();
+
+//     const mailOptions = {
+//       from: process.env.SMTP_EMAIL, // Sender's email address
+//       to: user.email, // Recipient's email address
+//       subject: "AXP Connect",
+//       text: message,
+//     };
+//     if (connection) {
+//       connection.emit("Assign Lead", {
+//         type: "Lead",
+//         participents,
+//         actionBy: req.user._id,
+//         notifyUsers: [user._id],
+//         message,
+//       });
+//     }
+//     mailService(mailOptions);
+
+//     if (user.deviceId) {
+//       if (Expo.isExpoPushToken(user.deviceId)) {
+//         expo.sendPushNotificationsAsync([
+//           {
+//             to: user.deviceId,
+//             title: "Lead",
+//             body: message,
+//           },
+//         ]);
+//       }
+//     }
+
+//     res.status(200).json("Leads assigned successfully");
+//   } catch (err) {
+//     console.log(err);
+//     res.status(500).json("Internal server error");
+//   }
+// });
+
 
 router.post("/deleteLeadsByIds", isSupAndSubAdmin, async (req, res) => {
   const connection = socket.connection();
