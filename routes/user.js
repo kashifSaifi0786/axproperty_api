@@ -48,7 +48,7 @@ router.post("/", isSupAndSubAdmin, async (req, res) => {
       from: process.env.SMTP_EMAIL, // Sender's email address
       to: email, // Recipient's email address
       subject: "AXP Connect",
-      text: `Your creadentials for login is email: ${email}, password: ${genPas}`,
+      text: `Your credentials for login is email: ${email}, password: ${genPas}`,
     };
     mailService(mailOptions);
 
