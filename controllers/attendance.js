@@ -203,7 +203,7 @@ const updateAttData = async () => {
     const officeStart = dayjs()
       .tz("Asia/Dubai")
       .set("hour", 9)
-      .set("minute", 45);
+      .set("minute", 46);
     const officeEnd = dayjs()
       .tz("Asia/Dubai")
       .set("hour", 18)
