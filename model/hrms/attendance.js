@@ -31,6 +31,7 @@ const attendanceSchema = new mongoose.Schema(
     remarks: {
       type: String,
     },
+    resolveRemarks: String,
     status: {
       type: String,
       enum: ["absent", "present", "halfDay", "leave"],

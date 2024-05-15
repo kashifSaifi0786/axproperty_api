@@ -16,6 +16,13 @@ const axios = require("axios");
 const { updateAttData } = require("../../controllers/attendance");
 const { getTeamUsers, checkInTeam } = require("../../controllers/common");
 
+const utc = require("dayjs/plugin/utc");
+const timezone = require("dayjs/plugin/timezone");
+
+//timezone update
+dayjs.extend(utc);
+dayjs.extend(timezone);
+
 let supSubAdmin = ["sup_admin", "sub_admin"];
 
 router.get("/", verifyToken, async (req, res) => {
@@ -133,8 +140,8 @@ router.get("/", verifyToken, async (req, res) => {
 });
 
 router.post("/remotePunch", verifyToken, async (req, res) => {
-  const startDate = dayjs(new Date()).startOf("day").toDate();
-  const endDate = dayjs(new Date()).endOf("day").toDate();
+  const startDate = dayjs(new Date()).tz("Asia/Dubai").startOf("day").toDate();
+  const endDate = dayjs(new Date()).tz("Asia/Dubai").endOf("day").toDate();
   let type = req.body.type || "punchIn";
   let developerId = req.body.developerId || "";
   let meetingId = req.body.meetingId || "";
@@ -167,6 +174,10 @@ router.post("/remotePunch", verifyToken, async (req, res) => {
       return res.status(403).json("Already Punched In");
 
     if (!att) {
+      const us = await User.findById(req.user._id).select(
+        "name lastName role email mobile"
+      );
+
       att = new Att({
         user: us._id,
         name: us.name,
@@ -217,9 +228,15 @@ router.post("/remotePunch", verifyToken, async (req, res) => {
     if (distance > 1000)
       return res.status(403).json("You are not in the range.");
 
-    const time = dayjs();
-    const officeStart = dayjs().set("hour", 11).set("minute", 16);
-    const officeEnd = dayjs().set("hour", 20).set("minute", 30);
+    const time = dayjs().tz("Asia/Dubai");
+    const officeStart = dayjs()
+      .tz("Asia/Dubai")
+      .set("hour", 9)
+      .set("minute", 45);
+    const officeEnd = dayjs()
+      .tz("Asia/Dubai")
+      .set("hour", 18)
+      .set("minute", 59);
 
     if (!att.punchedIn) {
       att.punchedIn = time.toDate();
@@ -232,26 +249,7 @@ router.post("/remotePunch", verifyToken, async (req, res) => {
         lng,
       };
       att.type = meetingType;
-      // att.status = time.hour() >= 12 ? "halfDay" : "present";
       att.status = officeStart.isAfter(time) ? "present" : "halfDay";
-
-      // const newAtt = new Att({
-      //   punchedInType: "remote",
-      //   punchedIn: new Date(),
-      //   status: "present",
-      //   user: req.user._id,
-      //   type: meetingType,
-      //   meetingTime,
-      //   self,
-      //   punchInMeetingLocation: meetingLocation,
-      //   punchInMeetingTime: meetingTime,
-      //   userLocation: {
-      //     lat,
-      //     lng,
-      //   },
-      // });
-
-      // await newAtt.save();
     } else {
       att.punchedOut = time.toDate();
       att.punchedOutType = "remote";
@@ -263,7 +261,7 @@ router.post("/remotePunch", verifyToken, async (req, res) => {
         lng,
       };
       if (time.isAfter(officeEnd)) {
-        att.status = officeStart.isAfter(time) ? "present" : "halfDay";
+        att.status = officeStart.isAfter(att.punchedIn) ? "present" : "halfDay";
       } else {
         //if he goes before time
         att.status =
@@ -295,21 +293,29 @@ router.get("/getDetailsById/:id", verifyToken, async (req, res) => {
 });
 
 router.post("/updateStatusById/:id", verifyToken, async (req, res) => {
-  const { status, remarks } = req.body;
+  const { status, remarks, punchedIn, punchedOut } = req.body;
   const today = dayjs().startOf("day");
 
   try {
     const att = await Att.findById(req.params.id);
     if (!att) return res.status(404).json("Record not found");
     if (today < att.createdAt)
-      return res.status(403).json("Todays attendance is unchangable");
+      return res.status(403).json("Today's attendance is unchangeable");
 
     att.issueDetails.changedBy = req.user._id;
     att.issueDetails.name = req.user.name;
     att.issueDetails.oldStatus = att.status;
     att.issueDetails.role = req.user.role;
-    // console.log('body', req.body)
-    att.remarks = remarks;
+    
+    if (punchedIn) {
+      att.punchedIn = dayjs(punchedIn).toDate();
+    }
+
+    if (punchedOut) {
+      att.punchedOut = dayjs(punchedOut).toDate();
+    }
+    
+    att.resolveRemarks = remarks;
     att.status = status;
     att.resolve = true;
 
@@ -323,6 +329,7 @@ router.post("/updateStatusById/:id", verifyToken, async (req, res) => {
     res.status(500).json("Internal server error");
   }
 });
+
 
 router.post("/issueRaiseById/:id", verifyToken, async (req, res) => {
   const { status, remarks } = req.body;
@@ -349,5 +356,33 @@ router.post("/issueRaiseById/:id", verifyToken, async (req, res) => {
     res.status(500).json("Internal server error");
   }
 });
+
+
+// router.post("/updatePunchTime/:id", async (req, res) => {
+//   const { punchedIn, punchedOut } = req.body;
+
+//   try {
+//     const id = req.params.id;
+//     const update = {
+//       $set: {
+//         punchedIn: dayjs(punchedIn).toDate(),
+//         punchedOut: dayjs(punchedOut).toDate()
+//       }
+//     };
+
+//     const updatedAtt = await Att.findOneAndUpdate({_id:id}, update, { new: true });
+
+//     if (!updatedAtt) {
+//       return res.status(404).json("Record not found");
+//     }
+
+//     return res.status(200).json({ data: updatedAtt, message: "Attendance updated successfully" });
+//   } catch (err) {
+//     console.log(err);
+//     res.status(500).json("Internal server error");
+//   }
+// });
+
+
 
 module.exports = router;

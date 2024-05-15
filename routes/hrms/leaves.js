@@ -640,6 +640,9 @@ router.get("/dashboardData", verifyToken, async (req, res) => {
           cancel: {
             $sum: { $cond: [{ $eq: ["$status", "cancel"] }, 1, 0] },
           },
+          forwarded: {
+            $sum: { $cond: [{ $eq: ["$status", "forwarded"] }, 1, 0] },
+          },
           // employeesOnLeave: {
           //   $sum: {
           //     $cond: [

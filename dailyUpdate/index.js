@@ -5,7 +5,7 @@ const User = require("../model/user");
 const mailService = require("../mailService");
 const { Expo } = require("expo-server-sdk");
 const dayjs = require("dayjs");
-const { updateAttData } = require("../controllers/attendance");
+const { updateAttData, deleteTodayAtt } = require("../controllers/attendance");
 
 const meetingsCheck = async () => {
   const expo = new Expo();
@@ -189,6 +189,7 @@ AX Property
 const leaveCredit = async () => {
   try {
     const sixMonthsAgo = dayjs().subtract(6, "month");
+    const oneYearsAgo = dayjs().subtract(1, "year");
     const onePointSixYearsAgo = dayjs()
       .subtract(1, "year")
       .subtract(6, "month");
@@ -219,29 +220,38 @@ const leaveCredit = async () => {
             dateOfJoining: {
               $lte: sixMonthsAgo.toDate(),
             },
-            lastLeaveCredit: {
-              $lte: sixMonthsAgo.toDate(),
-            },
-            totalLeaves: { $lt: 32 },
+            $or: [
+              {
+                lastLeaveCredit: {
+                  $lte: sixMonthsAgo.toDate(),
+                },
+              },
+              { lastLeaveCredit: { $exists: false } },
+            ],
+            // lastLeaveCredit: {
+            //   $lte: sixMonthsAgo.toDate(),
+            // },
+            totalLeaves: { $lt: 30 },
           },
           {
             dateOfJoining: {
               $lte: onePointSixYearsAgo.toDate(),
             },
             lastLeaveCredit: {
-              $lte: onePointSixYearsAgo.toDate(),
+              $lte: oneYearsAgo.toDate(),
             },
           },
         ],
       },
       {
         $set: {
-          totalLeaves: 32,
+          totalLeaves: 30,
           usedLeaves: 0,
           lastLeaveCredit: new Date(),
         },
       }
     );
+    console.log(yearlyUpdateUsers)
   } catch (err) {
     console.log(err);
   }
@@ -269,7 +279,8 @@ const sendPunchNotification = async () => {
 
 // cron.schedule("*/20 * * * * *", leaveCredit);
 cron.schedule("0 6 * * *", leaveCredit);
-cron.schedule("52 23 * * *", updateAttData);
+cron.schedule("30 9,23 * * *", updateAttData);
+cron.schedule("29 9 * * *", deleteTodayAtt);
 cron.schedule("0 10  * * *", meetingsCheck);
 cron.schedule("30 10,12,14,16,18 * * *", meetingUpdatingReminder);
 // cron.schedule("*/20 * * * * *", meetingUpdatingReminder);

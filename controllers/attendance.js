@@ -4,6 +4,12 @@ const Leave = require("../model/hrms/leaves");
 const { ToIsoTime } = require("../utils/commonMethod");
 const dayjs = require("dayjs");
 const axios = require("axios");
+const utc = require("dayjs/plugin/utc");
+const timezone = require("dayjs/plugin/timezone");
+
+//timezone update
+dayjs.extend(utc);
+dayjs.extend(timezone);
 
 // const updateAttData = async () => {
 //   const today = dayjs();
@@ -156,9 +162,19 @@ const axios = require("axios");
 //   }
 // };
 
+const deleteTodayAtt = async () => {
+  const startDate = dayjs(new Date()).tz("Asia/Dubai").startOf("day").toDate();
+
+  await Att.deleteMany({
+    createdAt: {
+      $gte: startDate,
+    },
+  });
+};
+
 const updateAttData = async () => {
-  const today = dayjs();
-  if (today.day() === 0 || today.day() === 6) return;
+  const today = dayjs().tz("Asia/Dubai");
+  // if (today.day() === 0 || today.day() === 6) return;
   //   const startDate = dayjs(new Date()).startOf("day").toDate();
 
   // await Att.deleteMany({
@@ -172,18 +188,30 @@ const updateAttData = async () => {
     const users = await User.find({
       empCode: { $ne: "", $exists: true },
       activeStatus: "onboard",
-    }).select("-notifications -password");
+    }).select("-notifications -password -hrmsNotifications");
 
-    const startDate = dayjs(new Date()).startOf("day").toDate();
+    const startDate = dayjs(new Date())
+      .tz("Asia/Dubai")
+      .startOf("day")
+      .toDate();
     const startDateDate = new Date(today).toISOString().split("T")[0];
     const endDateDate = new Date(today.add(1, "day"))
       .toISOString()
       .split("T")[0];
 
     //set 9 45 according to gst
-    const officeStart = dayjs().set("hour", 11).set("minute", 16);
-    const officeEnd = dayjs().set("hour", 20).set("minute", 30);
-    const endOfDay = dayjs().set("hour", 22).set("minute", 0);
+    const officeStart = dayjs()
+      .tz("Asia/Dubai")
+      .set("hour", 9)
+      .set("minute", 46);
+    const officeEnd = dayjs()
+      .tz("Asia/Dubai")
+      .set("hour", 18)
+      .set("minute", 59);
+    // const officeEnd = dayjs().set("hour", 20).set("minute", 30);
+
+    //last daytime after that one autoloop will be executed
+    const endOfDay = dayjs().tz("Asia/Dubai").set("hour", 22).set("minute", 0);
 
     const token = await getJWTToken();
 
@@ -199,7 +227,8 @@ const updateAttData = async () => {
           });
           if (!leave) {
             const { data: result } = await axios.get(
-              `${process.env["PUNCH_URL"]}/iclock/api/transctions/?page_size=${us.empCode}&emp_code=${us.empCode}&start_time=${startDateDate}&end_time=${endDateDate}`,
+              `${process.env["PUNCH_URL"]}/iclock/api/transctions/?page_size=500&emp_code=${us.empCode}&start_time=${startDateDate}&end_time=${endDateDate}`,
+              // `${process.env["PUNCH_URL"]}/iclock/api/transctions/?page_size=500&emp_code=39&start_time=2024-05-03&end_time=2024-05-04`,
               {
                 headers: {
                   Authorization: `JWT ${token}`,
@@ -207,6 +236,7 @@ const updateAttData = async () => {
               }
             );
             let dataLength = result?.data?.length;
+            // console.log("date", result.data);
 
             let att = await Att.findOne({
               user: us._id,
@@ -228,9 +258,7 @@ const updateAttData = async () => {
                 });
                 await att.save();
               }
-            }
-
-            if (dataLength > 0) {
+            } else if (dataLength > 0) {
               //first, last punch
               let firstPunch = result.data[0];
               let lastPunch =
@@ -251,7 +279,7 @@ const updateAttData = async () => {
                 });
               }
 
-              if (!att.punchedIn) {
+              if (!att.punchedIn || punchInIsoTime.isBefore(att.punchedIn)) {
                 att.punchedIn = punchInIsoTime.toISOString();
                 att.punchedInType = "office";
                 att.status = punchInIsoTime.isBefore(officeStart)
@@ -259,6 +287,18 @@ const updateAttData = async () => {
                   : "halfDay";
               }
 
+              // console.log("comming punch in", firstPunch.punch_time);
+              // console.log("punch in object", punchInIsoTime);
+              // console.log("punchin", punchInIsoTime.toDate());
+              // console.log("punch out", punchOutIsoTime.toDate());
+              // console.log("punch out", punchOutIsoTime);
+              // console.log("office start", officeStart.toDate());
+              // console.log("office end", officeEnd.toDate());
+              // console.log("office end", officeEnd);
+              // console.log("condition", punchOutIsoTime.isAfter(officeEnd));
+
+              // console.log("firstPunch", firstPunch);
+              // console.log("lastPunch", lastPunch);
               //if punchout data is present
               if (lastPunch) {
                 //if punchout data is not in record or data comming from punchin machine is lastest.
@@ -270,9 +310,11 @@ const updateAttData = async () => {
                   att.punchedOutType = "office";
                   delete att.punchOutMeetingLocation;
                   delete att.punchOutMeetingTime;
-
+                  // console.log("punch out", punchOutIsoTime.toDate().toLocaleString());
                   if (punchOutIsoTime.isAfter(officeEnd)) {
-                    att.status = punchInIsoTime.isBefore(officeStart)
+                    //bug resolve
+                    // att.status = punchInIsoTime.isBefore(officeStart)
+                    att.status = officeStart.isAfter(att.punchedIn)
                       ? "present"
                       : "halfDay";
                   } else {
@@ -286,12 +328,11 @@ const updateAttData = async () => {
               } else {
                 if (!att.punchedOut && endOfDay.isBefore(new Date())) {
                   att.status = "absent";
-                  delete att.punchedOut;
-                  delete att.punchedIn;
-                  delete att.punchedOutType;
-                  delete att.punchedInType;
                 }
               }
+              // console.log('user', us.name)
+              // console.log('data', result.data);
+              // console.log('att', att)
               await att.save();
             }
           } else {
@@ -343,4 +384,5 @@ const getJWTToken = async () => {
 
 module.exports = {
   updateAttData,
+  deleteTodayAtt
 };
