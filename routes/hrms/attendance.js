@@ -306,8 +306,6 @@ router.post("/updateStatusById/:id", verifyToken, async (req, res) => {
     att.issueDetails.name = req.user.name;
     att.issueDetails.oldStatus = att.status;
     att.issueDetails.role = req.user.role;
-    console.log('pucnjin', punchedIn)
-    console.log('pucnjout', punchedOut)
     
     if (punchedIn) {
       att.punchedIn = dayjs(punchedIn).toDate();
@@ -317,10 +315,10 @@ router.post("/updateStatusById/:id", verifyToken, async (req, res) => {
       att.punchedOut = dayjs(punchedOut).toDate();
     }
     
-    att.remarks = remarks;
+    att.resolveRemarks = remarks;
     att.status = status;
     att.resolve = true;
-console.log('att', att)
+
     await att.save();
 
     return res
