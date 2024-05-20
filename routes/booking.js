@@ -125,28 +125,7 @@ router.post(
         });
         let resolve = await Promise.all(uploadPromises);
         booking.paymentProofArr = resolve;
-
-        // try {
-        //   const uploadPromises = paymentProof.map(async (item) => {
-        //     const res = await uploadImage(item, {
-        //       folder: "Payment_Proof",
-        //     });
-        //     booking.paymentProofArr.push(res);
-        //   });
-
-        //   console.log("Upload promis", uploadPromises);
-        //   await Promise.all(uploadPromises);
-        // } catch (error) {
-        //   console.error("Error uploading payment proof:", error);
-        //   // Handle error appropriately
-        // }
       }
-      // if (paymentProof2 && paymentProof2[0]) {
-      //   const secure_url = await uploadImage(paymentProof2[0], {
-      //     folder: "Payment_Proof",
-      //   });
-      //   booking.paymentProof2 = secure_url;
-      // }
 
       if (otherDocs && otherDocs.length > 0) {
         const uploadPromises = otherDocs.map(async (item) => {
@@ -199,20 +178,6 @@ router.post(
       emails.push("ahilsaif573@gmail.com");
       console.log("meeting", meeting);
 
-      // let message = `Booking of ${meeting.lead.clientName} created by ${req.user.name}`;
-      //       let message = `Booking of ${meeting.lead.clientName} created by ${req.user.name}.
-
-      //  Project Name: ${booking.projectName}
-      //  Unit: ${booking.unit}
-      //  Area (SQFT): ${booking.areaSQFT}
-      //  Total: ${booking.total}
-      //  Type of Property: ${booking.typeOfProperty}
-      //  Payment Proof: ${booking.paymentProofArr}
-      //  Passport: ${booking.passport}
-      //  Passport Number: ${booking.passportNumber}
-      //  Booking Amount: ${booking.bookingAmount}
-      //  Other Documents: ${booking.otherDocs}
-      //   Remarks: ${booking.remarks} `;
       let message = `Booking of ${meeting.lead.clientName} created by ${req.user.name}.\n
 Project Name: ${booking.projectName}
 Unit: ${booking.unit}
@@ -536,14 +501,6 @@ router.post(
     try {
       const booking = await Booking.findById(req.params.id);
       if (!booking) return res.status(404).json("Booking not found");
-
-      // if (
-      //   (req.user.role !== "sup_admin" &&
-      //     req.user.role !== "sub_admin" &&
-      //     booking.createdBy.toString() !== req.user._id) ||
-      //   booking.status === "approved"
-      // )
-      //   return res.status(403).json("You are not allowed to do that");
 
       if (
         req.user.role === "sup_admin" ||
