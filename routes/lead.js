@@ -501,69 +501,89 @@ router.delete("/:id", isSupAndSubAdmin, async (req, res) => {
 // });
 
 router.put("/leadAssignById", verifyToken, async (req, res) => {
+  console.log("jdfskjfdsjfj", req.body);
   const { assign, leads } = req.body;
   const connection = socket.connection();
   const participents = [];
   const expo = new Expo();
 
   try {
-      const user = await User.findById(assign).select(
-                  "name email notifications deviceId"
-                );
-      if (!user) return res.status(404).json("User not found");
+    const user = await User.findById(assign).select(
+      "name email notifications deviceId"
+    );
+    if (!user) return res.status(404).json("User not found");
 
-      if (user.role === "sup_admin" || user.role === "sub_admin") {
-          await assignLeads(user._id, leads);
-      } else {
-          const canAssignData = await checkInTeam(req.user, user._id);
-          if (!canAssignData.length>0) {
-              return res.status(401).json("You can only assign leads to users in the same team.");
-          }
-          await assignLeads(user._id, leads);
+    if (user.role === "sup_admin" || user.role === "sub_admin") {
+      await assignLeads(user._id, leads);
+    } else {
+      const canAssignData = await checkInTeam(req.user, user._id);
+      if (!canAssignData.length > 0) {
+        return res
+          .status(401)
+          .json("You can only assign leads to users in the same team.");
       }
+      await assignLeads(user._id, leads);
+    }
 
-      res.status(200).json("Leads assigned successfully");
+    res.status(200).json("Leads assigned successfully");
   } catch (err) {
-      console.log(err);
-      res.status(500).json("Internal server error");
+    console.log(err);
+    res.status(500).json("Internal server error");
   }
 });
 
 async function assignLeads(assign, leads) {
   const team = await Team.findOne({
-      $or: [
-          { srManager: assign },
-          { manager: assign },
-          { assistantManager: assign },
-          { teamLead: assign },
-          { agents: assign }
-      ]
+    $or: [
+      { srManager: assign },
+      { manager: assign },
+      { assistantManager: assign },
+      { teamLead: assign },
+      { agents: assign },
+    ],
   });
   if (!team) throw new Error("Team not found");
 
   await Lead.updateMany(
-      { _id: { $in: leads } },
-      { $set: { team, assign, status: "assign", statusInfo: "" } }
+    { _id: { $in: leads } },
+    { $set: { team, assign, status: "assign", statusInfo: "" } }
   );
 
   const lds = await Lead.find({ _id: { $in: leads } });
-  const message = `${lds.length > 1 ? lds.length + " New Leads" : "New Leads"} Assigned`;
+  const message = `${
+    lds.length > 1 ? lds.length + " New Leads" : "New Leads"
+  } Assigned`;
 
-  const user = await User.findById(assign).select("name email notifications deviceId");
+  const user = await User.findById(assign).select(
+    "name email notifications deviceId"
+  );
   if (!user) throw new Error("User not found");
   user.notifications.unshift({ message, type: "Lead" });
   await user.save();
 
-  const mailOptions = { from: process.env.SMTP_EMAIL, to: user.email, subject: "AXP Connect", text: message };
+  const mailOptions = {
+    from: process.env.SMTP_EMAIL,
+    to: user.email,
+    subject: "AXP Connect",
+    text: message,
+  };
   const connection = socket.connection();
   if (connection) {
-      connection.emit("Assign Leads", { type: "Lead", participants: getTeamUsers(team), actionBy: req.user._id, notifyUsers: [user._id], message });
+    connection.emit("Assign Leads", {
+      type: "Lead",
+      participants: getTeamUsers(team),
+      actionBy: user._id,
+      notifyUsers: [user._id],
+      message,
+    });
   }
   mailService(mailOptions);
 
   const expo = new Expo();
   if (user.deviceId && Expo.isExpoPushToken(user.deviceId)) {
-      expo.sendPushNotificationsAsync([{ to: user.deviceId, title: "leads", body: message }]);
+    expo.sendPushNotificationsAsync([
+      { to: user.deviceId, title: "leads", body: message },
+    ]);
   }
 }
 // router.put("/leadAssignById", verifyToken, async (req, res) => {
@@ -625,7 +645,7 @@ async function assignLeads(assign, leads) {
 //       participents.push(team.assistantManager);
 //       participents.push(team.teamLead);
 //     }
-  
+
 //     await user.save();
 
 //     const mailOptions = {
@@ -663,7 +683,6 @@ async function assignLeads(assign, leads) {
 //     res.status(500).json("Internal server error");
 //   }
 // });
-
 
 router.post("/deleteLeadsByIds", isSupAndSubAdmin, async (req, res) => {
   const connection = socket.connection();
