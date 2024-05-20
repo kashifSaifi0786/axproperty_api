@@ -117,31 +117,13 @@ router.post("/", verifyToken, async (req, res) => {
   }
 });
 
-//create urgently so needs to recheck carefully
 router.get("/", verifyToken, async (req, res) => {
-  //query
-  // const sort = req.query.sort || "new"; //new
-  // const page = req.query.page || "all";
-  // const per_page = 20;
-
-  //pagination
-  // const skip = (page - 1) * per_page;
-  // const count = await Lead.countDocuments(); //count total items
-  // const pageCount = Math.ceil(count / per_page);
-  // const isNextPage = page != pageCount;
-  // const isPrevPage = page != 1;
-  // let count, pageCount, isNextPage, isPrevPage;
   let query = {};
 
   try {
     let lead = [];
 
     if (req.user.role === "sup_admin" || req.user.role === "sub_admin") {
-      // count = await Lead.countDocuments(query); //count total items
-      // pageCount = Math.ceil(count / per_page);
-      // isNextPage = page != pageCount;
-      // isPrevPage = page != 1;
-
       lead = await Lead.find(query)
         .sort({ updatedAt: -1 })
         // .limit(page === "all" ? null : per_page)
@@ -395,7 +377,8 @@ router.delete("/:id", isSupAndSubAdmin, async (req, res) => {
 });
 
 router.put("/leadAssignById", verifyToken, async (req, res) => {
-  const { assign, srManager, leads } = req.body;
+  console.log("jdfskjfdsjfj", req.body);
+  const { assign, leads } = req.body;
   const connection = socket.connection();
   const participents = [];
   const expo = new Expo();
@@ -406,91 +389,16 @@ router.put("/leadAssignById", verifyToken, async (req, res) => {
     );
     if (!user) return res.status(404).json("User not found");
 
-    const team = await Team.findOne({
-      $and: [
-        { srManager },
-        {
-          $or: [
-            { srManager: assign },
-            { manager: assign },
-            { assistantManager: assign },
-            { teamLead: assign },
-            { agents: { $in: [assign] } },
-          ],
-        },
-      ],
-    });
-    if (!team) return res.status(401).json("Team not found");
-
-    const lds = await Lead.find({ _id: { $in: leads } });
-
-    lds.forEach(async (lead) => {
-      lead.team = team;
-      lead.assign = assign;
-      lead.status = "assign";
-      lead.statusInfo = "";
-
-      await lead.save();
-    });
-
-    const message = `${
-      leads.length > 1 ? leads.length + " " + "New Leads" : "New Lead"
-    } Assigned`;
-
-    user.notifications.unshift({
-      message,
-      type: "Lead",
-    });
-
-    const updated = await Lead.updateMany(
-      { _id: { $in: leads } },
-      { $set: { team, assign, status: "assign", statusInfo: "" } }
-    );
-
-    if (team) {
-      participents.push(team.srManager);
-      participents.push(team.manager);
-      participents.push(team.assistantManager);
-      participents.push(team.teamLead);
-    }
-    //adding notification
-    // leads.forEach(async (lead) => {
-    //   user.notifications.unshift({
-    //     message: `New Lead Assigned ${lead.clientName}`,
-    //     type: "Lead",
-    //     dataId: lead,
-    //   });
-    // });
-    await user.save();
-
-    //if you want multiple email then paste in loop
-    const mailOptions = {
-      from: process.env.SMTP_EMAIL, // Sender's email address
-      to: user.email, // Recipient's email address
-      subject: "AXP Connect",
-      text: message,
-    };
-    if (connection) {
-      connection.emit("Assign Lead", {
-        type: "Lead",
-        participents,
-        actionBy: req.user._id,
-        notifyUsers: [user._id],
-        message,
-      });
-    }
-    mailService(mailOptions);
-
-    if (user.deviceId) {
-      if (Expo.isExpoPushToken(user.deviceId)) {
-        expo.sendPushNotificationsAsync([
-          {
-            to: user.deviceId,
-            title: "Lead",
-            body: message,
-          },
-        ]);
+    if (req.user.role === "sup_admin" || req.user.role === "sub_admin") {
+      await assignLeads(user._id, leads);
+    } else {
+      const canAssignData = await checkInTeam(req.user, user._id);
+      if (!canAssignData.length > 0) {
+        return res
+          .status(401)
+          .json("You can only assign leads to users in the same team.");
       }
+      await assignLeads(user._id, leads);
     }
 
     res.status(200).json("Leads assigned successfully");
@@ -499,6 +407,61 @@ router.put("/leadAssignById", verifyToken, async (req, res) => {
     res.status(500).json("Internal server error");
   }
 });
+
+async function assignLeads(assign, leads) {
+  const team = await Team.findOne({
+    $or: [
+      { srManager: assign },
+      { manager: assign },
+      { assistantManager: assign },
+      { teamLead: assign },
+      { agents: assign },
+    ],
+  });
+  if (!team) throw new Error("Team not found");
+
+  await Lead.updateMany(
+    { _id: { $in: leads } },
+    { $set: { team, assign, status: "assign", statusInfo: "" } }
+  );
+
+  const lds = await Lead.find({ _id: { $in: leads } });
+  const message = `${
+    lds.length > 1 ? lds.length + " New Leads" : "New Leads"
+  } Assigned`;
+
+  const user = await User.findById(assign).select(
+    "name email notifications deviceId"
+  );
+  if (!user) throw new Error("User not found");
+  user.notifications.unshift({ message, type: "Lead" });
+  await user.save();
+
+  const mailOptions = {
+    from: process.env.SMTP_EMAIL,
+    to: user.email,
+    subject: "AXP Connect",
+    text: message,
+  };
+  const connection = socket.connection();
+  if (connection) {
+    connection.emit("Assign Leads", {
+      type: "Lead",
+      participants: getTeamUsers(team),
+      actionBy: user._id,
+      notifyUsers: [user._id],
+      message,
+    });
+  }
+  mailService(mailOptions);
+
+  const expo = new Expo();
+  if (user.deviceId && Expo.isExpoPushToken(user.deviceId)) {
+    expo.sendPushNotificationsAsync([
+      { to: user.deviceId, title: "leads", body: message },
+    ]);
+  }
+}
 
 router.post("/deleteLeadsByIds", isSupAndSubAdmin, async (req, res) => {
   const connection = socket.connection();
@@ -957,345 +920,6 @@ router.post("/filterLeads", verifyToken, async (req, res) => {
     res.status(500).json("Internal Server Error");
   }
 });
-
-// router.post("/filterLeads", verifyToken, async (req, res) => {
-//   const {
-//     type,
-//     startDate,
-//     status,
-//     endDate,
-//     srManager,
-//     manager,
-//     assistantManager,
-//     teamLead,
-//     agent,
-//   } = req.body;
-//   const match = [];
-
-//   const cloneStartDate = startDate ? new Date(startDate) : new Date();
-//   const cloneEndDate = endDate ? new Date(endDate) : new Date();
-
-//   cloneStartDate.setHours(0, 0, 0, 0);
-//   cloneEndDate.setHours(23, 59, 59, 999);
-
-//   match.push({
-//     createdAt: {
-//       $gte: cloneStartDate,
-//       $lte: cloneEndDate,
-//     },
-//   });
-
-//   if (type) {
-//     match.push({ type });
-//   }
-//   if (status) {
-//     match.push({ status });
-//   }
-
-//   try {
-//     let lead = [];
-
-//     if (req.user.role === "sup_admin" || req.user.role === "sub_admin") {
-//       if (agent) {
-//         match.push({ assign: agent });
-//       } else if (teamLead) {
-//         match.push({ assign: teamLead });
-//       } else if (assistantManager) {
-//         match.push({ assign: assistantManager });
-//       } else if (manager) {
-//         match.push({ assign: manager });
-//       } else if (srManager) {
-//         match.push({ assign: srManager });
-//       }
-
-//       lead = await Lead.find({
-//         $and: match,
-//       })
-//         .populate("assign", "name role")
-//         .populate("team")
-//         .sort({ createdAt: -1 });
-//     } else if (req.user.role === "sr_manager") {
-//       const teams = await Team.find({ srManager: req.user._id });
-
-//       const usersInTeam = [];
-//       const userIds = [];
-
-//       usersInTeam.push(req.user._id);
-
-//       //itrate over teams and get unique users
-//       teams.forEach((team) => {
-//         if (team.manager && !usersInTeam.includes(team.manager)) {
-//           usersInTeam.push(team.manager.toString());
-//         }
-//         if (
-//           team.assistantManager &&
-//           !usersInTeam.includes(team.assistantManager)
-//         ) {
-//           usersInTeam.push(team.assistantManager.toString());
-//         }
-//         if (team.teamLead && !usersInTeam.includes(team.teamLead)) {
-//           usersInTeam.push(team.teamLead.toString());
-//         }
-//         team.agents.forEach((agent) => {
-//           if (agent && !usersInTeam.includes(agent)) {
-//             usersInTeam.push(agent.toString());
-//           }
-//         });
-//       });
-
-//       if (agent) {
-//         if (usersInTeam.includes(agent)) {
-//           userIds.push(agent);
-//         }
-//       } else if (teamLead) {
-//         if (usersInTeam.includes(teamLead)) {
-//           userIds.push(teamLead);
-//         }
-//       } else if (assistantManager) {
-//         if (usersInTeam.includes(assistantManager)) {
-//           userIds.push(assistantManager);
-//         }
-//       } else if (manager) {
-//         if (usersInTeam.includes(manager)) {
-//           userIds.push(manager);
-//         }
-//       } else {
-//         usersInTeam.forEach((user) => userIds.push(user));
-//       }
-//       match.push({
-//         assign: {
-//           $in: userIds,
-//         },
-//       });
-
-//       const teamSelfLeads = await Lead.find({
-//         $and: [...match, { self: true }],
-//       })
-//         .populate("assign", "name role")
-//         .sort({ createdAt: -1 });
-
-//       const nonSelfLeads = await Lead.find({
-//         $and: [...match, { self: false }],
-//       })
-//         .populate("team")
-//         .populate("assign", "name role")
-//         .sort({ createdAt: -1 });
-
-//       // const filtered = nonSelfLeads.filter((lead) => {
-//       //   if (lead.team && lead.team.srManager == req.user._id) {
-//       //     return lead;
-//       //   }
-//       // });
-
-//       lead = [...teamSelfLeads, ...nonSelfLeads];
-//     } else if (req.user.role === "manager") {
-//       const teams = await Team.find({
-//         manager: req.user._id,
-//       });
-
-//       const usersInTeam = [];
-//       const userIds = [];
-
-//       usersInTeam.push(req.user._id);
-
-//       //itrate over teams and get unique users
-//       teams.forEach((team) => {
-//         if (
-//           team.assistantManager &&
-//           !usersInTeam.includes(team.assistantManager)
-//         ) {
-//           usersInTeam.push(team.assistantManager.toString());
-//         }
-//         if (team.teamLead && !usersInTeam.includes(team.teamLead)) {
-//           usersInTeam.push(team.teamLead.toString());
-//         }
-//         team.agents.forEach((agent) => {
-//           if (agent && !usersInTeam.includes(agent)) {
-//             usersInTeam.push(agent.toString());
-//           }
-//         });
-//       });
-
-//       if (agent) {
-//         if (usersInTeam.includes(agent)) {
-//           userIds.push(agent);
-//         }
-//       } else if (teamLead) {
-//         if (usersInTeam.includes(teamLead)) {
-//           userIds.push(teamLead);
-//         }
-//       } else if (assistantManager) {
-//         if (usersInTeam.includes(assistantManager)) {
-//           userIds.push(assistantManager);
-//         }
-//       } else if (manager) {
-//         if (usersInTeam.includes(manager)) {
-//           userIds.push(manager);
-//         }
-//       } else {
-//         usersInTeam.forEach((user) => userIds.push(user));
-//       }
-
-//       match.push({
-//         assign: {
-//           $in: userIds,
-//         },
-//       });
-//       const selfLeads = await Lead.find({
-//         $and: [{ self: true }, { assign: req.user._id }],
-//       })
-//         .populate("assign", "name role")
-//         .sort({ createdAt: -1 });
-
-//       const nonSelfLeads = await Lead.find({
-//         $and: [...match, { self: false }],
-//       })
-//         .populate("team")
-//         .populate("assign", "name role")
-//         .sort({ createdAt: -1 });
-
-//       const modified = nonSelfLeads.map((lead) => {
-//         if (lead.assign && lead.assign._id == req.user._id) {
-//           return lead;
-//         } else {
-//           const { clientEmail, clientMobile, whatsapp, ...rest } = lead._doc;
-//           return rest;
-//         }
-//       });
-
-//       lead = [...selfLeads, ...modified];
-//     } else if (req.user.role === "assistant_manager") {
-//       const teams = await Team.find({
-//         assistantManager: req.user._id,
-//       });
-
-//       const usersInTeam = [];
-//       const userIds = [];
-
-//       usersInTeam.push(req.user._id);
-
-//       //itrate over teams and get unique users
-//       teams.forEach((team) => {
-//         if (team.teamLead && !usersInTeam.includes(team.teamLead)) {
-//           usersInTeam.push(team.teamLead.toString());
-//         }
-//         team.agents.forEach((agent) => {
-//           if (agent && !usersInTeam.includes(agent)) {
-//             usersInTeam.push(agent.toString());
-//           }
-//         });
-//       });
-
-//       if (agent) {
-//         if (usersInTeam.includes(agent)) {
-//           userIds.push(agent);
-//         }
-//       } else if (teamLead) {
-//         if (usersInTeam.includes(teamLead)) {
-//           userIds.push(teamLead);
-//         }
-//       } else {
-//         usersInTeam.forEach((user) => userIds.push(user));
-//       }
-
-//       match.push({
-//         assign: {
-//           $in: userIds,
-//         },
-//       });
-//       const selfLeads = await Lead.find({
-//         $and: [{ self: true }, { assign: req.user._id }],
-//       })
-//         .populate("assign", "name role")
-//         .sort({ createdAt: -1 });
-
-//       const nonSelfLeads = await Lead.find({
-//         $and: [...match, { self: false }],
-//       })
-//         .populate("team")
-//         .populate("assign", "name role")
-//         .sort({ createdAt: -1 });
-
-//       const modified = nonSelfLeads.map((lead) => {
-//         if (lead.assign && lead.assign._id == req.user._id) {
-//           return lead;
-//         } else {
-//           const { clientEmail, clientMobile, whatsapp, ...rest } = lead._doc;
-//           return rest;
-//         }
-//       });
-
-//       lead = [...selfLeads, ...modified];
-//     } else if (req.user.role === "team_lead") {
-//       const teams = await Team.find({
-//         teamLead: req.user._id,
-//       });
-
-//       const usersInTeam = [];
-//       const userIds = [];
-
-//       usersInTeam.push(req.user._id);
-
-//       //itrate over teams and get unique users
-//       teams.forEach((team) => {
-//         team.agents.forEach((agent) => {
-//           if (agent && !usersInTeam.includes(agent)) {
-//             usersInTeam.push(agent.toString());
-//           }
-//         });
-//       });
-
-//       if (agent) {
-//         if (usersInTeam.includes(agent)) {
-//           userIds.push(agent);
-//         }
-//       } else {
-//         usersInTeam.forEach((user) => userIds.push(user));
-//       }
-
-//       match.push({
-//         assign: {
-//           $in: userIds,
-//         },
-//       });
-//       const selfLeads = await Lead.find({
-//         $and: [{ self: true }, { assign: req.user._id }],
-//       })
-//         .populate("assign", "name role")
-//         .sort({ createdAt: -1 });
-
-//       const nonSelfLeads = await Lead.find({
-//         $and: [...match, { self: false }],
-//       })
-//         .populate("team")
-//         .populate("assign", "name role")
-//         .sort({ createdAt: -1 });
-
-//       const modified = nonSelfLeads.map((lead) => {
-//         if (lead.assign && lead.assign._id == req.user._id) {
-//           return lead;
-//         } else {
-//           const { clientEmail, clientMobile, whatsapp, ...rest } = lead._doc;
-//           return rest;
-//         }
-//       });
-
-//       lead = [...selfLeads, ...modified];
-//     } else if (req.user.role === "agent") {
-//       lead = await Lead.find({
-//         $and: [...match, { assign: req.user._id }],
-//       })
-//         .populate("team")
-//         .populate("assign", "name role")
-//         .sort({ createdAt: -1 });
-//     }
-
-//     res.status(200).json(lead);
-//   } catch (err) {
-//     console.log(err);
-//     res.status(500).json("Internal Server Error");
-//   }
-// });
 
 router.post("/updateCallLogById/:id", verifyToken, async (req, res) => {
   try {
