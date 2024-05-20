@@ -37,7 +37,9 @@ router.post(
     verifyToken,
   ],
   async (req, res) => {
+    console.log("hjkjkjkkj");
     const { data } = req.body;
+    console.log("req.body", req.body);
     const {
       paymentProofArr,
       otherDocs,
@@ -51,6 +53,7 @@ router.post(
       visa2,
     } = req.files;
     const parsedData = JSON.parse(data);
+    console.log("parsedData", parsedData);
     const connection = socket.connection();
     //users for notifications
     const notifyUsers = [];
@@ -155,7 +158,7 @@ router.post(
         let resolve = await Promise.all(uploadPromises);
         booking.otherDocs = resolve;
       }
-
+      console.log("booking", booking);
       if (passport && passport[0]) {
         const secure_url = await uploadImage(passport[0], {
           folder: "Passport",
@@ -189,12 +192,27 @@ router.post(
         booking.visa2 = secure_url;
       }
 
+      console.log("Booking aaya kya", booking);
       await booking.save();
 
       let emails = [];
       emails.push("ahilsaif573@gmail.com");
+      console.log("meeting", meeting);
 
-      let message = `Booking of ${meeting.lead.clientName} created by ${req.user.name}`;
+      // let message = `Booking of ${meeting.lead.clientName} created by ${req.user.name}`;
+      let message = `Booking of ${meeting.lead.clientName} created by ${req.user.name}.
+
+      Project Name: ${booking.projectName}
+      Unit: ${booking.unit}
+      Area (SQFT): ${booking.areaSQFT}
+      Total: ${booking.total}
+      Type of Property: ${booking.typeOfProperty}
+      Payment Proof: ${booking.paymentProofArr}
+      Passport: ${booking.passport}
+      Passport Number: ${booking.passportNumber}
+      Booking Amount: ${booking.bookingAmount}
+      Other Documents: ${booking.otherDocs}
+      Remarks: ${booking.remarks} `;
 
       users.forEach(async (user) => {
         emails.push(user.email);
