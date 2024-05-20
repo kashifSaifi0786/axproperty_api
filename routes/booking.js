@@ -200,19 +200,62 @@ router.post(
       console.log("meeting", meeting);
 
       // let message = `Booking of ${meeting.lead.clientName} created by ${req.user.name}`;
-      let message = `Booking of ${meeting.lead.clientName} created by ${req.user.name}.
+      //       let message = `Booking of ${meeting.lead.clientName} created by ${req.user.name}.
 
-      Project Name: ${booking.projectName}
-      Unit: ${booking.unit}
-      Area (SQFT): ${booking.areaSQFT}
-      Total: ${booking.total}
-      Type of Property: ${booking.typeOfProperty}
-      Payment Proof: ${booking.paymentProofArr}
-      Passport: ${booking.passport}
-      Passport Number: ${booking.passportNumber}
-      Booking Amount: ${booking.bookingAmount}
-      Other Documents: ${booking.otherDocs}
-      Remarks: ${booking.remarks} `;
+      //  Project Name: ${booking.projectName}
+      //  Unit: ${booking.unit}
+      //  Area (SQFT): ${booking.areaSQFT}
+      //  Total: ${booking.total}
+      //  Type of Property: ${booking.typeOfProperty}
+      //  Payment Proof: ${booking.paymentProofArr}
+      //  Passport: ${booking.passport}
+      //  Passport Number: ${booking.passportNumber}
+      //  Booking Amount: ${booking.bookingAmount}
+      //  Other Documents: ${booking.otherDocs}
+      //   Remarks: ${booking.remarks} `;
+      let message = `Booking of ${meeting.lead.clientName} created by ${req.user.name}.\n
+Project Name: ${booking.projectName}
+Unit: ${booking.unit}
+Area (SQFT): ${booking.areaSQFT}
+Remarks: ${booking.remarks}
+Total: ${booking.total}
+Type of Property: ${booking.typeOfProperty}
+`;
+
+      // Payment Proofs
+      if (booking.paymentProofArr && booking.paymentProofArr.length > 0) {
+        message += "\nPayment Proofs:\n";
+        booking.paymentProofArr.forEach((imagePath, index) => {
+          message += `\nPayment Proof ${index + 1}: ${imagePath}\n
+          `;
+        });
+      }
+
+      // Passport
+      if (booking.passport && booking.passport.length > 0) {
+        message += `\nPassport: ${booking.passport}\n
+        `;
+      }
+
+      // Passport2
+      if (booking.passport2 && booking.passport2.length > 0) {
+        message += `\nPassport2: ${booking.passport2}\n`;
+      }
+
+      // Other Documents
+      if (booking.otherDocs && booking.otherDocs.length > 0) {
+        message += "\nOther Documents:\n";
+        booking.otherDocs.forEach((imagePath, index) => {
+          message += `\nOther Documents ${index + 1}: ${imagePath}\n`;
+        });
+      }
+
+      // Booking Amount and Remarks
+      message += `Passport Number: ${booking.passportNumber}
+Booking Amount: ${booking.bookingAmount}
+Remarks: ${booking.remarks}`;
+
+      console.log(message);
 
       users.forEach(async (user) => {
         emails.push(user.email);
