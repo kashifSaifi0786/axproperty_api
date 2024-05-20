@@ -513,7 +513,7 @@ router.put("/leadAssignById", verifyToken, async (req, res) => {
     );
     if (!user) return res.status(404).json("User not found");
 
-    if (user.role === "sup_admin" || user.role === "sub_admin") {
+    if (req.user.role === "sup_admin" || req.user.role === "sub_admin") {
       await assignLeads(user._id, leads);
     } else {
       const canAssignData = await checkInTeam(req.user, user._id);
