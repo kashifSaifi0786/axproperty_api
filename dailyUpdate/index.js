@@ -284,6 +284,9 @@ cron.schedule("29 9 * * *", deleteTodayAtt);
 cron.schedule("0 10  * * *", meetingsCheck);
 cron.schedule("30 10,12,14,16,18 * * *", meetingUpdatingReminder);
 // cron.schedule("*/20 * * * * *", meetingUpdatingReminder);
-cron.schedule("0 11 * * *", testing);
+cron.schedule("36 16 * * *", testing, {
+  timezone: 'Asia/Kolkata'
+});
+// cron.schedule("36 16 * * *", testing);
 
 module.exports = cron;
