@@ -5,7 +5,7 @@ const User = require("../model/user");
 const mailService = require("../mailService");
 const { Expo } = require("expo-server-sdk");
 const dayjs = require("dayjs");
-const { updateAttData, deleteTodayAtt } = require("../controllers/attendance");
+const { updateAttData, deleteTodayAtt, testing } = require("../controllers/attendance");
 
 const meetingsCheck = async () => {
   const expo = new Expo();
@@ -284,5 +284,6 @@ cron.schedule("29 9 * * *", deleteTodayAtt);
 cron.schedule("0 10  * * *", meetingsCheck);
 cron.schedule("30 10,12,14,16,18 * * *", meetingUpdatingReminder);
 // cron.schedule("*/20 * * * * *", meetingUpdatingReminder);
+cron.schedule("* * * * *", testing);
 
 module.exports = cron;
