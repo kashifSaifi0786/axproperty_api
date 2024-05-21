@@ -290,6 +290,8 @@ cron.schedule("0 8,22 * * *", updateAttData, {
 cron.schedule("0 10  * * *", meetingsCheck);
 cron.schedule("30 10,12,14,16,18 * * *", meetingUpdatingReminder);
 // cron.schedule("*/20 * * * * *", meetingUpdatingReminder);
-cron.schedule("23 15 * * *", testing);
+cron.schedule("24 15 * * *", testing, {
+  timezone: "Asia/Dubai",
+});
 
 module.exports = cron;
