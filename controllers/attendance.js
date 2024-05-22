@@ -173,7 +173,7 @@ const deleteTodayAtt = async () => {
 };
 
 const updateAttData = async () => {
-  const today = dayjs().tz("Asia/Dubai").startOf('day')
+  const today = dayjs().tz("Asia/Dubai")
   // if (today.day() === 0 || today.day() === 6) return;
   //   const startDate = dayjs(new Date()).startOf("day").toDate();
 
@@ -211,10 +211,13 @@ const updateAttData = async () => {
     // const officeEnd = dayjs().set("hour", 20).set("minute", 30);
 
   console.log("startdatafa",startDateDate)
+  console.log('today',today.toDate());
   console.log('today',today.toDate().toLocaleString());
   console.log('today',today.toDate().getDate());
   console.log('today',today.toDate().getMonth());
   console.log('today',today.toDate().getFullYear());
+  console.log('start', startDate.toLocaleString());
+  console.log('start', startDate.toString());
 
     //last daytime after that one autoloop will be executed
     const endOfDay = dayjs().tz("Asia/Dubai").set("hour", 22).set("minute", 0);
