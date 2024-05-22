@@ -211,7 +211,10 @@ const updateAttData = async () => {
     // const officeEnd = dayjs().set("hour", 20).set("minute", 30);
 
   console.log("startdatafa",startDateDate)
-  console.log('today',today.toDate().toLocaleString());;    
+  console.log('today',today.toDate().toLocaleString());
+  console.log('today',today.toDate().getDate());
+  console.log('today',today.toDate().getMonth());
+  console.log('today',today.toDate().getFullYear());
 
     //last daytime after that one autoloop will be executed
     const endOfDay = dayjs().tz("Asia/Dubai").set("hour", 22).set("minute", 0);
