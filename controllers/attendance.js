@@ -385,7 +385,16 @@ const getJWTToken = async () => {
   }
 };
 
+const testing = () => {
+  const today = dayjs()
+  const dubai = dayjs().tz('Asia/Dubai');
+
+  console.log('localtoday',today.toDate().toLocaleString());
+  console.log('dubaitoday',dubai.toDate().toLocaleString());
+};
+
 module.exports = {
   updateAttData,
   deleteTodayAtt,
+  testing,,
 };
