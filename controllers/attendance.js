@@ -173,7 +173,7 @@ const deleteTodayAtt = async () => {
 };
 
 const updateAttData = async () => {
-  const today = dayjs().tz("Asia/Dubai");
+  const today = dayjs().tz("Asia/Dubai").startOf('day')
   // if (today.day() === 0 || today.day() === 6) return;
   //   const startDate = dayjs(new Date()).startOf("day").toDate();
 
