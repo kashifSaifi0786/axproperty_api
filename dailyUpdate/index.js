@@ -283,7 +283,10 @@ const sendPunchNotification = async () => {
 
 // cron.schedule("*/20 * * * * *", leaveCredit);
 cron.schedule("0 6 * * *", leaveCredit);
-cron.schedule("0 8,22 * * *", updateAttData, {
+cron.schedule("0 8 * * *", updateAttData, {
+  timezone: "Asia/Dubai",
+});
+cron.schedule("45 23 * * *", updateAttData, {
   timezone: "Asia/Dubai",
 });
 cron.schedule("59 7 * * *", deleteTodayAtt, {
