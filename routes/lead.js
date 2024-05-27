@@ -15,6 +15,27 @@ const { Expo } = require("expo-server-sdk");
 const { getTeamUsers, checkInTeam } = require("../controllers/common");
 let supSubAdmin = ["sup_admin", "sub_admin"];
 
+const commonGetLeadQuery = [
+  { $sort: { updatedAt: -1 } },
+  {
+    $lookup: {
+      from: "teams",
+      localField: "team",
+      foreignField: "_id",
+      as: "team",
+    },
+  },
+  {
+    $lookup: {
+      from: "users",
+      localField: "assign",
+      foreignField: "_id",
+      as: "assign",
+    },
+  },
+  { $unwind: { path: "$assign", preserveNullAndEmptyArrays: true } },
+];
+
 router.post("/", verifyToken, async (req, res) => {
   let lead;
   const connection = socket.connection();
@@ -462,31 +483,21 @@ router.post("/", verifyToken, async (req, res) => {
 //   }
 // });
 router.get("/", verifyToken, async (req, res) => {
-  try {
-    let query = [];
+  const search = req?.query?.search;
+  // const sort = req.query.sort || "";
+  const page = parseInt(req?.query?.page || 1);
+  const limit = parseInt(req.query.limit || 10);
 
-    console.log(req.user);
+  const skip = (page - 1) * limit;
+
+  try {
+    let match = [];
+    let query = [];
 
     if (supSubAdmin.includes(req.user.role)) {
       query = [
-        { $sort: { updatedAt: -1 } },
-        {
-          $lookup: {
-            from: "teams",
-            localField: "team",
-            foreignField: "_id",
-            as: "team",
-          },
-        },
-        {
-          $lookup: {
-            from: "users",
-            localField: "assign",
-            foreignField: "_id",
-            as: "assign",
-          },
-        },
-        { $unwind: { path: "$assign", preserveNullAndEmptyArrays: true } },
+        ...match,
+        ...commonGetLeadQuery,
         {
           $project: {
             _id: 1,
@@ -507,6 +518,48 @@ router.get("/", verifyToken, async (req, res) => {
               role: "$assign.role",
               customId: "$assign.customId",
             },
+          },
+        },
+        {
+          $facet: {
+            pagination: [
+              { $count: "totalItem" }, // count total documents
+              {
+                $addFields: {
+                  currentPage: page,
+                  limit: limit,
+                  totalPage: {
+                    $ceil: { $divide: ["$totalItem", limit] },
+                  },
+                  isNextPage: {
+                    $cond: {
+                      if: {
+                        $gt: [
+                          { $ceil: { $divide: ["$totalItem", limit] } },
+                          page,
+                        ],
+                      },
+                      then: true,
+                      else: false,
+                    },
+                  },
+                  isPrevPage: {
+                    $cond: {
+                      if: { $gt: [page, 1] },
+                      then: true,
+                      else: false,
+                    },
+                  },
+                },
+              },
+            ],
+            data: [{ $skip: skip }, { $limit: limit }],
+          },
+        },
+        {
+          $project: {
+            pagination: { $arrayElemAt: ["$pagination", 0] },
+            data: 1,
           },
         },
       ];
@@ -514,31 +567,15 @@ router.get("/", verifyToken, async (req, res) => {
       const ids = await getTeamUsers(req.user);
       ids.push(new mongoose.Types.ObjectId(req.user._id));
 
-      query = [
-        {
-          $match: {
-            assign: { $in: ids },
-          },
+      match.push({
+        $match: {
+          assign: { $in: ids },
         },
-        { $sort: { updatedAt: -1 } },
-        {
-          $lookup: {
-            from: "teams",
-            localField: "team",
-            foreignField: "_id",
-            as: "team",
-          },
-        },
-        {
-          $lookup: {
-            from: "users",
-            localField: "assign",
-            foreignField: "_id",
-            as: "assign",
-          },
-        },
+      });
 
-        { $unwind: { path: "$assign", preserveNullAndEmptyArrays: true } },
+      query = [
+        ...match,
+        ...commonGetLeadQuery,
         {
           $project: {
             _id: 1,
@@ -561,44 +598,70 @@ router.get("/", verifyToken, async (req, res) => {
             },
           },
         },
+        {
+          $facet: {
+            pagination: [
+              { $count: "totalItem" }, // count total documents
+              {
+                $addFields: {
+                  currentPage: page,
+                  limit: limit,
+                  totalPage: {
+                    $ceil: { $divide: ["$totalItem", limit] },
+                  },
+                  isNextPage: {
+                    $cond: {
+                      if: {
+                        $gt: [
+                          { $ceil: { $divide: ["$totalItem", limit] } },
+                          page,
+                        ],
+                      },
+                      then: true,
+                      else: false,
+                    },
+                  },
+                  isPrevPage: {
+                    $cond: {
+                      if: { $gt: [page, 1] },
+                      then: true,
+                      else: false,
+                    },
+                  },
+                },
+              },
+            ],
+            data: [{ $skip: skip }, { $limit: limit }],
+          },
+        },
+        {
+          $project: {
+            pagination: { $arrayElemAt: ["$pagination", 0] },
+            data: 1,
+          },
+        },
       ];
-      console.log("hii");
     } else {
       const ids = await getTeamUsers(req.user);
-      ids.push(req.user._id);
+      ids.push(new mongoose.Types.ObjectId(req.user._id));
+
+      match.push({
+        $match: {
+          $or: [
+            {
+              $and: [
+                { self: true },
+                { assign: new mongoose.Types.ObjectId(req.user._id) },
+              ],
+            },
+            { $and: [{ self: false }, { assign: { $in: ids } }] },
+          ],
+        },
+      });
 
       query = [
-        {
-          $match: {
-            $or: [
-              {
-                $and: [
-                  { self: true },
-                  { assign: new mongoose.Types.ObjectId(req.user._id) },
-                ],
-              },
-              { $and: [{ self: false }, { assign: { $in: ids } }] },
-            ],
-          },
-        },
-        { $sort: { updatedAt: -1 } },
-        {
-          $lookup: {
-            from: "teams",
-            localField: "team",
-            foreignField: "_id",
-            as: "team",
-          },
-        },
-        {
-          $lookup: {
-            from: "users",
-            localField: "assign",
-            foreignField: "_id",
-            as: "assign",
-          },
-        },
-        { $unwind: { path: "$assign", preserveNullAndEmptyArrays: true } },
+        ...match,
+        ...commonGetLeadQuery,
         {
           $project: {
             name: 1,
@@ -652,11 +715,54 @@ router.get("/", verifyToken, async (req, res) => {
             },
           },
         },
+        {
+          $facet: {
+            pagination: [
+              { $count: "totalItem" }, // count total documents
+              {
+                $addFields: {
+                  currentPage: page,
+                  limit: limit,
+                  totalPage: {
+                    $ceil: { $divide: ["$totalItem", limit] },
+                  },
+
+                  isNextPage: {
+                    $cond: {
+                      if: {
+                        $gt: [
+                          { $ceil: { $divide: ["$totalItems", limit] } },
+                          page,
+                        ],
+                      },
+                      then: true,
+                      else: false,
+                    },
+                  },
+                  isPrevPage: {
+                    $cond: {
+                      if: { $gt: [page, 1] },
+                      then: true,
+                      else: false,
+                    },
+                  },
+                },
+              },
+            ],
+            data: [{ $skip: skip }, { $limit: limit }],
+          },
+        },
+        {
+          $project: {
+            pagination: { $arrayElemAt: ["$pagination", 0] },
+            data: 1,
+          },
+        },
       ];
     }
 
     const lead = await Lead.aggregate(query);
-    res.status(200).json(lead);
+    res.status(200).json(lead[0] || {});
   } catch (err) {
     console.log("Error:", err);
     res.status(500).json("Internal Server Error");
