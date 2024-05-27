@@ -37,7 +37,9 @@ router.post(
     verifyToken,
   ],
   async (req, res) => {
+    console.log("hjkjkjkkj");
     const { data } = req.body;
+    console.log("req.body", req.body);
     const {
       paymentProofArr,
       otherDocs,
@@ -51,6 +53,7 @@ router.post(
       visa2,
     } = req.files;
     const parsedData = JSON.parse(data);
+    console.log("parsedData", parsedData);
     const connection = socket.connection();
     //users for notifications
     const notifyUsers = [];
@@ -122,28 +125,7 @@ router.post(
         });
         let resolve = await Promise.all(uploadPromises);
         booking.paymentProofArr = resolve;
-
-        // try {
-        //   const uploadPromises = paymentProof.map(async (item) => {
-        //     const res = await uploadImage(item, {
-        //       folder: "Payment_Proof",
-        //     });
-        //     booking.paymentProofArr.push(res);
-        //   });
-
-        //   console.log("Upload promis", uploadPromises);
-        //   await Promise.all(uploadPromises);
-        // } catch (error) {
-        //   console.error("Error uploading payment proof:", error);
-        //   // Handle error appropriately
-        // }
       }
-      // if (paymentProof2 && paymentProof2[0]) {
-      //   const secure_url = await uploadImage(paymentProof2[0], {
-      //     folder: "Payment_Proof",
-      //   });
-      //   booking.paymentProof2 = secure_url;
-      // }
 
       if (otherDocs && otherDocs.length > 0) {
         const uploadPromises = otherDocs.map(async (item) => {
@@ -155,7 +137,7 @@ router.post(
         let resolve = await Promise.all(uploadPromises);
         booking.otherDocs = resolve;
       }
-
+      console.log("booking", booking);
       if (passport && passport[0]) {
         const secure_url = await uploadImage(passport[0], {
           folder: "Passport",
@@ -189,12 +171,56 @@ router.post(
         booking.visa2 = secure_url;
       }
 
+      console.log("Booking aaya kya", booking);
       await booking.save();
 
       let emails = [];
       emails.push("ahilsaif573@gmail.com");
+      console.log("meeting", meeting);
 
-      let message = `Booking of ${meeting.lead.clientName} created by ${req.user.name}`;
+      let message = `Booking of ${meeting.lead.clientName} created by ${req.user.name}.\n
+Project Name: ${booking.projectName}
+Unit: ${booking.unit}
+Area (SQFT): ${booking.areaSQFT}
+Remarks: ${booking.remarks}
+Total: ${booking.total}
+Type of Property: ${booking.typeOfProperty}
+`;
+
+      // Payment Proofs
+      if (booking.paymentProofArr && booking.paymentProofArr.length > 0) {
+        message += "\nPayment Proofs:\n";
+        booking.paymentProofArr.forEach((imagePath, index) => {
+          message += `\nPayment Proof ${index + 1}: ${imagePath}\n
+          `;
+        });
+      }
+
+      // Passport
+      if (booking.passport && booking.passport.length > 0) {
+        message += `\nPassport: ${booking.passport}\n
+        `;
+      }
+
+      // Passport2
+      if (booking.passport2 && booking.passport2.length > 0) {
+        message += `\nPassport2: ${booking.passport2}\n`;
+      }
+
+      // Other Documents
+      if (booking.otherDocs && booking.otherDocs.length > 0) {
+        message += "\nOther Documents:\n";
+        booking.otherDocs.forEach((imagePath, index) => {
+          message += `\nOther Documents ${index + 1}: ${imagePath}\n`;
+        });
+      }
+
+      // Booking Amount and Remarks
+      message += `Passport Number: ${booking.passportNumber}
+Booking Amount: ${booking.bookingAmount}
+Remarks: ${booking.remarks}`;
+
+      console.log(message);
 
       users.forEach(async (user) => {
         emails.push(user.email);
@@ -475,14 +501,6 @@ router.post(
     try {
       const booking = await Booking.findById(req.params.id);
       if (!booking) return res.status(404).json("Booking not found");
-
-      // if (
-      //   (req.user.role !== "sup_admin" &&
-      //     req.user.role !== "sub_admin" &&
-      //     booking.createdBy.toString() !== req.user._id) ||
-      //   booking.status === "approved"
-      // )
-      //   return res.status(403).json("You are not allowed to do that");
 
       if (
         req.user.role === "sup_admin" ||

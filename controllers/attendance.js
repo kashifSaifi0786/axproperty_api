@@ -164,6 +164,9 @@ dayjs.extend(timezone);
 
 const deleteTodayAtt = async () => {
   const startDate = dayjs(new Date()).tz("Asia/Dubai").startOf("day").toDate();
+  console.log("Resetting Attendance");
+  console.log("resetting time", startDate.toLocaleString());
+  console.log("local time", new Date().toLocaleString());
 
   await Att.deleteMany({
     createdAt: {
@@ -173,7 +176,8 @@ const deleteTodayAtt = async () => {
 };
 
 const updateAttData = async () => {
-  const today = dayjs().tz("Asia/Dubai");
+  const today = dayjs().tz("Asia/Dubai").toDate();
+  const tomorrow = dayjs().tz("Asia/Dubai").add(1, "day").toDate();
   // if (today.day() === 0 || today.day() === 6) return;
   //   const startDate = dayjs(new Date()).startOf("day").toDate();
 
@@ -183,6 +187,7 @@ const updateAttData = async () => {
   //   }
   // })
 
+  // deleteTodayAtt()
   // return;
   try {
     const users = await User.find({
@@ -194,10 +199,13 @@ const updateAttData = async () => {
       .tz("Asia/Dubai")
       .startOf("day")
       .toDate();
-    const startDateDate = new Date(today).toISOString().split("T")[0];
-    const endDateDate = new Date(today.add(1, "day"))
-      .toISOString()
-      .split("T")[0];
+    // const startDateDate = new Date(today).toISOString().split("T")[0];
+    const startDateDate = `${today.getFullYear()}-${
+      today.getMonth() + 1
+    }-${today.getDate()}`;
+    const endDateDate = `${tomorrow.getFullYear()}-${
+      tomorrow.getMonth() + 1
+    }-${tomorrow.getDate()}`;
 
     //set 9 45 according to gst
     const officeStart = dayjs()
@@ -211,7 +219,7 @@ const updateAttData = async () => {
     // const officeEnd = dayjs().set("hour", 20).set("minute", 30);
 
     //last daytime after that one autoloop will be executed
-    const endOfDay = dayjs().tz("Asia/Dubai").set("hour", 22).set("minute", 0);
+    const endOfDay = dayjs().tz("Asia/Dubai").set("hour", 23).set("minute", 0);
 
     const token = await getJWTToken();
 
@@ -382,7 +390,16 @@ const getJWTToken = async () => {
   }
 };
 
+const testing = () => {
+  const today = dayjs();
+  const dubai = dayjs().tz("Asia/Dubai");
+
+  console.log("localtoday", today.toDate().toLocaleString());
+  console.log("dubaitoday", dubai.toDate().toLocaleString());
+};
+
 module.exports = {
   updateAttData,
-  deleteTodayAtt
+  deleteTodayAtt,
+  testing,
 };
