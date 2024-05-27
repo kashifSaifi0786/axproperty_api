@@ -118,267 +118,608 @@ router.post("/", verifyToken, async (req, res) => {
 });
 
 //create urgently so needs to recheck carefully
-router.get("/", verifyToken, async (req, res) => {
-  //query
-  // const sort = req.query.sort || "new"; //new
-  // const page = req.query.page || "all";
-  // const per_page = 20;
+// router.get("/", verifyToken, async (req, res) => {
+//   //query
+//   // const sort = req.query.sort || "new"; //new
+//   // const page = req.query.page || "all";
+//   // const per_page = 20;
 
-  //pagination
-  // const skip = (page - 1) * per_page;
-  // const count = await Lead.countDocuments(); //count total items
-  // const pageCount = Math.ceil(count / per_page);
-  // const isNextPage = page != pageCount;
-  // const isPrevPage = page != 1;
-  // let count, pageCount, isNextPage, isPrevPage;
+//   //pagination
+//   // const skip = (page - 1) * per_page;
+//   // const count = await Lead.countDocuments(); //count total items
+//   // const pageCount = Math.ceil(count / per_page);
+//   // const isNextPage = page != pageCount;
+//   // const isPrevPage = page != 1;
+//   // let count, pageCount, isNextPage, isPrevPage;
+//   let query = {};
+
+//   try {
+//     let lead = [];
+
+//     if (req.user.role === "sup_admin" || req.user.role === "sub_admin") {
+//       // count = await Lead.countDocuments(query); //count total items
+//       // pageCount = Math.ceil(count / per_page);
+//       // isNextPage = page != pageCount;
+//       // isPrevPage = page != 1;
+
+//       lead = await Lead.find(query)
+//         .sort({ updatedAt: -1 })
+//         // .limit(page === "all" ? null : per_page)
+//         // .skip(page === "all" ? null : skip)
+//         .populate("assign", "name role")
+//         .populate("team");
+//     } else if (req.user.role === "sr_manager") {
+//       // const teams = await Team.find({ srManager: req.user._id });
+
+//       // const ids = [];
+//       // ids.push(req.user._id);
+
+//       // teams.forEach((team) => {
+//       //   if (!ids.includes(team.manager)) {
+//       //     ids.push(team.manager);
+//       //   }
+//       //   if (!ids.includes(team.assistantManager)) {
+//       //     ids.push(team.assistantManager);
+//       //   }
+//       //   if (!ids.includes(team.teamLead)) {
+//       //     ids.push(team.teamLead);
+//       //   }
+//       //   if (team.agents && team.agents.length > 0) {
+//       //     team.agents.forEach((ag) => {
+//       //       ids.push(ag);
+//       //     });
+//       //   }
+//       // });
+
+//       const ids = await getTeamUsers(req.user);
+//       ids.push(req.user._id);
+
+//       query = {
+//         ...{
+//           assign: {
+//             $in: ids,
+//           },
+//         },
+//       };
+
+//       // count = await Lead.countDocuments(query); //count total items
+//       // pageCount = Math.ceil(count / per_page);
+//       // isNextPage = page != pageCount;
+//       // isPrevPage = page != 1;
+
+//       lead = await Lead.find(query)
+//         .sort({ updatedAt: -1 })
+//         // .limit(page === "all" ? null : per_page)
+//         // .skip(page === "all" ? null : skip)
+//         .populate("team")
+//         .populate("assign", "name role");
+//     }
+//     // else if (req.user.role === "manager") {
+//     //   // const teams = await Team.find({ manager: req.user._id });
+
+//     //   // const ids = [];
+//     //   // ids.push(req.user._id);
+
+//     //   // teams.forEach((team) => {
+//     //   //   if (!ids.includes(team.assistantManager)) {
+//     //   //     ids.push(team.assistantManager);
+//     //   //   }
+//     //   //   if (!ids.includes(team.teamLead)) {
+//     //   //     ids.push(team.teamLead);
+//     //   //   }
+//     //   //   if (team.agents && team.agents.length > 0) {
+//     //   //     team.agents.forEach((ag) => {
+//     //   //       ids.push(ag);
+//     //   //     });
+//     //   //   }
+//     //   // });
+//     //   const ids = await getTeamUsers(req.user);
+//     //   ids.push(req.user._id);
+
+//     //   query = {
+//     //     ...{
+//     //       $or: [
+//     //         {
+//     //           $and: [{ self: true }, { assign: req.user._id }],
+//     //         },
+//     //         {
+//     //           $and: [{ self: false }, { assign: { $in: ids } }],
+//     //         },
+//     //       ],
+//     //     },
+//     //   };
+
+//     //   // count = await Lead.countDocuments(query); //count total items
+//     //   // pageCount = Math.ceil(count / per_page);
+//     //   // isNextPage = page != pageCount;
+//     //   // isPrevPage = page != 1;
+
+//     //   const leads = await Lead.find(query)
+//     //     .sort({ updatedAt: -1 })
+//     //     // .limit(page === "all" ? null : per_page)
+//     //     // .skip(page === "all" ? null : skip)
+//     //     .populate("team")
+//     //     .populate("assign", "name role");
+
+//     //   lead = leads.map((lead) => {
+//     //     if (lead.assign && lead.assign._id == req.user._id) {
+//     //       return lead;
+//     //     } else {
+//     //       const { clientEmail, clientMobile, whatsapp, ...rest } = lead._doc;
+//     //       return rest;
+//     //     }
+//     //   });
+//     // }
+//     else if (req.user.role === "manager") {
+//       const ids = await getTeamUsers(req.user);
+//       ids.push(req.user._id);
+
+//       const query = {
+//         $or: [
+//           {
+//             $and: [{ self: true }, { assign: req.user._id }],
+//           },
+//           {
+//             $and: [{ self: false }, { assign: { $in: ids } }],
+//           },
+//         ],
+//       };
+
+//       const leads = await Lead.aggregate([
+//         { $match: query },
+//         {
+//           $lookup: {
+//             from: "teams", // Assuming the "team" collection is called "teams"
+//             localField: "team",
+//             foreignField: "_id",
+//             as: "team",
+//           },
+//         },
+//         { $unwind: { path: "$team", preserveNullAndEmptyArrays: true } },
+//         {
+//           $lookup: {
+//             from: "users",
+//             localField: "assign",
+//             foreignField: "_id",
+//             as: "assign",
+//           },
+//         },
+//         { $unwind: { path: "$assign", preserveNullAndEmptyArrays: true } },
+//         {
+//           $sort: { updatedAt: -1 },
+//         },
+//         {
+//           $addFields: {
+//             clientEmail: {
+//               $cond: {
+//                 if: { $eq: ["$assign._id", req.user._id] },
+//                 then: "$clientEmail",
+//                 else: null,
+//               },
+//             },
+//             clientMobile: {
+//               $cond: {
+//                 if: { $eq: ["$assign._id", req.user._id] },
+//                 then: "$clientMobile",
+//                 else: null,
+//               },
+//             },
+//             whatsapp: {
+//               $cond: {
+//                 if: { $eq: ["$assign._id", req.user._id] },
+//                 then: "$whatsapp",
+//                 else: null,
+//               },
+//             },
+//           },
+//         },
+//         {
+//           $project: {
+//             clientEmail: 1,
+//             clientMobile: 1,
+//             whatsapp: 1,
+//             team: 1,
+//             assign: {
+//               name: 1,
+//               role: 1,
+//             },
+//           },
+//         },
+//       ]);
+//     } else if (req.user.role === "assistant_manager") {
+//       // const teams = await Team.find({ assistantManager: req.user._id });
+
+//       // const ids = [];
+//       // ids.push(req.user._id);
+
+//       // teams.forEach((team) => {
+//       //   if (!ids.includes(team.teamLead)) {
+//       //     ids.push(team.teamLead);
+//       //   }
+//       //   if (team.agents && team.agents.length > 0) {
+//       //     team.agents.forEach((ag) => {
+//       //       ids.push(ag);
+//       //     });
+//       //   }
+//       // });
+//       const ids = await getTeamUsers(req.user);
+//       ids.push(req.user._id);
+
+//       query = {
+//         ...{
+//           $or: [
+//             {
+//               $and: [{ self: true }, { assign: req.user._id }],
+//             },
+//             {
+//               $and: [{ self: false }, { assign: { $in: ids } }],
+//             },
+//           ],
+//         },
+//       };
+
+//       // count = await Lead.countDocuments(query); //count total items
+//       // pageCount = Math.ceil(count / per_page);
+//       // isNextPage = page != pageCount;
+//       // isPrevPage = page != 1;
+
+//       const leads = await Lead.find(query)
+//         .sort({ updatedAt: -1 })
+//         // .limit(page === "all" ? null : per_page)
+//         // .skip(page === "all" ? null : skip)
+//         .populate("team")
+//         .populate("assign", "name role");
+
+//       lead = leads.map((lead) => {
+//         if (lead.assign && lead.assign._id == req.user._id) {
+//           return lead;
+//         } else {
+//           const { clientEmail, clientMobile, whatsapp, ...rest } = lead._doc;
+//           return rest;
+//         }
+//       });
+//     } else if (req.user.role === "team_lead") {
+//       // const teams = await Team.find({ teamLead: req.user._id });
+
+//       // const ids = [];
+//       // ids.push(req.user._id);
+
+//       // teams.forEach((team) => {
+//       //   if (team.agents && team.agents.length > 0) {
+//       //     team.agents.forEach((ag) => {
+//       //       ids.push(ag);
+//       //     });
+//       //   }
+//       // });
+//       const ids = await getTeamUsers(req.user);
+//       ids.push(req.user._id);
+
+//       query = {
+//         ...{
+//           $or: [
+//             {
+//               $and: [{ self: true }, { assign: req.user._id }],
+//             },
+//             {
+//               $and: [{ self: false }, { assign: { $in: ids } }],
+//             },
+//           ],
+//         },
+//       };
+
+//       // count = await Lead.countDocuments(query); //count total items
+//       // pageCount = Math.ceil(count / per_page);
+//       // isNextPage = page != pageCount;
+//       // isPrevPage = page != 1;
+
+//       const leads = await Lead.find(query)
+//         .sort({ updatedAt: -1 })
+//         // .limit(page === "all" ? null : per_page)
+//         // .skip(page === "all" ? null : skip)
+//         .populate("team")
+//         .populate("assign", "name role");
+
+//       lead = leads.map((lead) => {
+//         if (lead.assign && lead.assign._id == req.user._id) {
+//           return lead;
+//         } else {
+//           const { clientEmail, clientMobile, whatsapp, ...rest } = lead._doc;
+//           return rest;
+//         }
+//       });
+//     } else if (req.user.role === "agent") {
+//       // count = await Lead.countDocuments({ assign: req.user._id }); //count total items
+//       // pageCount = Math.ceil(count / per_page);
+//       // isNextPage = page != pageCount;
+//       // isPrevPage = page != 1;
+
+//       lead = await Lead.find({ assign: req.user._id })
+//         .sort({ updatedAt: -1 })
+//         // .limit(page === "all" ? null : per_page)
+//         // .skip(page === "all" ? null : skip)
+//         .populate("team")
+//         .populate("assign", "name role");
+//     }
+
+//     // res.status(200).json({
+//     //   ...(page !== "all" && {
+//     //     pagination: {
+//     //       isNextPage,
+//     //       isPrevPage,
+//     //       currentPage: page,
+//     //       totalPage: pageCount,
+//     //       per_page,
+//     //       totalItem: count,
+//     //     },
+//     //   }),
+//     //   leads: lead,
+//     // });
+//     res.status(200).json(lead);
+//   } catch (err) {
+//     console.log(err);
+//     res.status(500).json("Internal Server Error");
+//   }
+// });
+router.get("/", verifyToken, async (req, res) => {
   let query = {};
 
   try {
     let lead = [];
 
     if (req.user.role === "sup_admin" || req.user.role === "sub_admin") {
-      // count = await Lead.countDocuments(query); //count total items
-      // pageCount = Math.ceil(count / per_page);
-      // isNextPage = page != pageCount;
-      // isPrevPage = page != 1;
-
       lead = await Lead.find(query)
         .sort({ updatedAt: -1 })
-        // .limit(page === "all" ? null : per_page)
-        // .skip(page === "all" ? null : skip)
         .populate("assign", "name role")
         .populate("team");
     } else if (req.user.role === "sr_manager") {
-      // const teams = await Team.find({ srManager: req.user._id });
-
-      // const ids = [];
-      // ids.push(req.user._id);
-
-      // teams.forEach((team) => {
-      //   if (!ids.includes(team.manager)) {
-      //     ids.push(team.manager);
-      //   }
-      //   if (!ids.includes(team.assistantManager)) {
-      //     ids.push(team.assistantManager);
-      //   }
-      //   if (!ids.includes(team.teamLead)) {
-      //     ids.push(team.teamLead);
-      //   }
-      //   if (team.agents && team.agents.length > 0) {
-      //     team.agents.forEach((ag) => {
-      //       ids.push(ag);
-      //     });
-      //   }
-      // });
-
       const ids = await getTeamUsers(req.user);
+      console.log("Team users' IDs for sr_manager:", ids);
       ids.push(req.user._id);
 
       query = {
-        ...{
-          assign: {
-            $in: ids,
-          },
+        assign: {
+          $in: ids,
         },
       };
-
-      // count = await Lead.countDocuments(query); //count total items
-      // pageCount = Math.ceil(count / per_page);
-      // isNextPage = page != pageCount;
-      // isPrevPage = page != 1;
-
       lead = await Lead.find(query)
         .sort({ updatedAt: -1 })
-        // .limit(page === "all" ? null : per_page)
-        // .skip(page === "all" ? null : skip)
         .populate("team")
         .populate("assign", "name role");
     } else if (req.user.role === "manager") {
-      // const teams = await Team.find({ manager: req.user._id });
-
-      // const ids = [];
-      // ids.push(req.user._id);
-
-      // teams.forEach((team) => {
-      //   if (!ids.includes(team.assistantManager)) {
-      //     ids.push(team.assistantManager);
-      //   }
-      //   if (!ids.includes(team.teamLead)) {
-      //     ids.push(team.teamLead);
-      //   }
-      //   if (team.agents && team.agents.length > 0) {
-      //     team.agents.forEach((ag) => {
-      //       ids.push(ag);
-      //     });
-      //   }
-      // });
       const ids = await getTeamUsers(req.user);
+      console.log("Team users' IDs for manager:", ids);
       ids.push(req.user._id);
 
       query = {
-        ...{
-          $or: [
-            {
-              $and: [{ self: true }, { assign: req.user._id }],
-            },
-            {
-              $and: [{ self: false }, { assign: { $in: ids } }],
-            },
-          ],
-        },
+        $or: [
+          {
+            $and: [{ self: true }, { assign: req.user._id }],
+          },
+          {
+            $and: [{ self: false }, { assign: { $in: ids } }],
+          },
+        ],
       };
 
-      // count = await Lead.countDocuments(query); //count total items
-      // pageCount = Math.ceil(count / per_page);
-      // isNextPage = page != pageCount;
-      // isPrevPage = page != 1;
-
-      const leads = await Lead.find(query)
-        .sort({ updatedAt: -1 })
-        // .limit(page === "all" ? null : per_page)
-        // .skip(page === "all" ? null : skip)
-        .populate("team")
-        .populate("assign", "name role");
-
-      lead = leads.map((lead) => {
-        if (lead.assign && lead.assign._id == req.user._id) {
-          return lead;
-        } else {
-          const { clientEmail, clientMobile, whatsapp, ...rest } = lead._doc;
-          return rest;
-        }
-      });
+      lead = await Lead.aggregate([
+        { $match: query },
+        { $sort: { updatedAt: -1 } },
+        {
+          $lookup: {
+            from: "teams",
+            localField: "team",
+            foreignField: "_id",
+            as: "team",
+          },
+        },
+        {
+          $lookup: {
+            from: "users",
+            localField: "assign",
+            foreignField: "_id",
+            as: "assign",
+          },
+        },
+        { $unwind: { path: "$assign", preserveNullAndEmptyArrays: true } },
+        {
+          $project: {
+            name: 1,
+            clientName: 1,
+            clientEmail: {
+              $cond: {
+                if: { $eq: ["$assign._id", req.user._id] },
+                then: "$clientEmail",
+                else: null,
+              },
+            },
+            clientMobile: {
+              $cond: {
+                if: { $eq: ["$assign._id", req.user._id] },
+                then: "$clientMobile",
+                else: null,
+              },
+            },
+            whatsapp: {
+              $cond: {
+                if: { $eq: ["$assign._id", req.user._id] },
+                then: "$whatsapp",
+                else: null,
+              },
+            },
+            status: 1,
+            type: 1,
+            callLogs: 1,
+            createdAt: 1,
+            updatedAt: 1,
+            team: 1,
+            assign: {
+              _id: 1,
+              name: 1,
+              role: 1,
+            },
+          },
+        },
+      ]);
     } else if (req.user.role === "assistant_manager") {
-      // const teams = await Team.find({ assistantManager: req.user._id });
-
-      // const ids = [];
-      // ids.push(req.user._id);
-
-      // teams.forEach((team) => {
-      //   if (!ids.includes(team.teamLead)) {
-      //     ids.push(team.teamLead);
-      //   }
-      //   if (team.agents && team.agents.length > 0) {
-      //     team.agents.forEach((ag) => {
-      //       ids.push(ag);
-      //     });
-      //   }
-      // });
       const ids = await getTeamUsers(req.user);
       ids.push(req.user._id);
 
       query = {
-        ...{
-          $or: [
-            {
-              $and: [{ self: true }, { assign: req.user._id }],
-            },
-            {
-              $and: [{ self: false }, { assign: { $in: ids } }],
-            },
-          ],
-        },
+        $or: [
+          {
+            $and: [{ self: true }, { assign: req.user._id }],
+          },
+          {
+            $and: [{ self: false }, { assign: { $in: ids } }],
+          },
+        ],
       };
 
-      // count = await Lead.countDocuments(query); //count total items
-      // pageCount = Math.ceil(count / per_page);
-      // isNextPage = page != pageCount;
-      // isPrevPage = page != 1;
+      lead = await Lead.aggregate([
+        { $match: query },
+        { $sort: { updatedAt: -1 } },
+        {
+          $lookup: {
+            from: "teams",
+            localField: "team",
+            foreignField: "_id",
+            as: "team",
+          },
+        },
+        {
+          $lookup: {
+            from: "users",
+            localField: "assign",
+            foreignField: "_id",
+            as: "assign",
+          },
+        },
+        { $unwind: { path: "$assign", preserveNullAndEmptyArrays: true } },
 
-      const leads = await Lead.find(query)
-        .sort({ updatedAt: -1 })
-        // .limit(page === "all" ? null : per_page)
-        // .skip(page === "all" ? null : skip)
-        .populate("team")
-        .populate("assign", "name role");
-
-      lead = leads.map((lead) => {
-        if (lead.assign && lead.assign._id == req.user._id) {
-          return lead;
-        } else {
-          const { clientEmail, clientMobile, whatsapp, ...rest } = lead._doc;
-          return rest;
-        }
-      });
+        {
+          $project: {
+            name: 1,
+            clientName: 1,
+            clientEmail: {
+              $cond: {
+                if: { $eq: ["$assign._id", req.user._id] },
+                then: "$clientEmail",
+                else: null,
+              },
+            },
+            clientMobile: {
+              $cond: {
+                if: { $eq: ["$assign._id", req.user._id] },
+                then: "$clientMobile",
+                else: null,
+              },
+            },
+            whatsapp: {
+              $cond: {
+                if: { $eq: ["$assign._id", req.user._id] },
+                then: "$whatsapp",
+                else: null,
+              },
+            },
+            status: 1,
+            type: 1,
+            callLogs: 1,
+            createdAt: 1,
+            updatedAt: 1,
+            team: 1,
+            assign: {
+              _id: 1,
+              name: 1,
+              role: 1,
+            },
+          },
+        },
+      ]);
     } else if (req.user.role === "team_lead") {
-      // const teams = await Team.find({ teamLead: req.user._id });
-
-      // const ids = [];
-      // ids.push(req.user._id);
-
-      // teams.forEach((team) => {
-      //   if (team.agents && team.agents.length > 0) {
-      //     team.agents.forEach((ag) => {
-      //       ids.push(ag);
-      //     });
-      //   }
-      // });
       const ids = await getTeamUsers(req.user);
       ids.push(req.user._id);
 
       query = {
-        ...{
-          $or: [
-            {
-              $and: [{ self: true }, { assign: req.user._id }],
-            },
-            {
-              $and: [{ self: false }, { assign: { $in: ids } }],
-            },
-          ],
-        },
+        $or: [
+          {
+            $and: [{ self: true }, { assign: req.user._id }],
+          },
+          {
+            $and: [{ self: false }, { assign: { $in: ids } }],
+          },
+        ],
       };
 
-      // count = await Lead.countDocuments(query); //count total items
-      // pageCount = Math.ceil(count / per_page);
-      // isNextPage = page != pageCount;
-      // isPrevPage = page != 1;
+      lead = await Lead.aggregate([
+        { $match: query },
+        { $sort: { updatedAt: -1 } },
+        {
+          $lookup: {
+            from: "teams",
+            localField: "team",
+            foreignField: "_id",
+            as: "team",
+          },
+        },
+        {
+          $lookup: {
+            from: "users",
+            localField: "assign",
+            foreignField: "_id",
+            as: "assign",
+          },
+        },
+        { $unwind: { path: "$assign", preserveNullAndEmptyArrays: true } },
 
-      const leads = await Lead.find(query)
-        .sort({ updatedAt: -1 })
-        // .limit(page === "all" ? null : per_page)
-        // .skip(page === "all" ? null : skip)
-        .populate("team")
-        .populate("assign", "name role");
-
-      lead = leads.map((lead) => {
-        if (lead.assign && lead.assign._id == req.user._id) {
-          return lead;
-        } else {
-          const { clientEmail, clientMobile, whatsapp, ...rest } = lead._doc;
-          return rest;
-        }
-      });
+        {
+          $project: {
+            name: 1,
+            clientName: 1,
+            clientEmail: {
+              $cond: {
+                if: { $eq: ["$assign._id", req.user._id] },
+                then: "$clientEmail",
+                else: null,
+              },
+            },
+            clientMobile: {
+              $cond: {
+                if: { $eq: ["$assign._id", req.user._id] },
+                then: "$clientMobile",
+                else: null,
+              },
+            },
+            whatsapp: {
+              $cond: {
+                if: { $eq: ["$assign._id", req.user._id] },
+                then: "$whatsapp",
+                else: null,
+              },
+            },
+            status: 1,
+            type: 1,
+            callLogs: 1,
+            createdAt: 1,
+            updatedAt: 1,
+            team: 1,
+            assign: {
+              _id: 1,
+              name: 1,
+              role: 1,
+            },
+          },
+        },
+      ]);
     } else if (req.user.role === "agent") {
-      // count = await Lead.countDocuments({ assign: req.user._id }); //count total items
-      // pageCount = Math.ceil(count / per_page);
-      // isNextPage = page != pageCount;
-      // isPrevPage = page != 1;
-
       lead = await Lead.find({ assign: req.user._id })
         .sort({ updatedAt: -1 })
-        // .limit(page === "all" ? null : per_page)
-        // .skip(page === "all" ? null : skip)
         .populate("team")
         .populate("assign", "name role");
     }
 
-    // res.status(200).json({
-    //   ...(page !== "all" && {
-    //     pagination: {
-    //       isNextPage,
-    //       isPrevPage,
-    //       currentPage: page,
-    //       totalPage: pageCount,
-    //       per_page,
-    //       totalItem: count,
-    //     },
-    //   }),
-    //   leads: lead,
-    // });
     res.status(200).json(lead);
   } catch (err) {
-    console.log(err);
+    console.log("Error:", err);
     res.status(500).json("Internal Server Error");
   }
 });
