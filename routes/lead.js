@@ -13,6 +13,7 @@ const ObjectId = mongoose.Types.ObjectId;
 const socket = require("../socket");
 const { Expo } = require("expo-server-sdk");
 const { getTeamUsers, checkInTeam } = require("../controllers/common");
+let supSubAdmin = ["sup_admin", "sub_admin"];
 
 router.post("/", verifyToken, async (req, res) => {
   let lead;
@@ -461,48 +462,125 @@ router.post("/", verifyToken, async (req, res) => {
 //   }
 // });
 router.get("/", verifyToken, async (req, res) => {
-  let query = {};
-
   try {
-    let lead = [];
+    let query = [];
 
-    if (req.user.role === "sup_admin" || req.user.role === "sub_admin") {
-      lead = await Lead.find(query)
-        .sort({ updatedAt: -1 })
-        .populate("assign", "name role")
-        .populate("team");
+    console.log(req.user);
+
+    if (supSubAdmin.includes(req.user.role)) {
+      query = [
+        { $sort: { updatedAt: -1 } },
+        {
+          $lookup: {
+            from: "teams",
+            localField: "team",
+            foreignField: "_id",
+            as: "team",
+          },
+        },
+        {
+          $lookup: {
+            from: "users",
+            localField: "assign",
+            foreignField: "_id",
+            as: "assign",
+          },
+        },
+        { $unwind: { path: "$assign", preserveNullAndEmptyArrays: true } },
+        {
+          $project: {
+            _id: 1,
+            name: 1,
+            clientName: 1,
+            clientMobile: 1,
+            clientEmail: 1,
+            whatsapp: 1,
+            status: 1,
+            comments: 1,
+            type: 1,
+            self: 1,
+            team: 1,
+            assign: {
+              _id: "$assign._id",
+              name: "$assign.name",
+              email: "$assign.email",
+              role: "$assign.role",
+              customId: "$assign.customId",
+            },
+          },
+        },
+      ];
     } else if (req.user.role === "sr_manager") {
       const ids = await getTeamUsers(req.user);
-      console.log("Team users' IDs for sr_manager:", ids);
-      ids.push(req.user._id);
+      ids.push(new mongoose.Types.ObjectId(req.user._id));
 
-      query = {
-        assign: {
-          $in: ids,
+      query = [
+        {
+          $match: {
+            assign: { $in: ids },
+          },
         },
-      };
-      lead = await Lead.find(query)
-        .sort({ updatedAt: -1 })
-        .populate("team")
-        .populate("assign", "name role");
-    } else if (req.user.role === "manager") {
+        { $sort: { updatedAt: -1 } },
+        {
+          $lookup: {
+            from: "teams",
+            localField: "team",
+            foreignField: "_id",
+            as: "team",
+          },
+        },
+        {
+          $lookup: {
+            from: "users",
+            localField: "assign",
+            foreignField: "_id",
+            as: "assign",
+          },
+        },
+
+        { $unwind: { path: "$assign", preserveNullAndEmptyArrays: true } },
+        {
+          $project: {
+            _id: 1,
+            name: 1,
+            clientName: 1,
+            clientMobile: 1,
+            clientEmail: 1,
+            whatsapp: 1,
+            status: 1,
+            comments: 1,
+            type: 1,
+            self: 1,
+            team: 1,
+            assign: {
+              _id: "$assign._id",
+              name: "$assign.name",
+              email: "$assign.email",
+              role: "$assign.role",
+              customId: "$assign.customId",
+            },
+          },
+        },
+      ];
+      console.log("hii");
+    } else {
       const ids = await getTeamUsers(req.user);
-      console.log("Team users' IDs for manager:", ids);
       ids.push(req.user._id);
 
-      query = {
-        $or: [
-          {
-            $and: [{ self: true }, { assign: req.user._id }],
+      query = [
+        {
+          $match: {
+            $or: [
+              {
+                $and: [
+                  { self: true },
+                  { assign: new mongoose.Types.ObjectId(req.user._id) },
+                ],
+              },
+              { $and: [{ self: false }, { assign: { $in: ids } }] },
+            ],
           },
-          {
-            $and: [{ self: false }, { assign: { $in: ids } }],
-          },
-        ],
-      };
-
-      lead = await Lead.aggregate([
-        { $match: query },
+        },
         { $sort: { updatedAt: -1 } },
         {
           $lookup: {
@@ -527,21 +605,36 @@ router.get("/", verifyToken, async (req, res) => {
             clientName: 1,
             clientEmail: {
               $cond: {
-                if: { $eq: ["$assign._id", req.user._id] },
+                if: {
+                  $eq: [
+                    "$assign._id",
+                    new mongoose.Types.ObjectId(req.user._id),
+                  ],
+                },
                 then: "$clientEmail",
                 else: null,
               },
             },
             clientMobile: {
               $cond: {
-                if: { $eq: ["$assign._id", req.user._id] },
+                if: {
+                  $eq: [
+                    "$assign._id",
+                    new mongoose.Types.ObjectId(req.user._id),
+                  ],
+                },
                 then: "$clientMobile",
                 else: null,
               },
             },
             whatsapp: {
               $cond: {
-                if: { $eq: ["$assign._id", req.user._id] },
+                if: {
+                  $eq: [
+                    "$assign._id",
+                    new mongoose.Types.ObjectId(req.user._id),
+                  ],
+                },
                 then: "$whatsapp",
                 else: null,
               },
@@ -559,170 +652,280 @@ router.get("/", verifyToken, async (req, res) => {
             },
           },
         },
-      ]);
-    } else if (req.user.role === "assistant_manager") {
-      const ids = await getTeamUsers(req.user);
-      ids.push(req.user._id);
-
-      query = {
-        $or: [
-          {
-            $and: [{ self: true }, { assign: req.user._id }],
-          },
-          {
-            $and: [{ self: false }, { assign: { $in: ids } }],
-          },
-        ],
-      };
-
-      lead = await Lead.aggregate([
-        { $match: query },
-        { $sort: { updatedAt: -1 } },
-        {
-          $lookup: {
-            from: "teams",
-            localField: "team",
-            foreignField: "_id",
-            as: "team",
-          },
-        },
-        {
-          $lookup: {
-            from: "users",
-            localField: "assign",
-            foreignField: "_id",
-            as: "assign",
-          },
-        },
-        { $unwind: { path: "$assign", preserveNullAndEmptyArrays: true } },
-
-        {
-          $project: {
-            name: 1,
-            clientName: 1,
-            clientEmail: {
-              $cond: {
-                if: { $eq: ["$assign._id", req.user._id] },
-                then: "$clientEmail",
-                else: null,
-              },
-            },
-            clientMobile: {
-              $cond: {
-                if: { $eq: ["$assign._id", req.user._id] },
-                then: "$clientMobile",
-                else: null,
-              },
-            },
-            whatsapp: {
-              $cond: {
-                if: { $eq: ["$assign._id", req.user._id] },
-                then: "$whatsapp",
-                else: null,
-              },
-            },
-            status: 1,
-            type: 1,
-            callLogs: 1,
-            createdAt: 1,
-            updatedAt: 1,
-            team: 1,
-            assign: {
-              _id: 1,
-              name: 1,
-              role: 1,
-            },
-          },
-        },
-      ]);
-    } else if (req.user.role === "team_lead") {
-      const ids = await getTeamUsers(req.user);
-      ids.push(req.user._id);
-
-      query = {
-        $or: [
-          {
-            $and: [{ self: true }, { assign: req.user._id }],
-          },
-          {
-            $and: [{ self: false }, { assign: { $in: ids } }],
-          },
-        ],
-      };
-
-      lead = await Lead.aggregate([
-        { $match: query },
-        { $sort: { updatedAt: -1 } },
-        {
-          $lookup: {
-            from: "teams",
-            localField: "team",
-            foreignField: "_id",
-            as: "team",
-          },
-        },
-        {
-          $lookup: {
-            from: "users",
-            localField: "assign",
-            foreignField: "_id",
-            as: "assign",
-          },
-        },
-        { $unwind: { path: "$assign", preserveNullAndEmptyArrays: true } },
-
-        {
-          $project: {
-            name: 1,
-            clientName: 1,
-            clientEmail: {
-              $cond: {
-                if: { $eq: ["$assign._id", req.user._id] },
-                then: "$clientEmail",
-                else: null,
-              },
-            },
-            clientMobile: {
-              $cond: {
-                if: { $eq: ["$assign._id", req.user._id] },
-                then: "$clientMobile",
-                else: null,
-              },
-            },
-            whatsapp: {
-              $cond: {
-                if: { $eq: ["$assign._id", req.user._id] },
-                then: "$whatsapp",
-                else: null,
-              },
-            },
-            status: 1,
-            type: 1,
-            callLogs: 1,
-            createdAt: 1,
-            updatedAt: 1,
-            team: 1,
-            assign: {
-              _id: 1,
-              name: 1,
-              role: 1,
-            },
-          },
-        },
-      ]);
-    } else if (req.user.role === "agent") {
-      lead = await Lead.find({ assign: req.user._id })
-        .sort({ updatedAt: -1 })
-        .populate("team")
-        .populate("assign", "name role");
+      ];
     }
 
+    const lead = await Lead.aggregate(query);
     res.status(200).json(lead);
   } catch (err) {
     console.log("Error:", err);
     res.status(500).json("Internal Server Error");
   }
 });
+
+// router.get("/", verifyToken, async (req, res) => {
+//   let query = {};
+
+//   try {
+//     let lead = [];
+
+//     if (req.user.role === "sup_admin" || req.user.role === "sub_admin") {
+//       lead = await Lead.find(query)
+//         .sort({ updatedAt: -1 })
+//         .populate("assign", "name role")
+//         .populate("team");
+//     } else if (req.user.role === "sr_manager") {
+//       const ids = await getTeamUsers(req.user);
+//       console.log("Team users' IDs for sr_manager:", ids);
+//       ids.push(req.user._id);
+
+//       query = {
+//         assign: {
+//           $in: ids,
+//         },
+//       };
+//       lead = await Lead.find(query)
+//         .sort({ updatedAt: -1 })
+//         .populate("team")
+//         .populate("assign", "name role");
+//     } else if (req.user.role === "manager") {
+//       const ids = await getTeamUsers(req.user);
+//       console.log("Team users' IDs for manager:", ids);
+//       ids.push(req.user._id);
+
+//       query = {
+//         $or: [
+//           {
+//             $and: [{ self: true }, { assign: req.user._id }],
+//           },
+//           {
+//             $and: [{ self: false }, { assign: { $in: ids } }],
+//           },
+//         ],
+//       };
+
+//       lead = await Lead.aggregate([
+//         { $match: query },
+//         { $sort: { updatedAt: -1 } },
+//         {
+//           $lookup: {
+//             from: "teams",
+//             localField: "team",
+//             foreignField: "_id",
+//             as: "team",
+//           },
+//         },
+//         {
+//           $lookup: {
+//             from: "users",
+//             localField: "assign",
+//             foreignField: "_id",
+//             as: "assign",
+//           },
+//         },
+//         { $unwind: { path: "$assign", preserveNullAndEmptyArrays: true } },
+//         {
+//           $project: {
+//             name: 1,
+//             clientName: 1,
+//             clientEmail: {
+//               $cond: {
+//                 if: { $eq: ["$assign._id", req.user._id] },
+//                 then: "$clientEmail",
+//                 else: null,
+//               },
+//             },
+//             clientMobile: {
+//               $cond: {
+//                 if: { $eq: ["$assign._id", req.user._id] },
+//                 then: "$clientMobile",
+//                 else: null,
+//               },
+//             },
+//             whatsapp: {
+//               $cond: {
+//                 if: { $eq: ["$assign._id", req.user._id] },
+//                 then: "$whatsapp",
+//                 else: null,
+//               },
+//             },
+//             status: 1,
+//             type: 1,
+//             callLogs: 1,
+//             createdAt: 1,
+//             updatedAt: 1,
+//             team: 1,
+//             assign: {
+//               _id: 1,
+//               name: 1,
+//               role: 1,
+//             },
+//           },
+//         },
+//       ]);
+//     } else if (req.user.role === "assistant_manager") {
+//       const ids = await getTeamUsers(req.user);
+//       ids.push(req.user._id);
+
+//       query = {
+//         $or: [
+//           {
+//             $and: [{ self: true }, { assign: req.user._id }],
+//           },
+//           {
+//             $and: [{ self: false }, { assign: { $in: ids } }],
+//           },
+//         ],
+//       };
+
+//       lead = await Lead.aggregate([
+//         { $match: query },
+//         { $sort: { updatedAt: -1 } },
+//         {
+//           $lookup: {
+//             from: "teams",
+//             localField: "team",
+//             foreignField: "_id",
+//             as: "team",
+//           },
+//         },
+//         {
+//           $lookup: {
+//             from: "users",
+//             localField: "assign",
+//             foreignField: "_id",
+//             as: "assign",
+//           },
+//         },
+//         { $unwind: { path: "$assign", preserveNullAndEmptyArrays: true } },
+
+//         {
+//           $project: {
+//             name: 1,
+//             clientName: 1,
+//             clientEmail: {
+//               $cond: {
+//                 if: { $eq: ["$assign._id", req.user._id] },
+//                 then: "$clientEmail",
+//                 else: null,
+//               },
+//             },
+//             clientMobile: {
+//               $cond: {
+//                 if: { $eq: ["$assign._id", req.user._id] },
+//                 then: "$clientMobile",
+//                 else: null,
+//               },
+//             },
+//             whatsapp: {
+//               $cond: {
+//                 if: { $eq: ["$assign._id", req.user._id] },
+//                 then: "$whatsapp",
+//                 else: null,
+//               },
+//             },
+//             status: 1,
+//             type: 1,
+//             callLogs: 1,
+//             createdAt: 1,
+//             updatedAt: 1,
+//             team: 1,
+//             assign: {
+//               _id: 1,
+//               name: 1,
+//               role: 1,
+//             },
+//           },
+//         },
+//       ]);
+//     } else if (req.user.role === "team_lead") {
+//       const ids = await getTeamUsers(req.user);
+//       ids.push(req.user._id);
+
+//       query = {
+//         $or: [
+//           {
+//             $and: [{ self: true }, { assign: req.user._id }],
+//           },
+//           {
+//             $and: [{ self: false }, { assign: { $in: ids } }],
+//           },
+//         ],
+//       };
+
+//       lead = await Lead.aggregate([
+//         { $match: query },
+//         { $sort: { updatedAt: -1 } },
+//         {
+//           $lookup: {
+//             from: "teams",
+//             localField: "team",
+//             foreignField: "_id",
+//             as: "team",
+//           },
+//         },
+//         {
+//           $lookup: {
+//             from: "users",
+//             localField: "assign",
+//             foreignField: "_id",
+//             as: "assign",
+//           },
+//         },
+//         { $unwind: { path: "$assign", preserveNullAndEmptyArrays: true } },
+
+//         {
+//           $project: {
+//             name: 1,
+//             clientName: 1,
+//             clientEmail: {
+//               $cond: {
+//                 if: { $eq: ["$assign._id", req.user._id] },
+//                 then: "$clientEmail",
+//                 else: null,
+//               },
+//             },
+//             clientMobile: {
+//               $cond: {
+//                 if: { $eq: ["$assign._id", req.user._id] },
+//                 then: "$clientMobile",
+//                 else: null,
+//               },
+//             },
+//             whatsapp: {
+//               $cond: {
+//                 if: { $eq: ["$assign._id", req.user._id] },
+//                 then: "$whatsapp",
+//                 else: null,
+//               },
+//             },
+//             status: 1,
+//             type: 1,
+//             callLogs: 1,
+//             createdAt: 1,
+//             updatedAt: 1,
+//             team: 1,
+//             assign: {
+//               _id: 1,
+//               name: 1,
+//               role: 1,
+//             },
+//           },
+//         },
+//       ]);
+//     } else if (req.user.role === "agent") {
+//       lead = await Lead.find({ assign: req.user._id })
+//         .sort({ updatedAt: -1 })
+//         .populate("team")
+//         .populate("assign", "name role");
+//     }
+
+//     res.status(200).json(lead);
+//   } catch (err) {
+//     console.log("Error:", err);
+//     res.status(500).json("Internal Server Error");
+//   }
+// });
 
 router.delete("/:id", isSupAndSubAdmin, async (req, res) => {
   const connection = socket.connection();
