@@ -284,11 +284,8 @@ router.post(
       if (!startDate || !endDate)
         return res.status(403).json("Fields are required.");
 
-      const startDateDate = new Date(startDate).toISOString().split("T")[0];
-      const endDateDate = new Date(endDate).toISOString().split("T")[0];
-
-      const date1 = dayjs(startDateDate);
-      const date2 = dayjs(endDateDate);
+      const date1 = dayjs(startDate).startOf("day");
+      const date2 = dayjs(endDate).endOf("day");
 
       if (date1 > date2)
         return res.status(403).json("Start date is greater than End date");
@@ -580,7 +577,7 @@ router.post("/leaveCancelById/:id", isSupAndSubAdmin, async (req, res) => {
     if (leave.payType === "paid") {
       user.usedLeaves = user.usedLeaves - leave.days;
     }
-    
+
     user.hrmsNotifications.push({
       title: "Leave Request",
       message,
