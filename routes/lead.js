@@ -1192,12 +1192,12 @@ router.post("/filterLeads", verifyToken, async (req, res) => {
     teamLead,
     agent,
   } = req.body;
+  const page = req.query.page || 1;
+  const limit = req.query.limit || 10;
   const match = [];
 
   const cloneStartDate = startDate ? new Date(startDate) : new Date();
   const cloneEndDate = endDate ? new Date(endDate) : new Date();
-
-  // cloneStartDate.setHours(0, 0, 0, 0);
   cloneEndDate.setHours(23, 59, 59, 999);
 
   match.push({
@@ -1214,8 +1214,11 @@ router.post("/filterLeads", verifyToken, async (req, res) => {
     match.push({ status });
   }
 
+  const skip = (page - 1) * limit;
+
   try {
     let lead = [];
+    let count = 0;
 
     if (req.user.role === "sup_admin" || req.user.role === "sub_admin") {
       let ids = [];
@@ -1258,75 +1261,40 @@ router.post("/filterLeads", verifyToken, async (req, res) => {
         });
       }
 
+      count = await Lead.countDocuments({
+        $and: match,
+      });
+
       lead = await Lead.find({
         $and: match,
       })
         .populate("assign", "name role")
         .populate("team")
-        .sort({ updatedAt: -1 });
+        .sort({ updatedAt: -1 })
+        .skip(skip)
+        .limit(limit);
     } else if (req.user.role === "sr_manager") {
-      if (srManager) {
-        let userIds = [];
-        if (srManager === req.user._id) {
-          userIds.push(req.user._id);
-        }
-        match.push({
-          assign: {
-            $in: userIds,
-          },
-        });
-      } else {
-        let ids = [];
+      const ids = await getTeamUsers(req.user);
+      ids.push(req.user._id);
 
-        if (agent) {
-          let check = await checkInTeam(req.user, agent);
-          if (check.length > 0) {
-            ids.push(agent);
-          }
-        } else if (teamLead) {
-          let check = await checkInTeam(req.user, teamLead);
-          if (check.length > 0) {
-            ids = await getTeamUsers({
-              role: "team_lead",
-              _id: teamLead,
-            });
-            ids.push(teamLead);
-          }
-        } else if (assistantManager) {
-          let check = await checkInTeam(req.user, assistantManager);
-          if (check.length > 0) {
-            ids = await getTeamUsers({
-              role: "assistant_manager",
-              _id: assistantManager,
-            });
-            ids.push(assistantManager);
-          }
-        } else if (manager) {
-          let check = await checkInTeam(req.user, manager);
-          if (check.length > 0) {
-            ids = await getTeamUsers({
-              role: "manager",
-              _id: manager,
-            });
-            ids.push(manager);
-          }
-        } else {
-          ids = await getTeamUsers(req.user);
-        }
+      match.push({
+        assign: {
+          $in: ids,
+        },
+      });
 
-        match.push({
-          assign: {
-            $in: ids,
-          },
-        });
-      }
+      count = await Lead.countDocuments({
+        $and: match,
+      });
 
       lead = await Lead.find({
         $and: match,
       })
         .populate("team")
         .populate("assign", "name role")
-        .sort({ updatedAt: -1 });
+        .sort({ updatedAt: -1 })
+        .skip(skip)
+        .limit(limit);
     } else if (req.user.role === "manager") {
       let ids = [];
 
@@ -1362,6 +1330,7 @@ router.post("/filterLeads", verifyToken, async (req, res) => {
           $in: ids,
         },
       });
+
       const selfLeads = await Lead.find({
         $and: [{ self: true }, { assign: req.user._id }],
       })
@@ -1373,7 +1342,9 @@ router.post("/filterLeads", verifyToken, async (req, res) => {
       })
         .populate("team")
         .populate("assign", "name role")
-        .sort({ updatedAt: -1 });
+        .sort({ updatedAt: -1 })
+        .skip(skip)
+        .limit(limit);
 
       const modified = nonSelfLeads.map((lead) => {
         if (lead.assign && lead.assign._id == req.user._id) {
@@ -1385,6 +1356,7 @@ router.post("/filterLeads", verifyToken, async (req, res) => {
       });
 
       lead = [...selfLeads, ...modified];
+      count = lead.length;
     } else if (req.user.role === "assistant_manager") {
       let ids = [];
 
@@ -1423,7 +1395,9 @@ router.post("/filterLeads", verifyToken, async (req, res) => {
       })
         .populate("team")
         .populate("assign", "name role")
-        .sort({ createdAt: -1 });
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(limit);
 
       const modified = nonSelfLeads.map((lead) => {
         if (lead.assign && lead.assign._id == req.user._id) {
@@ -1435,6 +1409,7 @@ router.post("/filterLeads", verifyToken, async (req, res) => {
       });
 
       lead = [...selfLeads, ...modified];
+      count = lead.length;
     } else if (req.user.role === "team_lead") {
       let ids = [];
 
@@ -1464,7 +1439,9 @@ router.post("/filterLeads", verifyToken, async (req, res) => {
       })
         .populate("team")
         .populate("assign", "name role")
-        .sort({ updatedAt: -1 });
+        .sort({ updatedAt: -1 })
+        .skip(skip)
+        .limit(limit);
 
       const modified = nonSelfLeads.map((lead) => {
         if (lead.assign && lead.assign._id == req.user._id) {
@@ -1476,16 +1453,36 @@ router.post("/filterLeads", verifyToken, async (req, res) => {
       });
 
       lead = [...selfLeads, ...modified];
+      count = lead.length;
     } else if (req.user.role === "agent") {
       lead = await Lead.find({
         $and: [...match, { assign: req.user._id }],
       })
         .populate("team")
         .populate("assign", "name role")
-        .sort({ createdAt: -1 });
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(limit);
+
+      count = await Lead.countDocuments({
+        $and: [...match, { assign: req.user._id }],
+      });
     }
 
-    res.status(200).json(lead);
+    const pageCount = Math.ceil(count / limit);
+    const isNextPage = page < pageCount;
+    const isPrevPage = page > 1;
+
+    res.status(200).json({
+      leads: lead,
+      pagination: {
+        total: count,
+        pageCount,
+        currentPage: page,
+        isNextPage,
+        isPrevPage,
+      },
+    });
   } catch (err) {
     console.log(err);
     res.status(500).json("Internal Server Error");
