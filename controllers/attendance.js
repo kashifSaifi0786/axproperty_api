@@ -334,15 +334,19 @@ const updateAttData = async () => {
                   }
                 }
               } else {
-                if (!att.punchedOut && endOfDay.isBefore(new Date())) {
-                  att.status = "absent";
-                }
+                // if (!att.punchedOut && endOfDay.isBefore(new Date())) {
+                //   att.status = "absent";
+                // }
               }
               // console.log('user', us.name)
               // console.log('data', result.data);
               // console.log('att', att)
-              await att.save();
             }
+            if (!att.punchedOut && endOfDay.isBefore(new Date())) {
+              att.status = "absent";
+            }
+
+            await att.save();
           } else {
             //logic for leave
             const att = await Att.findOne({
