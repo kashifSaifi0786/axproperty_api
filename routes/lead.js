@@ -141,10 +141,12 @@ router.post("/", verifyToken, async (req, res) => {
 });
 
 router.get("/", verifyToken, async (req, res) => {
-  let type = req.query.type
+  let type = req.query.type;
   let query = {};
 
-  if(type) query.type = type;
+  if ( type !== '' && ![undefined, null, 'undefined', 'null'].includes(type)) {
+    query.type = type;
+  }
 
   try {
     let lead = [];
