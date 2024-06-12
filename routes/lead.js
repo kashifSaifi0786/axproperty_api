@@ -813,6 +813,7 @@ router.post("/filterLeads", verifyToken, async (req, res) => {
           }
         } else {
           ids = await getTeamUsers(req.user);
+          ids.push(req.user._id);
         }
 
         match.push({
@@ -830,6 +831,7 @@ router.post("/filterLeads", verifyToken, async (req, res) => {
         .sort({ updatedAt: -1 });
     } else if (req.user.role === "manager") {
       let ids = [];
+      let selfLeads = [];
 
       if (agent) {
         let check = await checkInTeam(req.user, agent);
@@ -856,6 +858,13 @@ router.post("/filterLeads", verifyToken, async (req, res) => {
         }
       } else {
         ids = await getTeamUsers(req.user);
+        ids.push(req.user._id);
+
+        selfLeads = await Lead.find({
+          $and: [{ self: true }, { assign: req.user._id }],
+        })
+          .populate("assign", "name role")
+          .sort({ updatedAt: -1 });
       }
 
       match.push({
@@ -863,11 +872,6 @@ router.post("/filterLeads", verifyToken, async (req, res) => {
           $in: ids,
         },
       });
-      const selfLeads = await Lead.find({
-        $and: [{ self: true }, { assign: req.user._id }],
-      })
-        .populate("assign", "name role")
-        .sort({ updatedAt: -1 });
 
       const nonSelfLeads = await Lead.find({
         $and: [...match, { self: false }],
@@ -888,6 +892,7 @@ router.post("/filterLeads", verifyToken, async (req, res) => {
       lead = [...selfLeads, ...modified];
     } else if (req.user.role === "assistant_manager") {
       let ids = [];
+      let selfLeads = [];
 
       if (agent) {
         let check = await checkInTeam(req.user, agent);
@@ -905,6 +910,13 @@ router.post("/filterLeads", verifyToken, async (req, res) => {
         }
       } else {
         ids = await getTeamUsers(req.user);
+        ids.push(req.user._id);
+
+        selfLeads = await Lead.find({
+          $and: [{ self: true }, { assign: req.user._id }],
+        })
+          .populate("assign", "name role")
+          .sort({ createdAt: -1 });
       }
 
       match.push({
@@ -912,12 +924,6 @@ router.post("/filterLeads", verifyToken, async (req, res) => {
           $in: ids,
         },
       });
-
-      const selfLeads = await Lead.find({
-        $and: [{ self: true }, { assign: req.user._id }],
-      })
-        .populate("assign", "name role")
-        .sort({ createdAt: -1 });
 
       const nonSelfLeads = await Lead.find({
         $and: [...match, { self: false }],
@@ -939,6 +945,8 @@ router.post("/filterLeads", verifyToken, async (req, res) => {
     } else if (req.user.role === "team_lead") {
       let ids = [];
 
+      let selfLeads = [];
+
       if (agent) {
         let check = await checkInTeam(req.user, agent);
         if (check.length > 0) {
@@ -946,6 +954,13 @@ router.post("/filterLeads", verifyToken, async (req, res) => {
         }
       } else {
         ids = await getTeamUsers(req.user);
+        ids.push(req.user._id);
+
+        selfLeads = await Lead.find({
+          $and: [...match, { self: true }, { assign: req.user._id }],
+        })
+          .populate("assign", "name role")
+          .sort({ updatedAt: -1 });
       }
 
       match.push({
@@ -953,12 +968,6 @@ router.post("/filterLeads", verifyToken, async (req, res) => {
           $in: ids,
         },
       });
-
-      const selfLeads = await Lead.find({
-        $and: [{ self: true }, { assign: req.user._id }],
-      })
-        .populate("assign", "name role")
-        .sort({ updatedAt: -1 });
 
       const nonSelfLeads = await Lead.find({
         $and: [...match, { self: false }],
