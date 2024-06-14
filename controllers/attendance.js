@@ -267,14 +267,6 @@ const updateAttData = async () => {
                 await att.save();
               }
             } else if (dataLength > 0) {
-              //first, last punch
-              let firstPunch = result.data[0];
-              let lastPunch =
-                dataLength > 1 ? result.data[dataLength - 1] : null;
-
-              let punchInIsoTime = ToIsoTime(firstPunch.punch_time);
-              let punchOutIsoTime = ToIsoTime(lastPunch?.punch_time);
-
               //creating new instance if it doesn't exist
               if (!att) {
                 att = new Att({
@@ -287,6 +279,21 @@ const updateAttData = async () => {
                 });
               }
 
+              //first, last punch
+              let firstPunch = result.data[0];
+              let lastPunch;
+
+              if (dataLength === 1 && att.punchedInType === "remote") {
+                lastPunch = firstPunch;
+              } else {
+                if (dataLength > 1) {
+                  lastPunch = result.data[dataLength - 1];
+                }
+              }
+
+              let punchInIsoTime = ToIsoTime(firstPunch.punch_time);
+              let punchOutIsoTime = ToIsoTime(lastPunch?.punch_time);
+
               if (!att.punchedIn || punchInIsoTime.isBefore(att.punchedIn)) {
                 att.punchedIn = punchInIsoTime.toISOString();
                 att.punchedInType = "office";
@@ -295,18 +302,6 @@ const updateAttData = async () => {
                   : "halfDay";
               }
 
-              // console.log("comming punch in", firstPunch.punch_time);
-              // console.log("punch in object", punchInIsoTime);
-              // console.log("punchin", punchInIsoTime.toDate());
-              // console.log("punch out", punchOutIsoTime.toDate());
-              // console.log("punch out", punchOutIsoTime);
-              // console.log("office start", officeStart.toDate());
-              // console.log("office end", officeEnd.toDate());
-              // console.log("office end", officeEnd);
-              // console.log("condition", punchOutIsoTime.isAfter(officeEnd));
-
-              // console.log("firstPunch", firstPunch);
-              // console.log("lastPunch", lastPunch);
               //if punchout data is present
               if (lastPunch) {
                 //if punchout data is not in record or data comming from punchin machine is lastest.
