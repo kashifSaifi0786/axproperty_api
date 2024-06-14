@@ -44,6 +44,7 @@ router.get("/", verifyToken, async (req, res) => {
   try {
     if (!supSubAdmin.includes(req.user.role) && !userId) {
       const ids = await getTeamUsers(req.user);
+      ids.push(new mongoose.Types.ObjectId(req.user._id));
       query.$and = [];
       query.$and.push({
         user: { $in: ids },
@@ -306,7 +307,7 @@ router.post("/updateStatusById/:id", verifyToken, async (req, res) => {
     att.issueDetails.name = req.user.name;
     att.issueDetails.oldStatus = att.status;
     att.issueDetails.role = req.user.role;
-    
+
     if (punchedIn) {
       att.punchedIn = dayjs(punchedIn).toDate();
     }
@@ -314,7 +315,7 @@ router.post("/updateStatusById/:id", verifyToken, async (req, res) => {
     if (punchedOut) {
       att.punchedOut = dayjs(punchedOut).toDate();
     }
-    
+
     att.resolveRemarks = remarks;
     att.status = status;
     att.resolve = true;
@@ -329,7 +330,6 @@ router.post("/updateStatusById/:id", verifyToken, async (req, res) => {
     res.status(500).json("Internal server error");
   }
 });
-
 
 router.post("/issueRaiseById/:id", verifyToken, async (req, res) => {
   const { status, remarks } = req.body;
@@ -357,7 +357,6 @@ router.post("/issueRaiseById/:id", verifyToken, async (req, res) => {
   }
 });
 
-
 // router.post("/updatePunchTime/:id", async (req, res) => {
 //   const { punchedIn, punchedOut } = req.body;
 
@@ -382,7 +381,5 @@ router.post("/issueRaiseById/:id", verifyToken, async (req, res) => {
 //     res.status(500).json("Internal server error");
 //   }
 // });
-
-
 
 module.exports = router;

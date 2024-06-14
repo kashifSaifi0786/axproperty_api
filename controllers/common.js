@@ -108,6 +108,7 @@ const checkInTeam = async (user, id) => {
       const team = await Team.findOne({
         srManager: user._id,
         $or: [
+          { srManager: id },
           { manager: id },
           { assistantManager: id },
           { teamLead: id },
@@ -124,6 +125,7 @@ const checkInTeam = async (user, id) => {
       const team = await Team.findOne({
         manager: user._id,
         $or: [
+          { manager: id },
           { assistantManager: id },
           { teamLead: id },
           {
@@ -139,6 +141,7 @@ const checkInTeam = async (user, id) => {
       const team = await Team.findOne({
         assistantManager: user._id,
         $or: [
+          { assistantManager: id },
           { teamLead: id },
           {
             agents: {
@@ -153,6 +156,7 @@ const checkInTeam = async (user, id) => {
       const team = await Team.findOne({
         teamLead: user._id,
         $or: [
+          { teamLead: id },
           {
             agents: {
               $in: [id],
@@ -172,5 +176,5 @@ const checkInTeam = async (user, id) => {
 
 module.exports = {
   getTeamUsers,
-  checkInTeam
+  checkInTeam,
 };
