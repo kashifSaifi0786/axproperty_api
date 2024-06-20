@@ -17,7 +17,6 @@ const getTeamUsers = async (user) => {
     if (user.role === "sup_admin" || user.role === "sub_admin") {
       return [];
     } else if (user.role === "sr_manager") {
-      console.log(user);
       const filter = await Team.aggregate([
         {
           $match: {
@@ -39,7 +38,10 @@ const getTeamUsers = async (user) => {
         ...teamQuery,
       ]);
 
-      return filter.length > 0 ? filter[0].idArray : [];
+      console.log(filter);
+      return filter.length > 0
+        ? [...filter[0].idArray, new mongoose.Types.ObjectId(user?._id)]
+        : [];
     } else if (user.role === "manager") {
       const filter = await Team.aggregate([
         {
@@ -57,7 +59,9 @@ const getTeamUsers = async (user) => {
         ...teamQuery,
       ]);
 
-      return filter.length > 0 ? filter[0].idArray : [];
+      return filter.length > 0
+        ? [...filter[0].idArray, new mongoose.Types.ObjectId(user?._id)]
+        : [];
     } else if (user.role === "assistant_manager") {
       const filter = await Team.aggregate([
         {
@@ -75,7 +79,9 @@ const getTeamUsers = async (user) => {
         ...teamQuery,
       ]);
 
-      return filter.length > 0 ? filter[0].idArray : [];
+      return filter.length > 0
+        ? [...filter[0].idArray, new mongoose.Types.ObjectId(user?._id)]
+        : [];
     } else if (user.role === "team_lead") {
       const filter = await Team.aggregate([
         {
@@ -93,7 +99,9 @@ const getTeamUsers = async (user) => {
         ...teamQuery,
       ]);
 
-      return filter.length > 0 ? filter[0].idArray : [];
+      return filter.length > 0
+        ? [...filter[0].idArray, new mongoose.Types.ObjectId(user?._id)]
+        : [];
     } else {
       return [new mongoose.Types.ObjectId(user._id)];
     }

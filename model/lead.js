@@ -1,4 +1,5 @@
 const mongoose = require("mongoose");
+const aggregatePaginate = require("mongoose-aggregate-paginate-v2");
 
 const leadSchema = new mongoose.Schema(
   {
@@ -29,5 +30,7 @@ const leadSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+
+leadSchema.plugin(aggregatePaginate);
 
 module.exports = mongoose.model("Lead", leadSchema);
