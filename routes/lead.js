@@ -150,11 +150,27 @@ router.get("/", verifyToken, async (req, res) => {
   const search = req.query.search || "";
   const type = req.query.type || "lead";
   const status = req.query.status || "";
-  const individual = Boolean(req.query.individual || false);
+  const individual = req.query.individual;
   const { srManager, manager, assistantManager, teamLead, agent } = req.query;
   const page = parseInt(req.query.page) || 1;
   const limit = parseInt(req.query.limit) || 10;
-  const pagination = req.query.pagination || true;
+  const pagination = Boolean(req.query.pagination) || true;
+
+  // stoing id
+  const id = agent || teamLead || assistantManager || manager || srManager;
+
+  //store role according to id
+  const role = agent
+    ? "agent"
+    : teamLead
+    ? "team_lead"
+    : assistantManager
+    ? "assistant_manager"
+    : manager
+    ? "manager"
+    : srManager
+    ? "sr_manager"
+    : null;
 
   try {
     //filter by type
@@ -175,8 +191,8 @@ router.get("/", verifyToken, async (req, res) => {
 
     //datewise filter
     if (startDate || endDate) {
-      const start = dayjs(startDate).startOf("day");
-      const end = dayjs(endDate).endOf("day");
+      const start = dayjs(startDate).startOf("day").toDate();
+      const end = dayjs(endDate).endOf("day").toDate();
       const dateFilter = {};
       if (startDate) dateFilter.$gte = start;
       if (endDate) dateFilter.$lte = end;
@@ -184,26 +200,24 @@ router.get("/", verifyToken, async (req, res) => {
     }
 
     if (req.user.role === "sup_admin" || req.user.role === "sub_admin") {
+      if (id) {
+        ids = await getTeamUsers({
+          role,
+          _id: id,
+        });
+
+        pipeline.push({
+          $match: {
+            assign: { $in: ids },
+          },
+        });
+      }
+
       pipeline.push(...commonGetLeadQuery);
     } else if (req.user.role === "sr_manager") {
-      // stoing id
-      const id = agent || teamLead || assistantManager || manager || srManager;
-
-      //store role according to id
-      const role = agent
-        ? "agent"
-        : teamLead
-        ? "team_lead"
-        : assistantManager
-        ? "assistant_manager"
-        : manager
-        ? "manager"
-        : srManager
-        ? "sr_manager"
-        : null;
-
       //get my leads
-      if (individual) {
+      if (individual === "true") {
+        console.log("individual");
         pipeline.push({
           $match: {
             assign: new mongoose.Types.ObjectId(req.user._id),
@@ -212,6 +226,8 @@ router.get("/", verifyToken, async (req, res) => {
       }
       // get leads of team of selected user.
       else if (id) {
+        console.log("id");
+        console.log(id);
         //check the selected user is in my team.
         let check = await checkInTeam(req.user, id);
         let ids = [];
@@ -230,6 +246,8 @@ router.get("/", verifyToken, async (req, res) => {
           },
         });
       } else {
+        console.log("teams");
+
         //get my team members ids
         const users = await getTeamUsers(req.user);
 
@@ -319,8 +337,10 @@ router.get("/", verifyToken, async (req, res) => {
           $or: [
             { name: regex },
             { clientName: regex },
+            { clientEmail: regex },
             { email: regex },
             { "assign.name": regex },
+            { clientMobile: regex },
             // Add other fields you want to search in here
           ],
         },
@@ -969,6 +989,7 @@ router.get("/getLeadById/:id", async (req, res) => {
       .populate("assign", "name role")
       .populate("team");
 
+    console.log(req.params);
     if (!lead) return res.status(404).json("Lead not found");
 
     res.status(200).json(lead);

@@ -38,7 +38,6 @@ const getTeamUsers = async (user) => {
         ...teamQuery,
       ]);
 
-      console.log(filter);
       return filter.length > 0
         ? [...filter[0].idArray, new mongoose.Types.ObjectId(user?._id)]
         : [];

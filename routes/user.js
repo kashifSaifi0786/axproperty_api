@@ -11,6 +11,8 @@ const {
 const jwt = require("jsonwebtoken");
 const mailService = require("../mailService");
 const mongoose = require("mongoose");
+const { supSubAdminArr } = require("../utils/common");
+const { getTeamUsers } = require("../controllers/common");
 
 let userTypes = {
   manager: "manager",
@@ -293,12 +295,10 @@ router.post("/notificationSeenById/:id", async (req, res) => {
       return res.status(404).json("Notification not found");
     }
 
-    res
-      .status(200)
-      .json({
-        data: updatedNotification.notifications[0],
-        message: "Notification Seen",
-      });
+    res.status(200).json({
+      data: updatedNotification.notifications[0],
+      message: "Notification Seen",
+    });
   } catch (err) {
     console.log(err);
     res.status(500).json("Internal server error");
@@ -374,6 +374,48 @@ router.get("/getNotificationsById/:id", async (req, res) => {
     });
   } catch (err) {
     console.log(err);
+    res.status(500).json("Internal server error");
+  }
+});
+
+router.get("/assigningUsers", verifyToken, async (req, res) => {
+  const { srManager } = req.query;
+
+  try {
+    let ids = [];
+    if (supSubAdminArr.includes(req.user.role)) {
+      ids = await getTeamUsers({ _id: srManager, role: "sr_manager" });
+    } else {
+      ids = await getTeamUsers(req.user);
+    }
+    // const users = await User.find({
+    //   _id: { $in: ids },
+    // }).select("name role");
+    const users = await User.aggregate([
+      {
+        $match: {
+          _id: { $in: ids },
+        },
+      },
+      {
+        $project: {
+          name: 1,
+          role: 1,
+          _id: 1,
+        },
+      },
+      {
+        $addFields: {
+          label: "$name",
+          value: "$_id",
+          id: "$_id",
+        },
+      },
+    ]);
+
+    res.status(200).json({ data: users });
+  } catch (err) {
+    console.log("assigningUsers", err);
     res.status(500).json("Internal server error");
   }
 });

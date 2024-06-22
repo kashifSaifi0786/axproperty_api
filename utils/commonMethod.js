@@ -88,7 +88,7 @@ const updateNestedObjects = (sourceObj, dataObj) => {
 
 const paginationKeys = () => {
   return {
-    totalDocs: "totalCount",
+    totalDocs: "totalItem",
     docs: "data",
     limit: "limit",
     page: "currentPage",
@@ -98,7 +98,7 @@ const paginationKeys = () => {
     hasPrevPage: "hasPrev",
     hasNextPage: "hasNext",
     pagingCounter: "pageCounter",
-    meta: "paginator",
+    meta: "pagination",
   };
 };
 
