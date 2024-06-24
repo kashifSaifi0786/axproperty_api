@@ -11,7 +11,11 @@ const {
 const jwt = require("jsonwebtoken");
 const { meetingValdation } = require("../utils/validations");
 const mailService = require("../mailService");
-const { generateOTP } = require("../utils/commonMethod");
+const {
+  generateOTP,
+  paginationKeys,
+  findCommonIds,
+} = require("../utils/commonMethod");
 const mongoose = require("mongoose");
 const ObjectId = mongoose.Types.ObjectId;
 const socket = require("../socket");
@@ -19,6 +23,8 @@ const axios = require("axios");
 const meeting = require("../model/meeting");
 const { Expo } = require("expo-server-sdk");
 const dayjs = require("dayjs");
+const { meetingPipeline } = require("../utils/common");
+const { getTeamUsers } = require("../controllers/common");
 
 router.post("/", verifyToken, async (req, res) => {
   const connection = socket.connection();
@@ -41,6 +47,7 @@ router.post("/", verifyToken, async (req, res) => {
 
     const meeting = new Meeting({
       ...req.body,
+      self: lead.self,
       meetings: [
         {
           scheduleDate: req.body.scheduleDate,
@@ -245,334 +252,207 @@ AX Property Real Estate Broker LLC
 });
 
 router.get("/", verifyToken, async (req, res) => {
+  const pipeline = [];
+  const startDate = req.query.startDate;
+  const endDate = req.query.endDate;
+  const search = req.query.search || "";
+  const status = req.query.status || "";
+  // const individual = req.query.individual;
+  const {
+    srManager,
+    manager,
+    assistantManager,
+    teamLead,
+    agent,
+    clientName,
+    clientMobile,
+    clientEmail,
+  } = req.query;
+  const page = parseInt(req.query.page) || 1;
+  const limit = parseInt(req.query.limit) || 10;
+  const pagination = req.query.pagination || true;
+
   try {
     let meetings = [];
 
-    if (req.user.role === "sup_admin" || req.user.role === "sub_admin") {
-      meetings = await Meeting.find()
-        .populate({
-          path: "lead",
-          populate: [
-            {
-              path: "team",
-              select: "-agents",
-            },
-          ],
-        })
-        .populate("createdBy", "name role")
-        .sort({ createdAt: -1 });
-    } else if (req.user.role === "sr_manager") {
-      const teams = await Team.find({ srManager: req.user._id });
+    //multiple users array store
+    let commonArr;
 
-      const ids = [];
-      ids.push(req.user._id);
-
-      teams.forEach((team) => {
-        if (!ids.includes(team.manager)) {
-          ids.push(team.manager);
-        }
-        if (!ids.includes(team.assistantManager)) {
-          ids.push(team.assistantManager);
-        }
-        if (!ids.includes(team.teamLead)) {
-          ids.push(team.teamLead);
-        }
-        if (team.agents && team.agents.length > 0) {
-          team.agents.forEach((ag) => {
-            ids.push(ag);
-          });
-        }
-      });
-
-      meetings = await Meeting.find({
-        $or: [
-          {
-            agents: {
-              $in: [req.user._id],
-            },
-          },
-          {
-            createdBy: {
-              $in: ids,
-            },
-          },
-        ],
-      })
-        .populate({
-          path: "lead",
-          populate: [
-            {
-              path: "team",
-              select: "-agents",
-            },
-          ],
-        })
-        .populate("createdBy", "name role")
-        .sort({ createdAt: -1 });
-      // let ids = [];
-      // ids.push(req.user._id);
-      // const teams = await Team.find({ srManager: req.user._id });
-
-      // //itrate over teams and get unique users
-      // teams.forEach((team) => {
-      //   if (!ids.includes(team.manager)) {
-      //     ids.push(team.manager);
-      //   }
-      //   if (!ids.includes(team.teamLead)) {
-      //     ids.push(team.teamLead);
-      //   }
-      //   team.agents.forEach((agent) => {
-      //     if (!ids.includes(agent)) {
-      //       ids.push(agent);
-      //     }
-      //   });
-      // });
-
-      // const selfMeetings = await Meeting.find({
-      //   $and: [
-      //     { self: true },
-      //     {
-      //       $or: [
-      //         {
-      //           createdBy: {
-      //             $in: ids,
-      //           },
-      //         },
-      //         {
-      //           agents: {
-      //             $in: [req.user._id],
-      //           },
-      //         },
-      //       ],
-      //     },
-      //   ],
-      // })
-      //   .populate({
-      //     path: "lead",
-      //     populate: [
-      //       {
-      //         path: "team",
-      //         select: "-agents",
-      //       },
-      //     ],
-      //   })
-      //   .populate("createdBy", "name role")
-      //   .sort({ createdAt: -1 });
-
-      // const teamMeetings = await Meeting.find({
-      //   $and: [
-      //     { self: false },
-      //     {
-      //       $or: [
-      //         {
-      //           createdBy: {
-      //             $in: ids,
-      //           },
-      //         },
-      //         {
-      //           agents: {
-      //             $in: [req.user._id],
-      //           },
-      //         },
-      //       ],
-      //     },
-      //   ],
-      // })
-      //   .populate("lead")
-      //   .populate({
-      //     path: "lead",
-      //     populate: [
-      //       {
-      //         path: "team",
-      //         select: "-agents",
-      //       },
-      //     ],
-      //   })
-      //   .populate("createdBy", "name role")
-      //   .sort({ createdAt: -1 });
-
-      // meetings = [...selfMeetings, ...teamMeetings];
-    } else if (req.user.role === "manager") {
-      const teams = await Team.find({ manager: req.user._id });
-
-      const ids = [];
-      ids.push(req.user._id);
-
-      teams.forEach((team) => {
-        if (!ids.includes(team.assistantManager)) {
-          ids.push(team.assistantManager);
-        }
-        if (!ids.includes(team.teamLead)) {
-          ids.push(team.teamLead);
-        }
-        if (team.agents && team.agents.length > 0) {
-          team.agents.forEach((ag) => {
-            ids.push(ag);
-          });
-        }
-      });
-
-      meetings = await Meeting.find({
-        $or: [
-          {
-            agents: {
-              $in: [req.user._id],
-            },
-          },
-          {
-            createdBy: {
-              $in: ids,
-            },
-          },
-        ],
-      })
-        .populate({
-          path: "lead",
-          populate: [
-            {
-              path: "team",
-              select: "-agents",
-            },
-          ],
-        })
-        .populate("createdBy", "name role")
-        .sort({ createdAt: -1 });
-    } else if (req.user.role === "assistant_manager") {
-      const teams = await Team.find({ assistantManager: req.user._id });
-
-      const ids = [];
-      ids.push(req.user._id);
-
-      teams.forEach((team) => {
-        if (!ids.includes(team.teamLead)) {
-          ids.push(team.teamLead);
-        }
-        if (team.agents && team.agents.length > 0) {
-          team.agents.forEach((ag) => {
-            ids.push(ag);
-          });
-        }
-      });
-
-      meetings = await Meeting.find({
-        $or: [
-          {
-            agents: {
-              $in: [req.user._id],
-            },
-          },
-          {
-            createdBy: {
-              $in: ids,
-            },
-          },
-        ],
-      })
-        .populate({
-          path: "lead",
-          populate: [
-            {
-              path: "team",
-              select: "-agents",
-            },
-          ],
-        })
-        .populate("createdBy", "name role")
-        .sort({ createdAt: -1 });
-    } else if (req.user.role === "team_lead") {
-      const teams = await Team.find({ teamLead: req.user._id });
-
-      const ids = [];
-      ids.push(req.user._id);
-
-      teams.forEach((team) => {
-        if (team.agents && team.agents.length > 0) {
-          team.agents.forEach((ag) => {
-            ids.push(ag);
-          });
-        }
-      });
-
-      meetings = await Meeting.find({
-        $or: [
-          {
-            agents: {
-              $in: [req.user._id],
-            },
-          },
-          {
-            createdBy: {
-              $in: ids,
-            },
-          },
-        ],
-      })
-        .populate({
-          path: "lead",
-          populate: [
-            {
-              path: "team",
-              select: "-agents",
-            },
-          ],
-        })
-        .populate("createdBy", "name role")
-        .sort({ createdAt: -1 });
-    } else {
-      const selfMeetings = await Meeting.find({
-        $and: [
-          { self: true },
-          {
-            $or: [
-              { createdBy: req.user._id },
-              {
-                agents: {
-                  $in: [req.user._id],
-                },
-              },
-            ],
-          },
-        ],
-      })
-        .populate("lead")
-        .populate("createdBy", "name role")
-        .sort({ createdAt: -1 });
-
-      const teamMeetings = await Meeting.find({
-        $and: [
-          {
-            $or: [
-              { createdBy: req.user._id },
-              {
-                agents: {
-                  $in: [req.user._id],
-                },
-              },
-            ],
-          },
-          {
-            self: false,
-          },
-        ],
-      })
-        .populate({
-          path: "lead",
-          populate: [
-            {
-              path: "team",
-              select: "-agents",
-            },
-          ],
-        })
-        .populate("createdBy", "name role")
-        .sort({ createdAt: -1 });
-
-      meetings = [...selfMeetings, ...teamMeetings];
+    if (agent && agent.length > 0) {
+      commonArr = agent;
+    } else if (teamLead && teamLead.length > 0) {
+      commonArr = teamLead;
+    } else if (assistantManager && assistantManager.length > 0) {
+      commonArr = assistantManager;
+    } else if (manager && manager.length > 0) {
+      commonArr = manager;
+    } else if (srManager && srManager.length > 0) {
+      commonArr = srManager;
     }
 
-    res.status(200).json(meetings);
+    //datewise filter
+    if (startDate || endDate) {
+      const start = dayjs(startDate).startOf("day").toDate();
+      const end = dayjs(endDate).endOf("day").toDate();
+      const dateFilter = {};
+      if (startDate) dateFilter.$gte = start;
+      if (endDate) dateFilter.$lte = end;
+      pipeline.push({ $match: { scheduleDate: dateFilter } });
+    }
+
+    //status match
+    if (status) {
+      pipeline.push({
+        $match: {
+          $expr: {
+            $eq: [{ $arrayElemAt: ["$meetings.status", -1] }, status],
+          },
+        },
+      });
+    }
+
+    if (req.user.role === "sup_admin" || req.user.role === "sub_admin") {
+      // meetings = await Meeting.aggregate(meetingPipeline);
+      if (commonArr) {
+        let objArr = commonArr.map((id) => new mongoose.Types.ObjectId(id));
+        pipeline.push({
+          $match: {
+            createdBy: {
+              $in: objArr,
+            },
+          },
+        });
+      }
+
+      pipeline.push(...meetingPipeline);
+      // meetings = await Meeting.find()
+      //   .populate({
+      //     path: "lead",
+      //     populate: [
+      //       {
+      //         path: "team",
+      //         select: "-agents",
+      //       },
+      //     ],
+      //   })
+      //   .populate("createdBy", "name role")
+      //   .sort({ createdAt: -1 });
+      // } else if (req.user.role === "sr_manager") {
+    } else {
+      const ids = await getTeamUsers(req.user);
+
+      if (commonArr) {
+        let commonIds = findCommonIds(commonArr, ids);
+
+        pipeline.push({
+          $match: {
+            createdBy: {
+              $in: commonIds,
+            },
+          },
+        });
+      } else {
+        pipeline.push({
+          $match: {
+            $or: [
+              {
+                agents: {
+                  $in: [new mongoose.Types.ObjectId(req.user._id)],
+                },
+              },
+              {
+                createdBy: {
+                  $in: ids,
+                },
+              },
+            ],
+          },
+        });
+      }
+
+      pipeline.push(...meetingPipeline);
+    }
+
+    //search filter
+    if (search) {
+      const regex = { $regex: search, $options: "i" };
+
+      pipeline.push({
+        $match: {
+          $or: [
+            { "lead.name": regex },
+            { "lead.clientName": regex },
+            { "lead.clientEmail": regex },
+            { "lead.email": regex },
+            { "createdBy.name": regex },
+            { "lead.clientMobile": regex },
+            { clientCountry: regex },
+            { clientCity: regex },
+            { clientAddress: regex },
+            { productPitch: regex },
+            // Add other fields you want to search in here
+          ],
+        },
+      });
+    }
+
+    if (clientMobile) {
+      pipeline.push({
+        $match: {
+          "lead.clientMobile": clientMobile,
+        },
+      });
+    }
+
+    if (clientEmail) {
+      pipeline.push({
+        $match: {
+          "lead.clientEmail": clientEmail,
+        },
+      });
+    }
+
+    if (clientName) {
+      pipeline.push({
+        $match: {
+          "lead.clientName": { $regex: clientName, $options: "i" },
+        },
+      });
+    }
+
+    let aggregate = Meeting.aggregate(pipeline);
+    const data = await Meeting.aggregatePaginate(aggregate, {
+      page,
+      limit,
+      pagination,
+      customLabels: paginationKeys(),
+    });
+
+    res.status(200).json(data);
   } catch (err) {
     console.log(err);
+    res.status(500).json("Internal server error");
+  }
+});
+
+router.get("/meetingDetailsById/:id", verifyToken, async (req, res) => {
+  try {
+    const { id } = req.params;
+    const meeting = await Meeting.findById(id)
+      .populate({
+        path: "lead",
+        populate: [
+          {
+            path: "team",
+            select: "-agents",
+          },
+        ],
+      })
+      .populate("createdBy", "name role");
+
+    res.status(200).json(meeting);
+  } catch (err) {
+    console.log("meeting details", err);
     res.status(500).json("Internal server error");
   }
 });
@@ -832,7 +712,7 @@ router.post("/reScheduleMeetingById/:id", verifyToken, async (req, res) => {
       from: process.env.SMTP_EMAIL, // Sender's email address
       to: clientMail,
       cc: `${emails.join(", ")}`, // Recipient's email address
-      subject: `Meeting Invitation - ${meeting?.lead.clientName} and ${req.user.name}`,
+      subject: `Meeting Invitation - ${meeting?.lead?.clientName} and ${req.user.name}`,
       text: `
 Dear ${meeting.lead ? meeting?.lead?.clientName : ""},
 
@@ -1532,37 +1412,39 @@ router.get("/getTodaysMeetings", verifyToken, async (req, res) => {
       // },
       {
         $project: {
-          lead:1,
+          lead: 1,
           // lastMeeting: 1
-        }
+        },
       },
       {
         $lookup: {
-          from: 'leads',
-          localField: 'lead',
+          from: "leads",
+          localField: "lead",
           foreignField: "_id",
-          as: 'leadUser'
-        }
+          as: "leadUser",
+        },
       },
       {
-        $unwind: '$leadUser'
+        $unwind: "$leadUser",
       },
       {
         $addFields: {
-          value: '$_id',
-          label: { $concat: [
-            { $ifNull: ["$leadUser.clientName", ""] }, // Provide an empty string if clientCity is null
-            // " ",
-            // { $ifNull: ["$leadUser.clientEmail", ""] } // Provide an empty string if clientCountry is null
-        ]}
-        }
+          value: "$_id",
+          label: {
+            $concat: [
+              { $ifNull: ["$leadUser.clientName", ""] }, // Provide an empty string if clientCity is null
+              // " ",
+              // { $ifNull: ["$leadUser.clientEmail", ""] } // Provide an empty string if clientCountry is null
+            ],
+          },
+        },
       },
       {
         $project: {
           value: 1,
-          label: 1
-        }
-      }
+          label: 1,
+        },
+      },
     ]);
 
     res.status(200).json({ options });

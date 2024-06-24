@@ -1,6 +1,7 @@
 const dayjs = require("dayjs");
 const utc = require("dayjs/plugin/utc");
 const timezone = require("dayjs/plugin/timezone");
+const mongoose = require("mongoose");
 
 dayjs.extend(utc);
 dayjs.extend(timezone);
@@ -102,6 +103,20 @@ const paginationKeys = () => {
   };
 };
 
+const findCommonIds = (stringArray, objectIdArray) => {
+  // Convert string array to ObjectId array
+  const objectIdsFromStringArray = stringArray.map(
+    (id) => new mongoose.Types.ObjectId(id)
+  );
+
+  // Find the common IDs
+  const commonIds = objectIdsFromStringArray.filter((id) =>
+    objectIdArray.some((objId) => objId.equals(id))
+  );
+
+  return commonIds;
+};
+
 module.exports = {
   generatePassword,
   publicIdGenerator,
@@ -111,5 +126,6 @@ module.exports = {
   ToIsoTime,
   updateNestedObjects,
   paginationKeys,
+  findCommonIds,
   dayjs,
 };

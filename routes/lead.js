@@ -39,6 +39,11 @@ const commonGetLeadQuery = [
   },
   { $unwind: { path: "$assign", preserveNullAndEmptyArrays: true } },
   { $unwind: { path: "$team", preserveNullAndEmptyArrays: true } },
+  {
+    $project: {
+      callLogs: 0,
+    },
+  },
 ];
 
 router.post("/", verifyToken, async (req, res) => {
@@ -154,6 +159,7 @@ router.get("/", verifyToken, async (req, res) => {
   const { srManager, manager, assistantManager, teamLead, agent } = req.query;
   const page = parseInt(req.query.page) || 1;
   const limit = parseInt(req.query.limit) || 10;
+  const skipType = req.query.skipType || false;
   const pagination = Boolean(req.query.pagination) || true;
 
   // stoing id
@@ -174,11 +180,13 @@ router.get("/", verifyToken, async (req, res) => {
 
   try {
     //filter by type
-    pipeline.push({
-      $match: {
-        type,
-      },
-    });
+    if (!skipType) {
+      pipeline.push({
+        $match: {
+          type,
+        },
+      });
+    }
 
     // Status filter
     if (status) {
