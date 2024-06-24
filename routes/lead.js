@@ -17,6 +17,7 @@ const { leadProjectQuery } = require("../utils/common");
 
 const commonGetLeadQuery = [
   { $sort: { updatedAt: -1 } },
+  { $limit: 5000 },
   {
     $lookup: {
       from: "teams",
@@ -148,6 +149,7 @@ router.get("/", verifyToken, async (req, res) => {
     if (req.user.role === "sup_admin" || req.user.role === "sub_admin") {
       lead = await Lead.find(query)
         .sort({ updatedAt: -1 })
+        .limit(5000)
         .populate("assign", "name role")
         .populate("team");
     } else if (req.user.role === "sr_manager") {
@@ -165,6 +167,7 @@ router.get("/", verifyToken, async (req, res) => {
 
       lead = await Lead.find(query)
         .sort({ updatedAt: -1 })
+        .limit(5000)
         .populate("team")
         .populate("assign", "name role");
     } else {

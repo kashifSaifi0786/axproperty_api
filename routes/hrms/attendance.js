@@ -232,7 +232,7 @@ router.post("/remotePunch", verifyToken, async (req, res) => {
     const officeStart = dayjs()
       .tz("Asia/Dubai")
       .set("hour", 9)
-      .set("minute", 45);
+      .set("minute", 46);
     const officeEnd = dayjs()
       .tz("Asia/Dubai")
       .set("hour", 18)
@@ -306,7 +306,7 @@ router.post("/updateStatusById/:id", verifyToken, async (req, res) => {
     att.issueDetails.name = req.user.name;
     att.issueDetails.oldStatus = att.status;
     att.issueDetails.role = req.user.role;
-    
+
     if (punchedIn) {
       att.punchedIn = dayjs(punchedIn).toDate();
     }
@@ -314,7 +314,7 @@ router.post("/updateStatusById/:id", verifyToken, async (req, res) => {
     if (punchedOut) {
       att.punchedOut = dayjs(punchedOut).toDate();
     }
-    
+
     att.resolveRemarks = remarks;
     att.status = status;
     att.resolve = true;
@@ -329,7 +329,6 @@ router.post("/updateStatusById/:id", verifyToken, async (req, res) => {
     res.status(500).json("Internal server error");
   }
 });
-
 
 router.post("/issueRaiseById/:id", verifyToken, async (req, res) => {
   const { status, remarks } = req.body;
@@ -357,7 +356,6 @@ router.post("/issueRaiseById/:id", verifyToken, async (req, res) => {
   }
 });
 
-
 // router.post("/updatePunchTime/:id", async (req, res) => {
 //   const { punchedIn, punchedOut } = req.body;
 
@@ -382,7 +380,5 @@ router.post("/issueRaiseById/:id", verifyToken, async (req, res) => {
 //     res.status(500).json("Internal server error");
 //   }
 // });
-
-
 
 module.exports = router;
