@@ -67,12 +67,14 @@ router.get("/", verifyToken, async (req, res) => {
     let users = [];
 
     if (req.user.role === "sup_admin" || req.user.role === "sub_admin") {
-      users = await User.find().select("-password").sort({ createdAt: -1 });
+      users = await User.find()
+        .select("name email role customId createdAt updatedAt")
+        .sort({ createdAt: -1 });
     } else {
       users = await User.find({
         role: { $nin: ["sup_admin", "sub_admin"] },
       })
-        .select("-password")
+        .select("name email role customId createdAt updatedAt")
         .sort({
           createdAt: -1,
         });

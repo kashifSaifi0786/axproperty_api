@@ -103,8 +103,51 @@ const meetingPipeline = [
   },
 ];
 
+const bookingPipeline = [
+  {
+    $lookup: {
+      from: "meetings", // The name of the collection you're populating from
+      localField: "meeting", // The field in the Booking collection that you are populating
+      foreignField: "_id", // The field in the Meeting collection that you are matching against
+      as: "meeting", // The name of the array field that will contain the results
+    },
+  },
+  {
+    $unwind: { path: "$meeting", preserveNullAndEmptyArrays: true }, // If you expect only one meeting per booking and want to transform the array into a single object
+  },
+  {
+    $lookup: {
+      from: "leads", // Assuming `createdBy` is in the `users` collection
+      let: { leadId: "$lead" },
+      pipeline: [
+        { $match: { $expr: { $eq: ["$_id", "$$leadId"] } } },
+        {
+          $project: {
+            name: 1,
+            clientName: 1,
+            clientEmail: 1,
+            clientMobile: 1,
+            type: 1,
+            comments: 1,
+            status: 1,
+            statusInfo: 1,
+          },
+        },
+      ], // The field in the User documents
+      as: "lead",
+    },
+  },
+  {
+    $unwind: { path: "$lead", preserveNullAndEmptyArrays: true }, // If you expect only one meeting per booking and want to transform the array into a single object
+  },
+  {
+    $sort: { createdAt: -1 }, // Sort the documents by the createdAt field in descending order
+  },
+];
+
 module.exports = {
   supSubAdminArr,
   leadProjectQuery,
   meetingPipeline,
+  bookingPipeline,
 };

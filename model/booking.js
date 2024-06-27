@@ -1,4 +1,5 @@
 const mongoose = require("mongoose");
+const aggregatePaginate = require("mongoose-aggregate-paginate-v2");
 
 const bookingSchema = new mongoose.Schema(
   {
@@ -85,5 +86,7 @@ const bookingSchema = new mongoose.Schema(
     timestamps: true,
   }
 );
+
+bookingSchema.plugin(aggregatePaginate);
 
 module.exports = mongoose.model("Booking", bookingSchema);
