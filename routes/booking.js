@@ -16,6 +16,7 @@ const {
   publicIdGenerator,
   findCommonIds,
   paginationKeys,
+  dayjs,
 } = require("../utils/commonMethod");
 const mongoose = require("mongoose");
 const ObjectId = mongoose.Types.ObjectId;
@@ -24,6 +25,7 @@ const { Expo } = require("expo-server-sdk");
 const socket = require("../socket");
 const { bookingPipeline } = require("../utils/common");
 const { getTeamUsers } = require("../controllers/common");
+const { verify } = require("jsonwebtoken");
 
 router.post(
   "/",
@@ -143,7 +145,6 @@ router.post(
         let resolve = await Promise.all(uploadPromises);
         booking.otherDocs = resolve;
       }
-      console.log("booking", booking);
       if (passport && passport[0]) {
         const secure_url = await uploadImage(passport[0], {
           folder: "Passport",
@@ -177,12 +178,10 @@ router.post(
         booking.visa2 = secure_url;
       }
 
-      console.log("Booking aaya kya", booking);
       await booking.save();
 
       let emails = [];
       emails.push("ahilsaif573@gmail.com");
-      console.log("meeting", meeting);
 
       let message = `Booking of ${meeting.lead.clientName} created by ${req.user.name}.\n
 Project Name: ${booking.projectName}
@@ -314,6 +313,7 @@ router.get("/", verifyToken, async (req, res) => {
     // let bookings = [];
 
     if (startDate || endDate) {
+      console.log(startDate);
       const start = dayjs(startDate).startOf("day").toDate();
       const end = dayjs(endDate).endOf("day").toDate();
       const dateFilter = {};
@@ -470,15 +470,17 @@ router.get("/", verifyToken, async (req, res) => {
     }
     if (paymentMode && paymentMode.length > 0) {
       pipeline.push({
-        $match: { unit },
+        $match: {
+          paymentMode: {
+            $in: paymentMode,
+          },
+        },
       });
     }
     if (token) {
       pipeline.push({
         $match: {
-          paymentMode: {
-            $in: paymentMode,
-          },
+          token,
         },
       });
     }
@@ -504,6 +506,8 @@ router.get("/", verifyToken, async (req, res) => {
         },
       });
     }
+    console.log(paymentMode);
+    console.log(paymentStatus);
     // } else if (req.user.role === "sr_manager") {
     //   const teams = await Team.find({ srManager: req.user._id });
 
@@ -691,6 +695,18 @@ router.post(
     }
   }
 );
+
+router.get("/getBookingDetailsById/:id", verifyToken, async (req, res) => {
+  try {
+    const booking = await Booking.findById(req.params.id)
+      .populate("meeting")
+      .populate("lead");
+    if (!booking) return res.status(404).json("Booking not found");
+    res.status(200).json(booking);
+  } catch (err) {
+    console.log("booking details", err);
+  }
+});
 
 router.post(
   "/updateBookingById/:id",

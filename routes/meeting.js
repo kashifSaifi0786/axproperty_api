@@ -23,7 +23,7 @@ const axios = require("axios");
 const meeting = require("../model/meeting");
 const { Expo } = require("expo-server-sdk");
 const dayjs = require("dayjs");
-const { meetingPipeline } = require("../utils/common");
+const { meetingPipeline, supSubAdminArr } = require("../utils/common");
 const { getTeamUsers } = require("../controllers/common");
 
 router.post("/", verifyToken, async (req, res) => {
@@ -383,7 +383,7 @@ router.get("/", verifyToken, async (req, res) => {
             { "lead.name": regex },
             { "lead.clientName": regex },
             { "lead.clientEmail": regex },
-            { "lead.email": regex },
+
             { "createdBy.name": regex },
             { "lead.clientMobile": regex },
             { clientCountry: regex },
@@ -432,6 +432,58 @@ router.get("/", verifyToken, async (req, res) => {
   } catch (err) {
     console.log(err);
     res.status(500).json("Internal server error");
+  }
+});
+
+router.get("/getMeetingForBooking", verifyToken, async (req, res) => {
+  const pipeline = [];
+  const search = req.query.search;
+  const page = parseInt(req.query.page) || 1;
+  const limit = parseInt(req.query.limit) || 10;
+  const pagination = req.query.pagination || true;
+
+  try {
+    if (!supSubAdminArr.includes(req.user.role)) {
+      // const ids = await getTeamUsers(req.user);
+      pipeline.push({
+        $match: {
+          createdBy: new mongoose.Types.ObjectId(req.user._id),
+        },
+      });
+    }
+    pipeline.push(...meetingPipeline);
+    pipeline.push({
+      $project: {
+        "lead.name": 1,
+        "lead.clientName": 1,
+        "lead.clientEmail": 1,
+        "lead.name": 1,
+        clientAddress: 1,
+        clientCity: 1,
+        clientCountry: 1,
+        createdBy: 1,
+      },
+    });
+    if (search) {
+      const regex = { $regex: search, $options: "i" };
+      pipeline.push({
+        $match: {
+          $or: [{ "lead.clientName": regex }, { clientAddress: regex }],
+        },
+      });
+    }
+
+    let aggregate = Meeting.aggregate(pipeline);
+    const data = await Meeting.aggregatePaginate(aggregate, {
+      page,
+      limit,
+      pagination,
+      customLabels: paginationKeys(),
+    });
+
+    res.status(200).json(data);
+  } catch (err) {
+    console.log("get meeting for booking", err);
   }
 });
 
