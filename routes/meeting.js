@@ -472,6 +472,12 @@ router.get("/getMeetingForBooking", verifyToken, async (req, res) => {
         },
       });
     }
+    pipeline.push({
+      $addFields: {
+        label: { $concat: ["$lead.clientName", " (", "$clientAddress", ")"] },
+        name: { $concat: ["$lead.clientName", " (", "$clientAddress", ")"] },
+      },
+    });
 
     let aggregate = Meeting.aggregate(pipeline);
     const data = await Meeting.aggregatePaginate(aggregate, {

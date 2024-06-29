@@ -13,7 +13,7 @@ const ObjectId = mongoose.Types.ObjectId;
 const socket = require("../socket");
 const { Expo } = require("expo-server-sdk");
 const { getTeamUsers, checkInTeam } = require("../controllers/common");
-const { leadProjectQuery } = require("../utils/common");
+const { leadProjectQuery, lowLevelLeadPipeline } = require("../utils/common");
 const { paginationKeys, dayjs } = require("../utils/commonMethod");
 
 const commonGetLeadQuery = [
@@ -334,7 +334,6 @@ router.get("/", verifyToken, async (req, res) => {
       pipeline.push(...commonGetLeadQuery);
       pipeline.push(leadProjectQuery(req.user._id));
     }
-
     //this search is put here because of searching in embedded obj.
     //filter by search
     if (search) {

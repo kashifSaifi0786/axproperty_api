@@ -23,9 +23,14 @@ const ObjectId = mongoose.Types.ObjectId;
 const uploadImage = require("../utils/uploadImage");
 const { Expo } = require("expo-server-sdk");
 const socket = require("../socket");
-const { bookingPipeline } = require("../utils/common");
+const {
+  bookingPipeline,
+  constructPipeline,
+  supSubAdminArr,
+} = require("../utils/common");
 const { getTeamUsers } = require("../controllers/common");
 const { verify } = require("jsonwebtoken");
+const { getStartOf } = require("./dashboard");
 
 router.post(
   "/",
@@ -1399,399 +1404,533 @@ router.post("/deleteBookingsById", isSupAdmin, async (req, res) => {
 });
 
 router.get("/getCommissionData", verifyToken, async (req, res) => {
-  const lastWeekDailyCommissionPipeline = [
-    {
-      $group: {
-        _id: {
-          dayOfWeek: { $dayOfWeek: "$createdAt" },
-        },
-        totalCommission: { $sum: "$commission" },
-      },
-    },
-    {
-      $project: {
-        _id: 0,
-        dayOfWeek: "$_id.dayOfWeek",
-        totalCommission: 1,
-      },
-    },
-    {
-      $sort: {
-        dayOfWeek: 1,
-      },
-    },
-    {
-      $project: {
-        dayOfWeek: {
-          $switch: {
-            branches: [
-              { case: { $eq: ["$dayOfWeek", 1] }, then: "Sun" },
-              { case: { $eq: ["$dayOfWeek", 2] }, then: "Mon" },
-              { case: { $eq: ["$dayOfWeek", 3] }, then: "Tue" },
-              { case: { $eq: ["$dayOfWeek", 4] }, then: "Wed" },
-              { case: { $eq: ["$dayOfWeek", 5] }, then: "Thur" },
-              { case: { $eq: ["$dayOfWeek", 6] }, then: "Fri" },
-              { case: { $eq: ["$dayOfWeek", 7] }, then: "Sat" },
-            ],
-            default: "Unknown",
-          },
-        },
-        totalCommission: 1,
-      },
-    },
-  ];
-
-  const commonMonthlyPipeline = [
-    {
-      $group: {
-        _id: {
-          year: { $year: "$createdAt" },
-          month: { $month: "$createdAt" },
-        },
-        totalCommission: { $sum: "$commission" },
-      },
-    },
-    {
-      $project: {
-        _id: 0,
-        year: "$_id.year",
-        month: "$_id.month",
-        totalCommission: 1,
-      },
-    },
-    {
-      $sort: {
-        year: 1,
-        month: 1,
-      },
-    },
-    //Remove comment for showing month in monthly commission
-    // {
-    //   $project: {
-    //     month: {
-    //       $switch: {
-    //         branches: [
-    //           { case: { $eq: ["$month", 1] }, then: "Jan" },
-    //           { case: { $eq: ["$month", 2] }, then: "Feb" },
-    //           { case: { $eq: ["$month", 3] }, then: "Mar" },
-    //           { case: { $eq: ["$month", 4] }, then: "Apr" },
-    //           { case: { $eq: ["$month", 5] }, then: "May" },
-    //           { case: { $eq: ["$month", 6] }, then: "Jun" },
-    //           { case: { $eq: ["$month", 7] }, then: "Jul" },
-    //           { case: { $eq: ["$month", 8] }, then: "Aug" },
-    //           { case: { $eq: ["$month", 9] }, then: "Sep" },
-    //           { case: { $eq: ["$month", 10] }, then: "Oct" },
-    //           { case: { $eq: ["$month", 11] }, then: "Nov" },
-    //           { case: { $eq: ["$month", 12] }, then: "Dec" },
-    //         ],
-    //         default: "Unknown",
-    //       },
-    //     },
-    //     totalCommission: 1,
-    //     year: 1,
-    //   },
-    // },
-  ];
-
-  const commonYearlyPipeline = [
-    {
-      $group: {
-        _id: {
-          year: { $year: "$createdAt" },
-        },
-        totalCommission: { $sum: "$commission" },
-      },
-    },
-    {
-      $project: {
-        _id: 0,
-        year: "$_id.year",
-        totalCommission: 1,
-      },
-    },
-    {
-      $sort: {
-        year: 1,
-      },
-    },
-  ];
-  if (req.user.role === "sup_admin" || req.user.role === "sub_admin") {
-    lastWeekDailyCommissionPipeline.unshift({
-      $match: {
-        createdAt: {
-          $gte: new Date(new Date().getTime() - 7 * 24 * 60 * 60 * 1000), // Filter documents from the last week
-          $lt: new Date(), // Until now
-        },
-      },
-    });
-  } else if (req.user.role === "sr_manager") {
-    const teams = await Team.find({ srManager: req.user._id });
-
-    let ids = [];
-    ids.push(new ObjectId(req.user._id));
-
-    //itrate over teams and get unique users
-    teams.forEach((team) => {
-      if (!ids.includes(team.manager)) {
-        ids.push(team.manager);
-      }
-      if (!ids.includes(team.assistantManager)) {
-        ids.push(team.assistantManager);
-      }
-      if (!ids.includes(team.teamLead)) {
-        ids.push(team.teamLead);
-      }
-      team.agents.forEach((agent) => {
-        if (!ids.includes(agent)) {
-          ids.push(agent);
-        }
-      });
-    });
-
-    lastWeekDailyCommissionPipeline.unshift({
-      $match: {
-        $and: [
-          {
-            createdBy: {
-              $in: ids,
-            },
-          },
-          {
-            createdAt: {
-              $gte: new Date(new Date().getTime() - 7 * 24 * 60 * 60 * 1000), // Filter documents from the last week
-              $lt: new Date(), // Until now
-            },
-          },
-        ],
-      },
-    });
-
-    commonMonthlyPipeline.unshift({
-      $match: {
-        createdBy: {
-          $in: ids,
-        },
-      },
-    });
-    commonYearlyPipeline.unshift({
-      $match: {
-        createdBy: {
-          $in: ids,
-        },
-      },
-    });
-  } else if (req.user.role === "manager") {
-    const teams = await Team.find({
-      manager: req.user._id,
-    });
-
-    let ids = [];
-    ids.push(new ObjectId(req.user._id));
-
-    //itrate over teams and get unique users
-    teams.forEach((team) => {
-      if (!ids.includes(team.assistantManager)) {
-        ids.push(team.assistantManager);
-      }
-      if (!ids.includes(team.teamLead)) {
-        ids.push(team.teamLead);
-      }
-      team.agents.forEach((agent) => {
-        if (!ids.includes(agent)) {
-          ids.push(agent);
-        }
-      });
-    });
-
-    lastWeekDailyCommissionPipeline.unshift({
-      $match: {
-        $and: [
-          {
-            createdBy: {
-              $in: ids,
-            },
-          },
-          {
-            createdAt: {
-              $gte: new Date(new Date().getTime() - 7 * 24 * 60 * 60 * 1000), // Filter documents from the last week
-              $lt: new Date(), // Until now
-            },
-          },
-        ],
-      },
-    });
-
-    commonMonthlyPipeline.unshift({
-      $match: {
-        createdBy: {
-          $in: ids,
-        },
-      },
-    });
-    commonYearlyPipeline.unshift({
-      $match: {
-        createdBy: {
-          $in: ids,
-        },
-      },
-    });
-  } else if (req.user.role === "assistant_manager") {
-    const teams = await Team.find({
-      assistantManager: req.user._id,
-    });
-
-    let ids = [];
-    ids.push(new ObjectId(req.user._id));
-
-    //itrate over teams and get unique users
-    teams.forEach((team) => {
-      if (!ids.includes(team.teamLead)) {
-        ids.push(team.teamLead);
-      }
-      team.agents.forEach((agent) => {
-        if (!ids.includes(agent)) {
-          ids.push(agent);
-        }
-      });
-    });
-
-    lastWeekDailyCommissionPipeline.unshift({
-      $match: {
-        $and: [
-          {
-            createdBy: {
-              $in: ids,
-            },
-          },
-          {
-            createdAt: {
-              $gte: new Date(new Date().getTime() - 7 * 24 * 60 * 60 * 1000), // Filter documents from the last week
-              $lt: new Date(), // Until now
-            },
-          },
-        ],
-      },
-    });
-
-    commonMonthlyPipeline.unshift({
-      $match: {
-        createdBy: {
-          $in: ids,
-        },
-      },
-    });
-    commonYearlyPipeline.unshift({
-      $match: {
-        createdBy: {
-          $in: ids,
-        },
-      },
-    });
-  } else if (req.user.role === "team_lead") {
-    const teams = await Team.find({
-      teamLead: req.user._id,
-    });
-
-    let ids = [];
-    ids.push(new ObjectId(req.user._id));
-
-    //itrate over teams and get unique users
-    teams.forEach((team) => {
-      team.agents.forEach((agent) => {
-        if (!ids.includes(agent)) {
-          ids.push(agent);
-        }
-      });
-    });
-
-    lastWeekDailyCommissionPipeline.unshift({
-      $match: {
-        $and: [
-          {
-            createdBy: {
-              $in: ids,
-            },
-          },
-          {
-            createdAt: {
-              $gte: new Date(new Date().getTime() - 7 * 24 * 60 * 60 * 1000), // Filter documents from the last week
-              $lt: new Date(), // Until now
-            },
-          },
-        ],
-      },
-    });
-
-    commonMonthlyPipeline.unshift({
-      $match: {
-        createdBy: {
-          $in: ids,
-        },
-      },
-    });
-    commonYearlyPipeline.unshift({
-      $match: {
-        createdBy: {
-          $in: ids,
-        },
-      },
-    });
-  } else if (req.user.role === "agent") {
-    lastWeekDailyCommissionPipeline.unshift({
-      $match: {
-        $and: [
-          {
-            $or: [
-              { createdBy: new ObjectId(req.user._id) },
-              { "agents._id": new ObjectId(req.user._id) },
-            ],
-          },
-          {
-            createdAt: {
-              $gte: new Date(new Date().getTime() - 7 * 24 * 60 * 60 * 1000), // Filter documents from the last week
-              $lt: new Date(), // Until now
-            },
-          },
-        ],
-      },
-    });
-
-    commonMonthlyPipeline.unshift({
-      $match: {
-        $or: [
-          { createdBy: new ObjectId(req.user._id) },
-          { "agents._id": new ObjectId(req.user._id) },
-        ],
-      },
-    });
-    commonYearlyPipeline.unshift({
-      $match: {
-        $or: [
-          { createdBy: new ObjectId(req.user._id) },
-          { "agents._id": new ObjectId(req.user._id) },
-        ],
-      },
-    });
-  }
-
   try {
-    const lastWeekDailyCommission = await Booking.aggregate(
-      lastWeekDailyCommissionPipeline
-    );
+    let match = [];
+    const startOfWeek = getStartOf("week");
+    const startOfMonth = getStartOf("month");
+    const startOfYear = getStartOf("year");
 
-    const monthlyCommission = await Booking.aggregate(commonMonthlyPipeline);
+    if (!supSubAdminArr.includes(req.user.role)) {
+      const ids = await getTeamUsers(req.user);
+      match.push({
+        $match: {
+          $or: [
+            { createdBy: { $in: ids } },
+            { "agents._id": new mongoose.Types.ObjectId(req.user._id) },
+          ],
+        },
+      });
+    }
 
-    // Get yearly commission data
-    const yearlyCommission = await Booking.aggregate(commonYearlyPipeline);
+    // Weekly commission pipeline: Daily commission for the current week
+    const weeklyPipeline = [
+      ...match,
+      // {
+      //   $match: {
+      //     status: "approved",
+      //     createdAt: { $gte: startOfWeek, $lt: new Date() },
+      //   },
+      // },
+      ...constructPipeline(
+        {
+          $match: {
+            status: "approved",
+            createdAt: { $gte: startOfWeek, $lt: new Date() },
+          },
+        },
+        { dayOfWeek: { $dayOfWeek: "$createdAt" } },
+        { _id: 0, dayOfWeek: "$_id.dayOfWeek", totalCommission: 1 },
+        { dayOfWeek: 1 }
+      ),
+      {
+        $project: {
+          dayOfWeek: {
+            $switch: {
+              branches: [
+                { case: { $eq: ["$dayOfWeek", 1] }, then: "Sun" },
+                { case: { $eq: ["$dayOfWeek", 2] }, then: "Mon" },
+                { case: { $eq: ["$dayOfWeek", 3] }, then: "Tue" },
+                { case: { $eq: ["$dayOfWeek", 4] }, then: "Wed" },
+                { case: { $eq: ["$dayOfWeek", 5] }, then: "Thu" },
+                { case: { $eq: ["$dayOfWeek", 6] }, then: "Fri" },
+                { case: { $eq: ["$dayOfWeek", 7] }, then: "Sat" },
+              ],
+              default: "Unknown",
+            },
+          },
+          totalCommission: 1,
+        },
+      },
+    ];
 
+    // Monthly commission pipeline: Monthly commission for the current year
+    const monthlyPipeline = [
+      ...match,
+      // {
+      //   $match: {
+      //     status: "approved",
+      //     createdAt: { $gte: startOfYear, $lt: new Date() },
+      //   },
+      // },
+      ...constructPipeline(
+        {
+          $match: {
+            status: "approved",
+            createdAt: { $gte: startOfYear, $lt: new Date() },
+          },
+        },
+        { month: { $month: "$createdAt" }, year: { $year: "$createdAt" } },
+        { _id: 0, year: "$_id.year", month: "$_id.month", totalCommission: 1 },
+        { year: 1, month: 1 }
+      ),
+      {
+        $project: {
+          month: {
+            $switch: {
+              branches: [
+                { case: { $eq: ["$month", 1] }, then: "Jan" },
+                { case: { $eq: ["$month", 2] }, then: "Feb" },
+                { case: { $eq: ["$month", 3] }, then: "Mar" },
+                { case: { $eq: ["$month", 4] }, then: "Apr" },
+                { case: { $eq: ["$month", 5] }, then: "May" },
+                { case: { $eq: ["$month", 6] }, then: "Jun" },
+                { case: { $eq: ["$month", 7] }, then: "Jul" },
+                { case: { $eq: ["$month", 8] }, then: "Aug" },
+                { case: { $eq: ["$month", 9] }, then: "Sep" },
+                { case: { $eq: ["$month", 10] }, then: "Oct" },
+                { case: { $eq: ["$month", 11] }, then: "Nov" },
+                { case: { $eq: ["$month", 12] }, then: "Dec" },
+              ],
+              default: "Unknown",
+            },
+          },
+          totalCommission: 1,
+          year: 1,
+        },
+      },
+    ];
+
+    // Yearly commission pipeline: Yearly commission for all years
+    const yearlyPipeline = [
+      ...match,
+      // { $match: { status: "approved" } },
+      ...constructPipeline(
+        { $match: { status: "approved" } },
+        { year: { $year: "$createdAt" } },
+        { _id: 0, year: "$_id.year", totalCommission: 1 },
+        { year: 1 }
+      ),
+    ];
+
+    const [weeklyCommission, monthlyCommission, yearlyCommission] =
+      await Promise.all([
+        Booking.aggregate(weeklyPipeline),
+        Booking.aggregate(monthlyPipeline),
+        Booking.aggregate(yearlyPipeline),
+      ]);
+    console.log(weeklyPipeline);
     res
       .status(200)
-      .json({ lastWeekDailyCommission, monthlyCommission, yearlyCommission });
+      .json({ weeklyCommission, monthlyCommission, yearlyCommission });
   } catch (err) {
-    console.log(err);
+    console.error(err);
     res.status(500).json("Internal server error");
   }
 });
+// router.get("/getCommissionData", verifyToken, async (req, res) => {
+//   const lastWeekDailyCommissionPipeline = [
+//     {
+//       $group: {
+//         _id: {
+//           dayOfWeek: { $dayOfWeek: "$createdAt" },
+//         },
+//         totalCommission: { $sum: "$commission" },
+//       },
+//     },
+//     {
+//       $project: {
+//         _id: 0,
+//         dayOfWeek: "$_id.dayOfWeek",
+//         totalCommission: 1,
+//       },
+//     },
+//     {
+//       $sort: {
+//         dayOfWeek: 1,
+//       },
+//     },
+//     {
+//       $project: {
+//         dayOfWeek: {
+//           $switch: {
+//             branches: [
+//               { case: { $eq: ["$dayOfWeek", 1] }, then: "Sun" },
+//               { case: { $eq: ["$dayOfWeek", 2] }, then: "Mon" },
+//               { case: { $eq: ["$dayOfWeek", 3] }, then: "Tue" },
+//               { case: { $eq: ["$dayOfWeek", 4] }, then: "Wed" },
+//               { case: { $eq: ["$dayOfWeek", 5] }, then: "Thur" },
+//               { case: { $eq: ["$dayOfWeek", 6] }, then: "Fri" },
+//               { case: { $eq: ["$dayOfWeek", 7] }, then: "Sat" },
+//             ],
+//             default: "Unknown",
+//           },
+//         },
+//         totalCommission: 1,
+//       },
+//     },
+//   ];
+
+//   const commonMonthlyPipeline = [
+//     {
+//       $group: {
+//         _id: {
+//           year: { $year: "$createdAt" },
+//           month: { $month: "$createdAt" },
+//         },
+//         totalCommission: { $sum: "$commission" },
+//       },
+//     },
+//     {
+//       $project: {
+//         _id: 0,
+//         year: "$_id.year",
+//         month: "$_id.month",
+//         totalCommission: 1,
+//       },
+//     },
+//     {
+//       $sort: {
+//         year: 1,
+//         month: 1,
+//       },
+//     },
+//     //Remove comment for showing month in monthly commission
+//     // {
+//     //   $project: {
+//     //     month: {
+//     //       $switch: {
+//     //         branches: [
+//     //           { case: { $eq: ["$month", 1] }, then: "Jan" },
+//     //           { case: { $eq: ["$month", 2] }, then: "Feb" },
+//     //           { case: { $eq: ["$month", 3] }, then: "Mar" },
+//     //           { case: { $eq: ["$month", 4] }, then: "Apr" },
+//     //           { case: { $eq: ["$month", 5] }, then: "May" },
+//     //           { case: { $eq: ["$month", 6] }, then: "Jun" },
+//     //           { case: { $eq: ["$month", 7] }, then: "Jul" },
+//     //           { case: { $eq: ["$month", 8] }, then: "Aug" },
+//     //           { case: { $eq: ["$month", 9] }, then: "Sep" },
+//     //           { case: { $eq: ["$month", 10] }, then: "Oct" },
+//     //           { case: { $eq: ["$month", 11] }, then: "Nov" },
+//     //           { case: { $eq: ["$month", 12] }, then: "Dec" },
+//     //         ],
+//     //         default: "Unknown",
+//     //       },
+//     //     },
+//     //     totalCommission: 1,
+//     //     year: 1,
+//     //   },
+//     // },
+//   ];
+
+//   const commonYearlyPipeline = [
+//     {
+//       $group: {
+//         _id: {
+//           year: { $year: "$createdAt" },
+//         },
+//         totalCommission: { $sum: "$commission" },
+//       },
+//     },
+//     {
+//       $project: {
+//         _id: 0,
+//         year: "$_id.year",
+//         totalCommission: 1,
+//       },
+//     },
+//     {
+//       $sort: {
+//         year: 1,
+//       },
+//     },
+//   ];
+//   if (req.user.role === "sup_admin" || req.user.role === "sub_admin") {
+//     lastWeekDailyCommissionPipeline.unshift({
+//       $match: {
+//         createdAt: {
+//           $gte: new Date(new Date().getTime() - 7 * 24 * 60 * 60 * 1000), // Filter documents from the last week
+//           $lt: new Date(), // Until now
+//         },
+//       },
+//     });
+//   } else if (req.user.role === "sr_manager") {
+//     const teams = await Team.find({ srManager: req.user._id });
+
+//     let ids = [];
+//     ids.push(new ObjectId(req.user._id));
+
+//     //itrate over teams and get unique users
+//     teams.forEach((team) => {
+//       if (!ids.includes(team.manager)) {
+//         ids.push(team.manager);
+//       }
+//       if (!ids.includes(team.assistantManager)) {
+//         ids.push(team.assistantManager);
+//       }
+//       if (!ids.includes(team.teamLead)) {
+//         ids.push(team.teamLead);
+//       }
+//       team.agents.forEach((agent) => {
+//         if (!ids.includes(agent)) {
+//           ids.push(agent);
+//         }
+//       });
+//     });
+
+//     lastWeekDailyCommissionPipeline.unshift({
+//       $match: {
+//         $and: [
+//           {
+//             createdBy: {
+//               $in: ids,
+//             },
+//           },
+//           {
+//             createdAt: {
+//               $gte: new Date(new Date().getTime() - 7 * 24 * 60 * 60 * 1000), // Filter documents from the last week
+//               $lt: new Date(), // Until now
+//             },
+//           },
+//         ],
+//       },
+//     });
+
+//     commonMonthlyPipeline.unshift({
+//       $match: {
+//         createdBy: {
+//           $in: ids,
+//         },
+//       },
+//     });
+//     commonYearlyPipeline.unshift({
+//       $match: {
+//         createdBy: {
+//           $in: ids,
+//         },
+//       },
+//     });
+//   } else if (req.user.role === "manager") {
+//     const teams = await Team.find({
+//       manager: req.user._id,
+//     });
+
+//     let ids = [];
+//     ids.push(new ObjectId(req.user._id));
+
+//     //itrate over teams and get unique users
+//     teams.forEach((team) => {
+//       if (!ids.includes(team.assistantManager)) {
+//         ids.push(team.assistantManager);
+//       }
+//       if (!ids.includes(team.teamLead)) {
+//         ids.push(team.teamLead);
+//       }
+//       team.agents.forEach((agent) => {
+//         if (!ids.includes(agent)) {
+//           ids.push(agent);
+//         }
+//       });
+//     });
+
+//     lastWeekDailyCommissionPipeline.unshift({
+//       $match: {
+//         $and: [
+//           {
+//             createdBy: {
+//               $in: ids,
+//             },
+//           },
+//           {
+//             createdAt: {
+//               $gte: new Date(new Date().getTime() - 7 * 24 * 60 * 60 * 1000), // Filter documents from the last week
+//               $lt: new Date(), // Until now
+//             },
+//           },
+//         ],
+//       },
+//     });
+
+//     commonMonthlyPipeline.unshift({
+//       $match: {
+//         createdBy: {
+//           $in: ids,
+//         },
+//       },
+//     });
+//     commonYearlyPipeline.unshift({
+//       $match: {
+//         createdBy: {
+//           $in: ids,
+//         },
+//       },
+//     });
+//   } else if (req.user.role === "assistant_manager") {
+//     const teams = await Team.find({
+//       assistantManager: req.user._id,
+//     });
+
+//     let ids = [];
+//     ids.push(new ObjectId(req.user._id));
+
+//     //itrate over teams and get unique users
+//     teams.forEach((team) => {
+//       if (!ids.includes(team.teamLead)) {
+//         ids.push(team.teamLead);
+//       }
+//       team.agents.forEach((agent) => {
+//         if (!ids.includes(agent)) {
+//           ids.push(agent);
+//         }
+//       });
+//     });
+
+//     lastWeekDailyCommissionPipeline.unshift({
+//       $match: {
+//         $and: [
+//           {
+//             createdBy: {
+//               $in: ids,
+//             },
+//           },
+//           {
+//             createdAt: {
+//               $gte: new Date(new Date().getTime() - 7 * 24 * 60 * 60 * 1000), // Filter documents from the last week
+//               $lt: new Date(), // Until now
+//             },
+//           },
+//         ],
+//       },
+//     });
+
+//     commonMonthlyPipeline.unshift({
+//       $match: {
+//         createdBy: {
+//           $in: ids,
+//         },
+//       },
+//     });
+//     commonYearlyPipeline.unshift({
+//       $match: {
+//         createdBy: {
+//           $in: ids,
+//         },
+//       },
+//     });
+//   } else if (req.user.role === "team_lead") {
+//     const teams = await Team.find({
+//       teamLead: req.user._id,
+//     });
+
+//     let ids = [];
+//     ids.push(new ObjectId(req.user._id));
+
+//     //itrate over teams and get unique users
+//     teams.forEach((team) => {
+//       team.agents.forEach((agent) => {
+//         if (!ids.includes(agent)) {
+//           ids.push(agent);
+//         }
+//       });
+//     });
+
+//     lastWeekDailyCommissionPipeline.unshift({
+//       $match: {
+//         $and: [
+//           {
+//             createdBy: {
+//               $in: ids,
+//             },
+//           },
+//           {
+//             createdAt: {
+//               $gte: new Date(new Date().getTime() - 7 * 24 * 60 * 60 * 1000), // Filter documents from the last week
+//               $lt: new Date(), // Until now
+//             },
+//           },
+//         ],
+//       },
+//     });
+
+//     commonMonthlyPipeline.unshift({
+//       $match: {
+//         createdBy: {
+//           $in: ids,
+//         },
+//       },
+//     });
+//     commonYearlyPipeline.unshift({
+//       $match: {
+//         createdBy: {
+//           $in: ids,
+//         },
+//       },
+//     });
+//   } else if (req.user.role === "agent") {
+//     lastWeekDailyCommissionPipeline.unshift({
+//       $match: {
+//         $and: [
+//           {
+//             $or: [
+//               { createdBy: new ObjectId(req.user._id) },
+//               { "agents._id": new ObjectId(req.user._id) },
+//             ],
+//           },
+//           {
+//             createdAt: {
+//               $gte: new Date(new Date().getTime() - 7 * 24 * 60 * 60 * 1000), // Filter documents from the last week
+//               $lt: new Date(), // Until now
+//             },
+//           },
+//         ],
+//       },
+//     });
+
+//     commonMonthlyPipeline.unshift({
+//       $match: {
+//         $or: [
+//           { createdBy: new ObjectId(req.user._id) },
+//           { "agents._id": new ObjectId(req.user._id) },
+//         ],
+//       },
+//     });
+//     commonYearlyPipeline.unshift({
+//       $match: {
+//         $or: [
+//           { createdBy: new ObjectId(req.user._id) },
+//           { "agents._id": new ObjectId(req.user._id) },
+//         ],
+//       },
+//     });
+//   }
+
+//   try {
+//     const lastWeekDailyCommission = await Booking.aggregate(
+//       lastWeekDailyCommissionPipeline
+//     );
+
+//     const monthlyCommission = await Booking.aggregate(commonMonthlyPipeline);
+
+//     // Get yearly commission data
+//     const yearlyCommission = await Booking.aggregate(commonYearlyPipeline);
+
+//     res
+//       .status(200)
+//       .json({ lastWeekDailyCommission, monthlyCommission, yearlyCommission });
+//   } catch (err) {
+//     console.log(err);
+//     res.status(500).json("Internal server error");
+//   }
+// });
 
 router.post("/filterBookings", verifyToken, async (req, res) => {
   const {

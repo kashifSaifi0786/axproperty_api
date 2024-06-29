@@ -1,4 +1,5 @@
 const mongoose = require("mongoose");
+const { getTeamUsers } = require("../controllers/common");
 
 const supSubAdminArr = ["sup_admin", "sub_admin"];
 
@@ -145,9 +146,53 @@ const bookingPipeline = [
   },
 ];
 
+const lowLevelLeadPipeline = (user, ids) => {
+  // const users = await getTeamUsers(user);
+
+  let selfQuery = {
+    $and: [{ self: true }, { assign: new mongoose.Types.ObjectId(user._id) }],
+  };
+
+  return {
+    $match: {
+      $or: [
+        selfQuery,
+        {
+          $and: [{ self: false }, { assign: { $in: ids } }],
+        },
+      ],
+    },
+  };
+};
+
+const constructPipeline = (
+  matchStage,
+  groupFields,
+  projectFields,
+  sortFields
+) => {
+  return [
+    matchStage,
+    {
+      $group: {
+        _id: groupFields,
+        totalCommission: { $sum: "$commission" },
+      },
+    },
+    {
+      $project: projectFields,
+    },
+    {
+      $sort: sortFields,
+    },
+  ];
+};
+
 module.exports = {
   supSubAdminArr,
   leadProjectQuery,
   meetingPipeline,
   bookingPipeline,
+  lowLevelLeadPipeline,
+  constructPipeline,
 };
