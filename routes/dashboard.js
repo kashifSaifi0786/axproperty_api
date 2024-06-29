@@ -185,12 +185,16 @@ router.get("/meetings", verifyToken, async (req, res) => {
 
     const calculatePercentages = (data) => {
       const total = data.reduce((sum, item) => sum + item.count, 0);
-      return data.map((item) => ({
-        status: item._id,
-        count: item.count,
-        percentage:
-          total > 0 ? ((item.count / total) * 100).toFixed(2) : "0.00",
-      }));
+      return data.map((item) => {
+        const percentage =
+          total > 0 ? ((item.count / total) * 100).toFixed(2) : "0.00";
+        return {
+          status: item._id,
+          count: item.count,
+          percentage: percentage,
+          fraction: (percentage / 100).toFixed(2), // Adding the fraction key
+        };
+      });
     };
 
     const weeklyResults = calculatePercentages(results[0].weekly);
@@ -277,12 +281,16 @@ router.get("/bookings", verifyToken, async (req, res) => {
 
     const calculatePercentages = (data) => {
       const total = data.reduce((sum, item) => sum + item.count, 0);
-      return data.map((item) => ({
-        status: item._id,
-        count: item.count,
-        percentage:
-          total > 0 ? ((item.count / total) * 100).toFixed(2) : "0.00",
-      }));
+      return data.map((item) => {
+        const percentage =
+          total > 0 ? ((item.count / total) * 100).toFixed(2) : "0.00";
+        return {
+          status: item._id,
+          count: item.count,
+          percentage: percentage,
+          fraction: (percentage / 100).toFixed(2), // Adding the fraction key
+        };
+      });
     };
 
     const weeklyResults = calculatePercentages(results[0].weekly);
