@@ -474,8 +474,22 @@ router.get("/getMeetingForBooking", verifyToken, async (req, res) => {
     }
     pipeline.push({
       $addFields: {
-        label: { $concat: ["$lead.clientName", " (", "$clientAddress", ")"] },
-        name: { $concat: ["$lead.clientName", " (", "$clientAddress", ")"] },
+        label: {
+          $concat: [
+            { $ifNull: ["$lead.clientName", "NA"] },
+            " (",
+            { $ifNull: ["$clientAddress", "NA"] },
+            ")",
+          ],
+        },
+        name: {
+          $concat: [
+            { $ifNull: ["$lead.clientName", "NA"] },
+            " (",
+            { $ifNull: ["$clientAddress", "NA"] },
+            ")",
+          ],
+        },
       },
     });
 
