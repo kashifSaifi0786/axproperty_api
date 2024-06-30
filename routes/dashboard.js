@@ -10,6 +10,7 @@ const { getTeamUsers } = require("../controllers/common.js");
 const { default: mongoose } = require("mongoose");
 const dayjs = require("dayjs");
 const isSameOrAfter = require("dayjs/plugin/isSameOrAfter.js");
+const { meetingsQuery, bookingQuery } = require("../utils/commonQueries.js");
 dayjs.extend(isSameOrAfter);
 
 const getStartOf = (unit) => {
@@ -47,77 +48,17 @@ router.get("/", verifyToken, async (req, res) => {
         },
       });
 
-      meetingPipeline.push({
-        $match: {
-          $or: [
-            {
-              agents: {
-                $in: [new mongoose.Types.ObjectId(req.user._id)],
-              },
-            },
-            {
-              createdBy: {
-                $in: ids,
-              },
-            },
-          ],
-        },
-      });
+      meetingPipeline.push(meetingsQuery(req.user, ids));
 
-      bookingPipeline.push({
-        $match: {
-          $or: [
-            {
-              createdBy: {
-                $in: ids,
-              },
-            },
-            {
-              "agents._id": {
-                $in: [new mongoose.Types.ObjectId(req.user._id)],
-              },
-            },
-          ],
-        },
-      });
+      bookingPipeline.push(bookingQuery(req.user, ids));
     } else {
       const ids = await getTeamUsers(req.user);
 
       leadPipeline.push(lowLevelLeadPipeline(req.user, ids));
 
-      meetingPipeline.push({
-        $match: {
-          $or: [
-            {
-              agents: {
-                $in: [new mongoose.Types.ObjectId(req.user._id)],
-              },
-            },
-            {
-              createdBy: {
-                $in: ids,
-              },
-            },
-          ],
-        },
-      });
+      meetingPipeline.push(meetingsQuery(req.user, ids));
 
-      bookingPipeline.push({
-        $match: {
-          $or: [
-            {
-              createdBy: {
-                $in: ids,
-              },
-            },
-            {
-              "agents._id": {
-                $in: [new mongoose.Types.ObjectId(req.user._id)],
-              },
-            },
-          ],
-        },
-      });
+      bookingPipeline.push(bookingQuery(req.user, ids));
     }
 
     leadPipeline.push(countquery);
@@ -145,10 +86,16 @@ router.get("/", verifyToken, async (req, res) => {
 });
 
 router.get("/meetings", verifyToken, async (req, res) => {
+  let match = [];
   try {
     const startOfWeek = getStartOf("week");
     const startOfMonth = getStartOf("month");
     const startOfYear = getStartOf("year");
+
+    if (!supSubAdminArr.includes(req.user.role)) {
+      const ids = await getTeamUsers(req.user);
+      match.push(meetingsQuery(req.user, ids));
+    }
 
     const aggregationPipeline = [
       {
@@ -181,7 +128,7 @@ router.get("/meetings", verifyToken, async (req, res) => {
       },
     ];
 
-    const results = await Meeting.aggregate(aggregationPipeline);
+    const results = await Meeting.aggregate([...match, ...aggregationPipeline]);
 
     const calculatePercentages = (data) => {
       const total = data.reduce((sum, item) => sum + item.count, 0);
@@ -230,22 +177,7 @@ router.get("/bookings", verifyToken, async (req, res) => {
     if (!supSubAdminArr.includes(req.user.role)) {
       const ids = await getTeamUsers(req.user);
 
-      pipeline.push({
-        $match: {
-          $or: [
-            {
-              createdBy: {
-                $in: ids,
-              },
-            },
-            {
-              "agents._id": {
-                $in: [new mongoose.Types.ObjectId(req.user._id)],
-              },
-            },
-          ],
-        },
-      });
+      pipeline.push(bookingQuery(req.user, ids));
     }
 
     const aggregationPipeline = [

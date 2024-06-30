@@ -25,6 +25,7 @@ const { Expo } = require("expo-server-sdk");
 const dayjs = require("dayjs");
 const { meetingPipeline, supSubAdminArr } = require("../utils/common");
 const { getTeamUsers } = require("../controllers/common");
+const { meetingsQuery } = require("../utils/commonQueries");
 
 router.post("/", verifyToken, async (req, res) => {
   const connection = socket.connection();
@@ -352,22 +353,7 @@ router.get("/", verifyToken, async (req, res) => {
           },
         });
       } else {
-        pipeline.push({
-          $match: {
-            $or: [
-              {
-                agents: {
-                  $in: [new mongoose.Types.ObjectId(req.user._id)],
-                },
-              },
-              {
-                createdBy: {
-                  $in: ids,
-                },
-              },
-            ],
-          },
-        });
+        pipeline.push(meetingsQuery(req.user, ids));
       }
 
       pipeline.push(...meetingPipeline);

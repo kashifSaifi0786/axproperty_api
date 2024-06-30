@@ -31,6 +31,7 @@ const {
 const { getTeamUsers } = require("../controllers/common");
 const { verify } = require("jsonwebtoken");
 const { getStartOf } = require("./dashboard");
+const { bookingQuery } = require("../utils/commonQueries");
 
 router.post(
   "/",
@@ -370,22 +371,7 @@ router.get("/", verifyToken, async (req, res) => {
           },
         });
       } else {
-        pipeline.push({
-          $match: {
-            $or: [
-              {
-                createdBy: {
-                  $in: ids,
-                },
-              },
-              {
-                "agents._id": {
-                  $in: [new mongoose.Types.ObjectId(req.user._id)],
-                },
-              },
-            ],
-          },
-        });
+        pipeline.push(bookingQuery(req.user, ids));
       }
 
       pipeline.push(...bookingPipeline);
