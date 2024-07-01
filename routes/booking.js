@@ -28,7 +28,11 @@ const {
   constructPipeline,
   supSubAdminArr,
 } = require("../utils/common");
-const { getTeamUsers, populateAgentInfo } = require("../controllers/common");
+const {
+  getTeamUsers,
+  populateAgentInfo,
+  checkInTeam,
+} = require("../controllers/common");
 const { verify } = require("jsonwebtoken");
 const { getStartOf } = require("./dashboard");
 const { bookingQuery } = require("../utils/commonQueries");
@@ -1056,32 +1060,12 @@ router.post(
           path: "meeting",
           populate: "lead",
         });
-        const teams = await Team.find({ srManager: req.user._id });
 
         lead = booking.meeting ? booking.meeting.lead ?? {} : {};
 
-        let ids = [];
-        ids.push(req.user._id);
+        const check = await checkInTeam(req.user, booking.createdBy);
 
-        //itrate over teams and get unique users
-        teams.forEach((team) => {
-          if (team.manager && !ids.includes(team.manager)) {
-            ids.push(team.manager.toString());
-          }
-          if (team.assistantManager && !ids.includes(team.assistantManager)) {
-            ids.push(team.assistantManager.toString());
-          }
-          if (team.teamLead && !ids.includes(team.teamLead)) {
-            ids.push(team.teamLead.toString());
-          }
-          team.agents.forEach((agent) => {
-            if (!ids.includes(agent)) {
-              ids.push(agent.toString());
-            }
-          });
-        });
-
-        if (booking.createdBy && ids.includes(booking.createdBy.toString())) {
+        if (booking.createdBy && check.length > 0) {
           booking.status = "approved";
           notifyUsers.push(booking.createdBy);
           booking.agents.forEach((ag) => {
@@ -1230,7 +1214,8 @@ router.post(
           path: "meeting",
           populate: "lead",
         });
-        const teams = await Team.find({ srManager: req.user._id });
+
+        const check = await checkInTeam(req.user, booking.createdBy);
 
         lead = booking.meeting
           ? booking.meeting.lead
@@ -1238,28 +1223,7 @@ router.post(
             : {}
           : {};
 
-        let ids = [];
-        ids.push(req.user._id);
-
-        //itrate over teams and get unique users
-        teams.forEach((team) => {
-          if (team.manager && !ids.includes(team.manager)) {
-            ids.push(team.manager.toString());
-          }
-          if (team.assistantManager && !ids.includes(team.assistantManager)) {
-            ids.push(team.assistantManager.toString());
-          }
-          if (team.teamLead && !ids.includes(team.teamLead)) {
-            ids.push(team.teamLead.toString());
-          }
-          team.agents.forEach((agent) => {
-            if (!ids.includes(agent)) {
-              ids.push(agent.toString());
-            }
-          });
-        });
-
-        if (booking.createdBy && ids.includes(booking.createdBy.toString())) {
+        if (booking.createdBy && check.length > 0) {
           notifyUsers.push(booking.createdBy);
           notifyUsers.push(...booking.agents.map((ag) => ag._id));
           booking.status = "rejected";
