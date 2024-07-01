@@ -293,7 +293,7 @@ router.get("/getDetailsById/:id", verifyToken, async (req, res) => {
   }
 });
 
-router.post("/updateStatusById/:id", verifyToken, async (req, res) => {
+router.post("/updateStatusById/:id", isSupAndSubAdmin, async (req, res) => {
   const { status, remarks, punchedIn, punchedOut } = req.body;
   const today = dayjs().startOf("day");
 
