@@ -15,6 +15,8 @@ const {
   generateOTP,
   paginationKeys,
   findCommonIds,
+  formatDate,
+  formatTime,
 } = require("../utils/commonMethod");
 const mongoose = require("mongoose");
 const ObjectId = mongoose.Types.ObjectId;
@@ -26,6 +28,8 @@ const dayjs = require("dayjs");
 const { meetingPipeline, supSubAdminArr } = require("../utils/common");
 const { getTeamUsers } = require("../controllers/common");
 const { meetingsQuery } = require("../utils/commonQueries");
+const { meetingStatus, selfObj, userTypes } = require("../utils/menuItems");
+const exceljs = require("exceljs");
 
 router.post("/", verifyToken, async (req, res) => {
   const connection = socket.connection();
@@ -272,6 +276,7 @@ router.get("/", verifyToken, async (req, res) => {
   const page = parseInt(req.query.page) || 1;
   const limit = parseInt(req.query.limit) || 10;
   const pagination = req.query.pagination || true;
+  const downloadExcel = req.query.downloadExcel || false;
 
   try {
     let meetings = [];
@@ -406,15 +411,135 @@ router.get("/", verifyToken, async (req, res) => {
       });
     }
 
-    let aggregate = Meeting.aggregate(pipeline);
-    const data = await Meeting.aggregatePaginate(aggregate, {
-      page,
-      limit,
-      pagination,
-      customLabels: paginationKeys(),
-    });
+    if (downloadExcel === "true") {
+      let aggregate = Meeting.aggregate(pipeline);
+      const data = await Meeting.aggregatePaginate(aggregate, {
+        page,
+        limit,
+        pagination: false,
+        customLabels: paginationKeys(),
+      });
 
-    res.status(200).json(data);
+      const workbook = new exceljs.Workbook();
+      const worksheet = workbook.addWorksheet("Meetings");
+      worksheet.columns = [
+        { header: "Client Name", key: "clientName", width: 30 },
+        { header: "Client Mobile", key: "clientMobile", width: 30 },
+        { header: "Product Pitch", key: "productPitch", width: 30 },
+        { header: "Self", key: "self", width: 30 },
+        { header: "Meeting Date", key: "scheduleDate", width: 15 },
+        { header: "Status", key: "status", width: 30 },
+        { header: "Created By", key: "createdBy", width: 30 },
+        { header: "Team", key: "team", width: 30 },
+        { header: "Participants", key: "participants", width: 30 },
+        { header: "Follow Ups", key: "followUps", width: 30 },
+        { header: "Created At", key: "createdAt", width: 30 },
+        { header: "Last Update", key: "updatedAt", width: 30 },
+      ];
+      const addRowsToWorksheet = async (data, worksheet) => {
+        for (const doc of data?.data || []) {
+          let lead = doc?.lead || {};
+          let createdBy = doc.createdBy || {};
+          let meetings = doc.meetings || [];
+          let meetingLength = meetings.length;
+          let createdById = createdBy?._id || "";
+          let agents = doc.agents || [];
+
+          let lastMeeting =
+            meetingLength > 0 ? meetings[meetingLength - 1] : {};
+          const team = createdById
+            ? await Team.findOne({
+                $or: [
+                  { srManager: createdById },
+                  { manager: createdById },
+                  { assistantManager: createdById },
+                  { teamLead: createdById },
+                  {
+                    agents: {
+                      $in: [createdById],
+                    },
+                  },
+                ],
+              })
+                .populate("srManager", "name role")
+                .populate("manager", "name role")
+                .populate("teamLead", "name role")
+            : {};
+
+          let users = await User.find({
+            _id: {
+              $in: agents,
+            },
+          }).select("name role");
+
+          let teamText = `Sr Manager: ${
+            team?.srManager?.name || ""
+          }\n Manager: ${team?.manager?.name || ""}\n Team Lead: ${
+            team?.teamLead?.name || ""
+          }`;
+
+          let followUp = "";
+          meetings?.forEach((meet, index) => {
+            followUp = followUp + `Meeting ${index + 1}\n\n`;
+            followUp =
+              followUp +
+              `Date: ${formatDate(meet?.scheduleDate)}, ${formatTime(
+                meet?.scheduleDate
+              )}\n`;
+            followUp = followUp + "Location: " + meet.location + "\n";
+            followUp = followUp + "Remarks: " + meet.remarks + "\n";
+            followUp =
+              followUp + "Status: " + meetingStatus[meet?.status] + "\n\n";
+          });
+
+          let participantsText = "";
+
+          users.forEach((user) => {
+            participantsText =
+              participantsText + `${user.name} (${userTypes[user.role]})`;
+          });
+
+          worksheet.addRow({
+            clientName: lead.clientName,
+            clientMobile: lead.clientMobile,
+            productPitch: doc.productPitch,
+            self: selfObj[doc.self],
+            scheduleDate: `${formatDate(doc.createdAt)}`,
+            whatsapp: doc.whatsapp,
+            status: meetingStatus[lastMeeting.status],
+            createdBy: `${createdBy?.name}`,
+            team: teamText,
+            participants: participantsText,
+            followUps: followUp,
+            createdAt: `${formatDate(doc.createdAt)} ${formatTime(
+              doc.createdAt
+            )}`,
+            updatedAt: `${formatDate(doc.updatedAt)} ${formatTime(
+              doc.updatedAt
+            )}`,
+          });
+        }
+      };
+      await addRowsToWorksheet(data, worksheet);
+      res.setHeader(
+        "Content-Type",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+      );
+      res.setHeader("Content-Disposition", "attachment; filename=leads.xlsx");
+      workbook.xlsx.write(res).then(() => {
+        res.end();
+      });
+    } else {
+      let aggregate = Meeting.aggregate(pipeline);
+
+      const paginatedData = await Meeting.aggregatePaginate(aggregate, {
+        page,
+        limit,
+        pagination,
+        customLabels: paginationKeys(),
+      });
+      res.status(200).json(paginatedData);
+    }
   } catch (err) {
     console.log(err);
     res.status(500).json("Internal server error");

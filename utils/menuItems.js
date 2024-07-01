@@ -34,9 +34,16 @@ const userTypes = {
   agent: "Agent",
 };
 
+const meetingStatus = {
+  schedule: "Meeting Scheduled",
+  conducted: "Meeting Conducted",
+  reschedule: "Meeting Rescheduled",
+};
+
 module.exports = {
   leadTypeObj,
   statusObj,
   selfObj,
   userTypes,
+  meetingStatus,
 };
