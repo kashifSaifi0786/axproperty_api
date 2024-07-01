@@ -184,7 +184,7 @@ const checkInTeam = async (user, id) => {
 
 const populateAgentInfo = async (agents = [], agentIds = []) => {
   const agentDetails = await User.find({ _id: { $in: agentIds } }).select(
-    "name role"
+    "name role lastName"
   );
   const agentMap = agentDetails.reduce((acc, agent) => {
     acc[agent._id] = agent;
@@ -194,6 +194,7 @@ const populateAgentInfo = async (agents = [], agentIds = []) => {
     ...agent,
     name: agentMap[agent._id?.toString()]?.name || "",
     role: agentMap[agent._id?.toString()]?.role || "",
+    lastName: agentMap[agent._id?.toString()]?.lastName || "",
   }));
 };
 

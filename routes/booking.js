@@ -337,7 +337,7 @@ router.get("/", verifyToken, async (req, res) => {
       const dateFilter = {};
       if (startDate) dateFilter.$gte = start;
       if (endDate) dateFilter.$lte = end;
-      pipeline.push({ $match: { createdAt: dateFilter } });
+      pipeline.push({ $match: { updatedAt: dateFilter } });
     }
 
     let commonArr;
@@ -497,6 +497,11 @@ router.get("/", verifyToken, async (req, res) => {
             { "lead.clientName": regex },
             { "lead.clientEmail": regex },
             { "lead.clientMobile": regex },
+            { name: regex },
+            { clientName: regex },
+            { clientEmail: regex },
+            { clientMobile: regex },
+            { status: regex },
 
             { projectName: regex },
             { relationshipManager: regex },
@@ -509,8 +514,7 @@ router.get("/", verifyToken, async (req, res) => {
         },
       });
     }
-    console.log(paymentMode);
-    console.log(paymentStatus);
+
     // } else if (req.user.role === "sr_manager") {
     //   const teams = await Team.find({ srManager: req.user._id });
 
@@ -1016,7 +1020,6 @@ router.post(
       booking.agents = await populateAgentInfo(booking.agents, agentIds);
 
       await booking.save();
-      console.log("after", booking);
       if (connection) {
         connection.emit("Update Booking", {
           actionBy: req.user._id,

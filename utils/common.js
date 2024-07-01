@@ -142,7 +142,7 @@ const bookingPipeline = [
     $unwind: { path: "$lead", preserveNullAndEmptyArrays: true }, // If you expect only one meeting per booking and want to transform the array into a single object
   },
   {
-    $sort: { createdAt: -1 }, // Sort the documents by the createdAt field in descending order
+    $sort: { updatedAt: -1 }, // Sort the documents by the createdAt field in descending order
   },
 ];
 
