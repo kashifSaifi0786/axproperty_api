@@ -770,10 +770,12 @@ router.post(
       let meetingId = parsedData.meeting;
 
       if (meetingId !== booking.meeting?.toString()) {
+        console.log("inside", meetingId);
         const meeting = await Meeting.findOne({
-          _id: booking.meeting,
-        }).populate("lead");
+          _id: meetingId,
+        }).populate("lead", "-callLogs");
 
+        console.log("inside2", meeting);
         if (!meeting) {
           return res.status(404).json("Meeting not found");
         }

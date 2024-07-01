@@ -214,6 +214,7 @@ router.get("/", verifyToken, async (req, res) => {
     if (startDate || endDate) {
       const start = dayjs(startDate).startOf("day").toDate();
       const end = dayjs(endDate).endOf("day").toDate();
+
       const dateFilter = {};
       if (startDate) dateFilter.$gte = start;
       if (endDate) dateFilter.$lte = end;
@@ -300,7 +301,7 @@ router.get("/", verifyToken, async (req, res) => {
       };
 
       //get my leads
-      if (individual) {
+      if (individual === "true") {
         pipeline.push({
           $match: {
             assign: new mongoose.Types.ObjectId(req.user._id),
