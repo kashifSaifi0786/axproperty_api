@@ -28,7 +28,7 @@ const {
   constructPipeline,
   supSubAdminArr,
 } = require("../utils/common");
-const { getTeamUsers } = require("../controllers/common");
+const { getTeamUsers, populateAgentInfo } = require("../controllers/common");
 const { verify } = require("jsonwebtoken");
 const { getStartOf } = require("./dashboard");
 const { bookingQuery } = require("../utils/commonQueries");
@@ -87,8 +87,16 @@ router.post(
       if (!meeting.lead) {
         return res.status(404).json("Lead not found");
       }
-      console.log("Line n71", booking);
+
+      let lead = meeting.lead;
+      // console.log("Line n71", booking);
+      console.log("lead9", lead);
       booking.lead = meeting.lead;
+      booking.clientName = lead.clientName;
+      booking.clientEmail = lead.clientEmail;
+      booking.clientMobile = lead.clientMobile;
+      booking.type = lead.type;
+      booking.whatsapp = lead.whatsapp;
 
       const team =
         req.user.role !== "sup_admin" && req.user.role !== "sub_admin"
@@ -107,6 +115,7 @@ router.post(
             })
           : null;
 
+      let agentIds = booking.agents.map((agent) => agent._id);
       const users = team
         ? await User.find({
             $or: [
@@ -114,7 +123,7 @@ router.post(
               { _id: team.srManager },
               {
                 _id: {
-                  $in: booking.agents.map((agent) => agent._id),
+                  $in: agentIds,
                 },
               },
             ],
@@ -124,7 +133,7 @@ router.post(
               { _id: req.user._id },
               {
                 _id: {
-                  $in: booking.agents.map((agent) => agent._id),
+                  $in: agentIds,
                 },
               },
             ],
@@ -183,6 +192,9 @@ router.post(
         const secure_url = await uploadImage(visa2[0], { folder: "Visa" });
         booking.visa2 = secure_url;
       }
+
+      //adding agent
+      booking.agents = await populateAgentInfo(booking.agents, agentIds);
 
       await booking.save();
 
@@ -740,6 +752,8 @@ router.post(
       const booking = await Booking.findById(req.params.id);
       if (!booking) return res.status(404).json("Booking not found");
 
+      console.log("parsedData", parsedData);
+      console.log("booking", booking);
       if (
         req.user.role === "sup_admin" ||
         req.user.role === "sub_admin" ||
@@ -753,7 +767,32 @@ router.post(
         return res.status(403).json("You are not allowed to do that");
       }
 
+      let meetingId = parsedData.meeting;
+
+      if (meetingId !== booking.meeting?.toString()) {
+        const meeting = await Meeting.findOne({
+          _id: booking.meeting,
+        }).populate("lead");
+
+        if (!meeting) {
+          return res.status(404).json("Meeting not found");
+        }
+        if (!meeting.lead) {
+          return res.status(404).json("Lead not found");
+        }
+
+        let lead = meeting.lead;
+
+        parsedData.lead = meeting.lead;
+        parsedData.clientName = lead.clientName;
+        parsedData.clientEmail = lead.clientEmail;
+        parsedData.clientMobile = lead.clientMobile;
+        parsedData.type = lead.type;
+        parsedData.whatsapp = lead.whatsapp;
+      }
+
       booking.$set(parsedData);
+
       if (req.user.role !== "sup_admin") {
         booking.status = "pending";
       }
@@ -772,6 +811,7 @@ router.post(
         ],
       });
 
+      let agentIds = booking.agents.map((agent) => agent._id);
       if (team) {
         participents.push(team.srManager);
       }
@@ -971,7 +1011,10 @@ router.post(
         );
       }
 
+      booking.agents = await populateAgentInfo(booking.agents, agentIds);
+
       await booking.save();
+      console.log("after", booking);
       if (connection) {
         connection.emit("Update Booking", {
           actionBy: req.user._id,

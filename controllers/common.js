@@ -1,3 +1,4 @@
+const User = require("../model/user");
 const Team = require("../model/team");
 const mongoose = require("mongoose");
 
@@ -181,7 +182,23 @@ const checkInTeam = async (user, id) => {
   }
 };
 
+const populateAgentInfo = async (agents = [], agentIds = []) => {
+  const agentDetails = await User.find({ _id: { $in: agentIds } }).select(
+    "name role"
+  );
+  const agentMap = agentDetails.reduce((acc, agent) => {
+    acc[agent._id] = agent;
+    return acc;
+  }, {});
+  return agents.map((agent) => ({
+    ...agent,
+    name: agentMap[agent._id?.toString()]?.name || "",
+    role: agentMap[agent._id?.toString()]?.role || "",
+  }));
+};
+
 module.exports = {
   getTeamUsers,
   checkInTeam,
+  populateAgentInfo,
 };

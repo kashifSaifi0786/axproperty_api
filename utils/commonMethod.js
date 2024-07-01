@@ -117,6 +117,13 @@ const findCommonIds = (stringArray, objectIdArray) => {
   return commonIds;
 };
 
+const formatDate = (date) => {
+  return dayjs(date).format("DD/MM/YYYY");
+};
+const formatTime = (date) => {
+  return dayjs(date).format("hh:mm A");
+};
+
 module.exports = {
   generatePassword,
   publicIdGenerator,
@@ -128,4 +135,6 @@ module.exports = {
   paginationKeys,
   findCommonIds,
   dayjs,
+  formatDate,
+  formatTime,
 };

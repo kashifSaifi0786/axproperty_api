@@ -14,7 +14,19 @@ const socket = require("../socket");
 const { Expo } = require("expo-server-sdk");
 const { getTeamUsers, checkInTeam } = require("../controllers/common");
 const { leadProjectQuery, lowLevelLeadPipeline } = require("../utils/common");
-const { paginationKeys, dayjs } = require("../utils/commonMethod");
+const {
+  paginationKeys,
+  dayjs,
+  formatDate,
+  formatTime,
+} = require("../utils/commonMethod");
+const exceljs = require("exceljs");
+const {
+  leadTypeObj,
+  statusObj,
+  selfObj,
+  userTypes,
+} = require("../utils/menuItems");
 
 const commonGetLeadQuery = [
   { $sort: { updatedAt: -1 } },
@@ -161,6 +173,7 @@ router.get("/", verifyToken, async (req, res) => {
   const limit = parseInt(req.query.limit) || 10;
   const skipType = req.query.skipType || false;
   const pagination = Boolean(req.query.pagination) || true;
+  const downloadExcel = req.query.downloadExcel || false;
 
   // stoing id
   const id = agent || teamLead || assistantManager || manager || srManager;
@@ -204,7 +217,7 @@ router.get("/", verifyToken, async (req, res) => {
       const dateFilter = {};
       if (startDate) dateFilter.$gte = start;
       if (endDate) dateFilter.$lte = end;
-      pipeline.push({ $match: { createdAt: dateFilter } });
+      pipeline.push({ $match: { updatedAt: dateFilter } });
     }
 
     if (req.user.role === "sup_admin" || req.user.role === "sub_admin") {
@@ -254,8 +267,6 @@ router.get("/", verifyToken, async (req, res) => {
           },
         });
       } else {
-        console.log("teams");
-
         //get my team members ids
         const users = await getTeamUsers(req.user);
 
@@ -382,15 +393,112 @@ router.get("/", verifyToken, async (req, res) => {
     //   ]);
     // }
 
-    let aggregate = Lead.aggregate(pipeline);
-    const data = await Lead.aggregatePaginate(aggregate, {
-      page,
-      limit,
-      pagination,
-      customLabels: paginationKeys(),
-    });
+    // let aggregate = Lead.aggregate(pipeline);
+    // const data = await Lead.aggregatePaginate(aggregate, {
+    //   page,
+    //   limit,
+    //   pagination,
+    //   customLabels: paginationKeys(),
+    // });
+    if (downloadExcel === "true") {
+      let aggregate = Lead.aggregate(pipeline);
+      const data = await Lead.aggregatePaginate(aggregate, {
+        page,
+        limit,
+        pagination: false,
+        customLabels: paginationKeys(),
+      });
 
-    res.status(200).json(data);
+      console.log(data.data.length);
+      const workbook = new exceljs.Workbook();
+      const worksheet = workbook.addWorksheet("Leads");
+      worksheet.columns = [
+        { header: "Source", key: "name", width: 30 },
+        { header: "Client Name", key: "clientName", width: 30 },
+        { header: "Client Mobile", key: "clientMobile", width: 30 },
+        { header: "Client Email", key: "clientEmail", width: 30 },
+        { header: "Type", key: "type", width: 15 },
+        { header: "Whatsapp Link", key: "whatsapp", width: 30 },
+        { header: "Status", key: "status", width: 30 },
+        { header: "Self", key: "self", width: 30 },
+        { header: "Assigned", key: "assign", width: 30 },
+        { header: "Created At", key: "createdAt", width: 30 },
+        { header: "Last Update", key: "updatedAt", width: 30 },
+        { header: "Team", key: "team", width: 30 },
+        { header: "Comments", key: "comments", width: 30 },
+      ];
+      const addRowsToWorksheet = async (data, worksheet) => {
+        for (const doc of data?.data || []) {
+          let assign = doc.assign || {};
+          let assignId = assign?._id || "";
+          const team = assignId
+            ? await Team.findOne({
+                $or: [
+                  { srManager: assignId },
+                  { manager: assignId },
+                  { assistantManager: assignId },
+                  { teamLead: assignId },
+                  {
+                    agents: {
+                      $in: [assignId],
+                    },
+                  },
+                ],
+              })
+                .populate("srManager", "name role")
+                .populate("manager", "name role")
+                .populate("teamLead", "name role")
+            : {};
+
+          console.log(assign);
+          let teamText = `Sr Manager: ${
+            team?.srManager?.name || ""
+          }\n Manager: ${team?.manager?.name || ""}\n Team Lead: ${
+            team?.teamLead?.name || ""
+          }`;
+
+          worksheet.addRow({
+            name: doc.name,
+            clientName: doc.clientName,
+            clientMobile: doc.clientMobile,
+            clientEmail: doc.clientEmail,
+            type: leadTypeObj[doc.type],
+            whatsapp: doc.whatsapp,
+            status: statusObj[doc.status],
+            self: selfObj[doc.self],
+            assign: `${assign?.name} (${userTypes[assign?.role]})`,
+            createdAt: `${formatDate(doc.createdAt)} ${formatTime(
+              doc.createdAt
+            )}`,
+            updatedAt: `${formatDate(doc.updatedAt)} ${formatTime(
+              doc.updatedAt
+            )}`,
+            team: teamText,
+            comments: doc.comments,
+          });
+        }
+      };
+      await addRowsToWorksheet(data, worksheet);
+      res.setHeader(
+        "Content-Type",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+      );
+      res.setHeader("Content-Disposition", "attachment; filename=leads.xlsx");
+      workbook.xlsx.write(res).then(() => {
+        res.end();
+      });
+    } else {
+      let aggregate = Lead.aggregate(pipeline);
+
+      const paginatedData = await Lead.aggregatePaginate(aggregate, {
+        page,
+        limit,
+        pagination,
+        customLabels: paginationKeys(),
+      });
+      res.status(200).json(paginatedData);
+    }
+    // res.status(200).json(data);
   } catch (err) {
     console.log(err);
     res.status(500).json("Internal Server Error");
