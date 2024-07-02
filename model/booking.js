@@ -85,6 +85,8 @@ const bookingSchema = new mongoose.Schema(
       ref: "User",
       required: true,
     },
+    createdByName: String,
+    createdByRole: String,
     agents: [
       {
         _id: {

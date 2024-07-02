@@ -4,6 +4,7 @@ const Lead = require("../model/lead");
 const Meeting = require("../model/meeting");
 const Team = require("../model/team");
 const User = require("../model/user");
+const Developer = require("../model/developers");
 const upload = require("../middleware/upload");
 const {
   verifyToken,
@@ -17,6 +18,8 @@ const {
   findCommonIds,
   paginationKeys,
   dayjs,
+  formatDate,
+  formatTime,
 } = require("../utils/commonMethod");
 const mongoose = require("mongoose");
 const ObjectId = mongoose.Types.ObjectId;
@@ -36,6 +39,12 @@ const {
 const { verify } = require("jsonwebtoken");
 const { getStartOf } = require("./dashboard");
 const { bookingQuery } = require("../utils/commonQueries");
+const {
+  bookingEntryStatusObj,
+  paymentModeObj,
+  leadTypeObj,
+} = require("../utils/menuItems");
+const exceljs = require("exceljs");
 
 router.post(
   "/",
@@ -94,13 +103,13 @@ router.post(
 
       let lead = meeting.lead;
       // console.log("Line n71", booking);
-      console.log("lead9", lead);
       booking.lead = meeting.lead;
       booking.clientName = lead.clientName;
       booking.clientEmail = lead.clientEmail;
       booking.clientMobile = lead.clientMobile;
       booking.type = lead.type;
       booking.whatsapp = lead.whatsapp;
+      booking.createdByName = req.user.name;
 
       const team =
         req.user.role !== "sup_admin" && req.user.role !== "sub_admin"
@@ -330,6 +339,7 @@ router.get("/", verifyToken, async (req, res) => {
   const page = parseInt(req.query.page) || 1;
   const limit = parseInt(req.query.limit) || 10;
   const pagination = req.query.pagination || true;
+  const downloadExcel = req.query.downloadExcel || false;
 
   try {
     // let bookings = [];
@@ -664,15 +674,159 @@ router.get("/", verifyToken, async (req, res) => {
     //     .sort({ createdAt: -1 });
     // }
 
-    const aggregate = Booking.aggregate(pipeline);
-    const results = await Booking.aggregatePaginate(aggregate, {
-      page,
-      limit,
-      pagination,
-      customLabels: paginationKeys(),
-    });
+    if (downloadExcel === "true") {
+      let aggregate = Booking.aggregate(pipeline);
+      const data = await Booking.aggregatePaginate(aggregate, {
+        page,
+        limit,
+        pagination: false,
+        customLabels: paginationKeys(),
+      });
 
-    res.status(200).json(results);
+      const workbook = new exceljs.Workbook();
+      const worksheet = workbook.addWorksheet("Bookings");
+      worksheet.columns = [
+        { header: "Closure Status", key: "entityStatus", width: 30 },
+        {
+          header: "Date of Closure / Booking Date",
+          key: "createdAt",
+          width: 30,
+        },
+        { header: "PNL / Managers", key: "manager", width: 30 },
+        { header: "AM", key: "am", width: 30 },
+        { header: "Team Leaders", key: "teamLead", width: 15 },
+        { header: "Agent", key: "agent", width: 30 },
+        { header: "RM", key: "rm", width: 30 },
+        { header: "Name of Customer", key: "clientName", width: 30 },
+        { header: "Date of Birth", key: "dateOfBirth", width: 30 },
+        { header: "Passport No", key: "passport", width: 30 },
+        { header: "Developer", key: "developer", width: 30 },
+        { header: "Project Name", key: "projectName", width: 30 },
+        { header: "Payment Plan", key: "paymentPlan", width: 30 },
+        { header: "Type of Property", key: "typeOfProperty", width: 30 },
+        { header: "Unit No", key: "unit", width: 30 },
+        { header: "Super Area", key: "areaSQFT", width: 30 },
+        { header: "Value of Property", key: "total", width: 30 },
+        { header: "Slab %", key: "commissionPerc", width: 30 },
+        { header: "Client Loyalty", key: "clientLoyalty", width: 30 },
+        {
+          header: "Slab % (after discount)",
+          key: "netRevenueAfterDis",
+          width: 30,
+        },
+        { header: "Gross Revenue", key: "commission", width: 30 },
+        { header: "Net Revenue", key: "netRevenue", width: 30 },
+        { header: "Booking Status / Remarks", key: "remarks", width: 30 },
+        { header: "Mode of Payment", key: "paymentMode", width: 30 },
+        { header: "Email ID", key: "clientEmail", width: 30 },
+        { header: "Contact Details", key: "clientMobile", width: 30 },
+        { header: "Source of Closure", key: "source", width: 30 },
+        { header: "Address", key: "address", width: 30 },
+        { header: "Commission Distribution", key: "distribute", width: 30 },
+      ];
+      const addRowsToWorksheet = async (data, worksheet) => {
+        for (const doc of data?.data || []) {
+          let createdBy = doc.createdBy || "";
+          let createdByName = doc.createdByName || "";
+          // let createdByRole = doc.createdByRole || "";
+          let clientName = doc.clientName || doc.lead?.clientName || "";
+          let clientMobile = doc.clientName || doc.lead?.clientMobile || "";
+          let clientEmail = doc.clientEmail || doc.lead?.clientEmail || "";
+          let developerName = "";
+          let distribute = "";
+          let participants = doc.agents || [];
+
+          participants.forEach((ag) => {
+            distribute += ag.name + ": " + ag.commission + "\n";
+          });
+
+          // calculation
+          let clientLoyalty = doc.clientLoyalty ?? 0;
+          let brokerReferral = doc?.brokerReferral ?? 0;
+          let netRevenue = doc.commission - clientLoyalty - brokerReferral;
+          let netRevenueAfterDis = (netRevenue / doc.total) * 100;
+
+          const developer = doc.developer
+            ? await Developer.findById(doc.developer)
+            : "";
+          if (developer) developerName = developer.name;
+
+          const team = createdBy
+            ? await Team.findOne({
+                $or: [
+                  { srManager: createdBy },
+                  { manager: createdBy },
+                  { assistantManager: createdBy },
+                  { teamLead: createdBy },
+                  {
+                    agents: {
+                      $in: [createdBy],
+                    },
+                  },
+                ],
+              })
+                .populate("srManager", "name role")
+                .populate("manager", "name role")
+                .populate("assistantManager", "name role")
+                .populate("teamLead", "name role")
+            : {};
+
+          worksheet.addRow({
+            entityStatus: bookingEntryStatusObj[doc.inputStatus],
+            createdAt: `${formatDate(doc.createdAt)} ${formatTime(
+              doc.createdAt
+            )}`,
+            manager: team ? team.manager?.name ?? "" : "",
+            am: team ? team.assistantManager?.name ?? "" : "",
+            teamLead: team ? team.teamLead?.name ?? "" : "",
+            agent: createdByName,
+            rm: doc.relationshipManager,
+            clientName: clientName,
+            dateOfBirth: formatDate(doc.dateOfBirth),
+            passport: doc.passportNumber,
+            developer: developerName,
+            projectName: doc.projectName,
+            paymentPlan: doc.paymentPlan,
+            typeOfProperty: doc.typeOfProperty,
+            unit: doc.unit,
+            areaSQFT: doc.areaSQFT,
+            total: doc.total,
+            commissionPerc: doc.commissionPerc,
+            clientLoyalty: clientLoyalty,
+            netRevenueAfterDis: netRevenueAfterDis,
+            commission: doc.commission,
+            netRevenue: netRevenue,
+            remarks: doc.remarks,
+            paymentMode: paymentModeObj[doc.paymentMode],
+            clientEmail: clientEmail,
+            clientMobile: clientMobile,
+            source: leadTypeObj[doc.type],
+            address: doc.address,
+            distribute: distribute,
+          });
+        }
+      };
+      await addRowsToWorksheet(data, worksheet);
+      res.setHeader(
+        "Content-Type",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+      );
+      res.setHeader("Content-Disposition", "attachment; filename=leads.xlsx");
+      workbook.xlsx.write(res).then(() => {
+        res.end();
+      });
+    } else {
+      let aggregate = Booking.aggregate(pipeline);
+
+      const paginatedData = await Booking.aggregatePaginate(aggregate, {
+        page,
+        limit,
+        pagination,
+        customLabels: paginationKeys(),
+      });
+      res.status(200).json(paginatedData);
+    }
+    // res.status(200).json(results);
   } catch (error) {
     console.log(error);
     res.status(500).json("Internal server error");

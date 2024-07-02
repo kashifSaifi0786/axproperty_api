@@ -40,10 +40,35 @@ const meetingStatus = {
   reschedule: "Meeting Rescheduled",
 };
 
+const bookingEntryStatusObj = {
+  reject_timeout: "Rejected Time Out",
+  awaiting_documents: "Awaiting Deposit Documents",
+  executed: "Executed",
+  awaiting_token_payment: "Awaiting token Payment",
+  buyer_confirmation: "Buyer Confirmation",
+  spa_signed: "SPA signed by both parties",
+  rejected: "Rejected",
+};
+
+const paymentStatusObj = {
+  pending: "Pending",
+  received: "Received",
+  not_received: "Not Received",
+};
+
+const paymentModeObj = {
+  cash: "Cash",
+  cheque: "Cheque",
+  bank_tranfer: "Bank Transfer",
+};
+
 module.exports = {
   leadTypeObj,
   statusObj,
   selfObj,
   userTypes,
   meetingStatus,
+  bookingEntryStatusObj,
+  paymentStatusObj,
+  paymentModeObj,
 };
