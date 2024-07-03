@@ -1,4 +1,5 @@
 const mongoose = require("mongoose");
+const aggregatePaginate = require("mongoose-aggregate-paginate-v2");
 
 const meetingSchema = new mongoose.Schema(
   {
@@ -51,5 +52,7 @@ const meetingSchema = new mongoose.Schema(
     timestamps: true,
   }
 );
+
+meetingSchema.plugin(aggregatePaginate);
 
 module.exports = mongoose.model("Meeting", meetingSchema);

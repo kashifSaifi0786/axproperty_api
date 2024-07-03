@@ -13,7 +13,20 @@ const ObjectId = mongoose.Types.ObjectId;
 const socket = require("../socket");
 const { Expo } = require("expo-server-sdk");
 const { getTeamUsers, checkInTeam } = require("../controllers/common");
-const { leadProjectQuery } = require("../utils/common");
+const { leadProjectQuery, lowLevelLeadPipeline } = require("../utils/common");
+const {
+  paginationKeys,
+  dayjs,
+  formatDate,
+  formatTime,
+} = require("../utils/commonMethod");
+const exceljs = require("exceljs");
+const {
+  leadTypeObj,
+  statusObj,
+  selfObj,
+  userTypes,
+} = require("../utils/menuItems");
 
 const commonGetLeadQuery = [
   { $sort: { updatedAt: -1 } },
@@ -29,13 +42,21 @@ const commonGetLeadQuery = [
   {
     $lookup: {
       from: "users",
-      localField: "assign",
-      foreignField: "_id",
+      let: { assignId: "$assign" },
+      pipeline: [
+        { $match: { $expr: { $eq: ["$_id", "$$assignId"] } } },
+        { $project: { name: 1, role: 1 } },
+      ],
       as: "assign",
     },
   },
   { $unwind: { path: "$assign", preserveNullAndEmptyArrays: true } },
   { $unwind: { path: "$team", preserveNullAndEmptyArrays: true } },
+  {
+    $project: {
+      callLogs: 0,
+    },
+  },
 ];
 
 router.post("/", verifyToken, async (req, res) => {
@@ -141,137 +162,224 @@ router.post("/", verifyToken, async (req, res) => {
 });
 
 router.get("/", verifyToken, async (req, res) => {
-  let query = {};
+  const pipeline = [];
+  const startDate = req.query.startDate;
+  const endDate = req.query.endDate;
+  const search = req.query.search || "";
+  const type = req.query.type || "lead";
+  const status = req.query.status || "";
+  const individual = req.query.individual;
+  const { srManager, manager, assistantManager, teamLead, agent } = req.query;
+  const page = parseInt(req.query.page) || 1;
+  const limit = parseInt(req.query.limit) || 10;
+  const skipType = req.query.skipType || false;
+  const pagination = Boolean(req.query.pagination) || true;
+  const downloadExcel = req.query.downloadExcel || false;
+
+  // stoing id
+  const id = agent || teamLead || assistantManager || manager || srManager;
+
+  //store role according to id
+  const role = agent
+    ? "agent"
+    : teamLead
+    ? "team_lead"
+    : assistantManager
+    ? "assistant_manager"
+    : manager
+    ? "manager"
+    : srManager
+    ? "sr_manager"
+    : null;
 
   try {
-    let lead = [];
-
-    if (req.user.role === "sup_admin" || req.user.role === "sub_admin") {
-      lead = await Lead.find(query)
-        .sort({ updatedAt: -1 })
-        .limit(5000)
-        .populate("assign", "name role")
-        .populate("team");
-    } else if (req.user.role === "sr_manager") {
-      const ids = await getTeamUsers(req.user);
-      ids.push(new mongoose.Types.ObjectId(req.user._id));
-
-      // query = {
-      //   ...{
-      //     assign: {
-      //       $in: ids,
-      //     },
-      //   },
-      // };
-      query.assign = { $in: ids };
-
-      lead = await Lead.find(query)
-        .sort({ updatedAt: -1 })
-        .limit(5000)
-        .populate("team")
-        .populate("assign", "name role");
-    } else {
-      const ids = await getTeamUsers(req.user);
-      ids.push(new mongoose.Types.ObjectId(req.user._id));
-
-      query = {
-        ...query,
-        ...{
-          $or: [
-            {
-              $and: [
-                { self: true },
-                { assign: new mongoose.Types.ObjectId(req.user._id) },
-              ],
-            },
-            {
-              $and: [{ self: false }, { assign: { $in: ids } }],
-            },
-          ],
+    //filter by type
+    if (!skipType) {
+      pipeline.push({
+        $match: {
+          type,
         },
-      };
-
-      lead = await Lead.aggregate([
-        { $match: query },
-        ...commonGetLeadQuery,
-        leadProjectQuery(req.user._id),
-      ]);
+      });
     }
 
-    // if (req.user.role === "sup_admin" || req.user.role === "sub_admin") {
-    //   lead = await Lead.find(query)
-    //     .sort({ updatedAt: -1 })
-    //     // .limit(page === "all" ? null : per_page)
-    //     // .skip(page === "all" ? null : skip)
-    //     .populate("assign", "name role")
-    //     .populate("team");
-    // } else if (req.user.role === "sr_manager") {
-    //   const teams = await Team.find({ srManager: req.user._id });
+    // Status filter
+    if (status) {
+      pipeline.push({
+        $match: {
+          status: status,
+        },
+      });
+    }
 
-    //   const ids = [];
-    //   ids.push(req.user._id);
+    //datewise filter
+    if (startDate || endDate) {
+      const start = dayjs(startDate).startOf("day").toDate();
+      const end = dayjs(endDate).endOf("day").toDate();
 
-    //   teams.forEach((team) => {
-    //     if (!ids.includes(team.manager)) {
-    //       ids.push(team.manager);
-    //     }
-    //     if (!ids.includes(team.assistantManager)) {
-    //       ids.push(team.assistantManager);
-    //     }
-    //     if (!ids.includes(team.teamLead)) {
-    //       ids.push(team.teamLead);
-    //     }
-    //     if (team.agents && team.agents.length > 0) {
-    //       team.agents.forEach((ag) => {
-    //         ids.push(ag);
-    //       });
-    //     }
-    //   });
+      const dateFilter = {};
+      if (startDate) dateFilter.$gte = start;
+      if (endDate) dateFilter.$lte = end;
+      pipeline.push({ $match: { updatedAt: dateFilter } });
+    }
+
+    if (req.user.role === "sup_admin" || req.user.role === "sub_admin") {
+      if (id) {
+        ids = await getTeamUsers({
+          role,
+          _id: id,
+        });
+
+        pipeline.push({
+          $match: {
+            assign: { $in: ids },
+          },
+        });
+      }
+
+      pipeline.push(...commonGetLeadQuery);
+    } else if (req.user.role === "sr_manager") {
+      //get my leads
+      if (individual === "true") {
+        console.log("individual");
+        pipeline.push({
+          $match: {
+            assign: new mongoose.Types.ObjectId(req.user._id),
+          },
+        });
+      }
+      // get leads of team of selected user.
+      else if (id) {
+        console.log("id");
+        console.log(id);
+        //check the selected user is in my team.
+        let check = await checkInTeam(req.user, id);
+        let ids = [];
+
+        //if user is my team member than fetch his teams users according to hirarchy.
+        if (check.length > 0) {
+          ids = await getTeamUsers({
+            role,
+            _id: id,
+          });
+        }
+
+        pipeline.push({
+          $match: {
+            assign: { $in: ids },
+          },
+        });
+      } else {
+        //get my team members ids
+        const users = await getTeamUsers(req.user);
+
+        pipeline.push({
+          $match: {
+            assign: { $in: users },
+          },
+        });
+      }
+
+      pipeline.push(...commonGetLeadQuery);
+    } else {
+      // stoing id
+      const id = agent || teamLead || assistantManager;
+
+      //store role according to id
+      const role = agent
+        ? "agent"
+        : teamLead
+        ? "team_lead"
+        : assistantManager
+        ? "assistant_manager"
+        : null;
+
+      //self query for requesting user
+      let selfQuery = {
+        $and: [
+          { self: true },
+          { assign: new mongoose.Types.ObjectId(req.user._id) },
+        ],
+      };
+
+      //get my leads
+      if (individual === "true") {
+        pipeline.push({
+          $match: {
+            assign: new mongoose.Types.ObjectId(req.user._id),
+          },
+        });
+      }
+      // get leads of team of selected user.
+      else if (id) {
+        //check the selected user is in my team.
+        let check = await checkInTeam(req.user, id);
+        let ids = [];
+
+        //if user is my team member than fetch his teams users according to hirarchy.
+        if (check.length > 0) {
+          ids = await getTeamUsers({
+            role,
+            _id: id,
+          });
+        }
+
+        pipeline.push({
+          $match: {
+            $and: [{ self: false }, { assign: { $in: ids } }],
+          },
+        });
+      } else {
+        //get my team members ids
+        const users = await getTeamUsers(req.user);
+
+        pipeline.push({
+          $match: {
+            $or: [
+              selfQuery,
+              {
+                $and: [{ self: false }, { assign: { $in: users } }],
+              },
+            ],
+          },
+        });
+      }
+
+      pipeline.push(...commonGetLeadQuery);
+      pipeline.push(leadProjectQuery(req.user._id));
+    }
+    //this search is put here because of searching in embedded obj.
+    //filter by search
+    if (search) {
+      const regex = { $regex: search, $options: "i" };
+
+      pipeline.push({
+        $match: {
+          $or: [
+            { name: regex },
+            { clientName: regex },
+            { clientEmail: regex },
+            { email: regex },
+            { "assign.name": regex },
+            { clientMobile: regex },
+            // Add other fields you want to search in here
+          ],
+        },
+      });
+    }
+
+    // else {
+    //   const ids = await getTeamUsers(req.user);
+    //   ids.push(new mongoose.Types.ObjectId(req.user._id));
 
     //   query = {
-    //     ...{
-    //       assign: {
-    //         $in: ids,
-    //       },
-    //     },
-    //   };
-
-    //   // count = await Lead.countDocuments(query); //count total items
-    //   // pageCount = Math.ceil(count / per_page);
-    //   // isNextPage = page != pageCount;
-    //   // isPrevPage = page != 1;
-
-    //   lead = await Lead.find(query)
-    //     .sort({ updatedAt: -1 })
-    //     // .limit(page === "all" ? null : per_page)
-    //     // .skip(page === "all" ? null : skip)
-    //     .populate("team")
-    //     .populate("assign", "name role");
-    // } else if (req.user.role === "manager") {
-    //   const teams = await Team.find({ manager: req.user._id });
-
-    //   const ids = [];
-    //   ids.push(req.user._id);
-
-    //   teams.forEach((team) => {
-    //     if (!ids.includes(team.assistantManager)) {
-    //       ids.push(team.assistantManager);
-    //     }
-    //     if (!ids.includes(team.teamLead)) {
-    //       ids.push(team.teamLead);
-    //     }
-    //     if (team.agents && team.agents.length > 0) {
-    //       team.agents.forEach((ag) => {
-    //         ids.push(ag);
-    //       });
-    //     }
-    //   });
-
-    //   query = {
+    //     ...query,
     //     ...{
     //       $or: [
     //         {
-    //           $and: [{ self: true }, { assign: req.user._id }],
+    //           $and: [
+    //             { self: true },
+    //             { assign: new mongoose.Types.ObjectId(req.user._id) },
+    //           ],
     //         },
     //         {
     //           $and: [{ self: false }, { assign: { $in: ids } }],
@@ -280,151 +388,119 @@ router.get("/", verifyToken, async (req, res) => {
     //     },
     //   };
 
-    //   // count = await Lead.countDocuments(query); //count total items
-    //   // pageCount = Math.ceil(count / per_page);
-    //   // isNextPage = page != pageCount;
-    //   // isPrevPage = page != 1;
-
-    //   const leads = await Lead.find(query)
-    //     .sort({ updatedAt: -1 })
-    //     // .limit(page === "all" ? null : per_page)
-    //     // .skip(page === "all" ? null : skip)
-    //     .populate("team")
-    //     .populate("assign", "name role");
-
-    //   lead = leads.map((lead) => {
-    //     if (lead.assign && lead.assign._id == req.user._id) {
-    //       return lead;
-    //     } else {
-    //       const { clientEmail, clientMobile, whatsapp, ...rest } = lead._doc;
-    //       return rest;
-    //     }
-    //   });
-    // } else if (req.user.role === "assistant_manager") {
-    //   const teams = await Team.find({ assistantManager: req.user._id });
-
-    //   const ids = [];
-    //   ids.push(req.user._id);
-
-    //   teams.forEach((team) => {
-    //     if (!ids.includes(team.teamLead)) {
-    //       ids.push(team.teamLead);
-    //     }
-    //     if (team.agents && team.agents.length > 0) {
-    //       team.agents.forEach((ag) => {
-    //         ids.push(ag);
-    //       });
-    //     }
-    //   });
-
-    //   query = {
-    //     ...{
-    //       $or: [
-    //         {
-    //           $and: [{ self: true }, { assign: req.user._id }],
-    //         },
-    //         {
-    //           $and: [{ self: false }, { assign: { $in: ids } }],
-    //         },
-    //       ],
-    //     },
-    //   };
-
-    //   // count = await Lead.countDocuments(query); //count total items
-    //   // pageCount = Math.ceil(count / per_page);
-    //   // isNextPage = page != pageCount;
-    //   // isPrevPage = page != 1;
-
-    //   const leads = await Lead.find(query)
-    //     .sort({ updatedAt: -1 })
-    //     // .limit(page === "all" ? null : per_page)
-    //     // .skip(page === "all" ? null : skip)
-    //     .populate("team")
-    //     .populate("assign", "name role");
-
-    //   lead = leads.map((lead) => {
-    //     if (lead.assign && lead.assign._id == req.user._id) {
-    //       return lead;
-    //     } else {
-    //       const { clientEmail, clientMobile, whatsapp, ...rest } = lead._doc;
-    //       return rest;
-    //     }
-    //   });
-    // } else if (req.user.role === "team_lead") {
-    //   const teams = await Team.find({ teamLead: req.user._id });
-
-    //   const ids = [];
-    //   ids.push(req.user._id);
-
-    //   teams.forEach((team) => {
-    //     if (team.agents && team.agents.length > 0) {
-    //       team.agents.forEach((ag) => {
-    //         ids.push(ag);
-    //       });
-    //     }
-    //   });
-
-    //   query = {
-    //     ...{
-    //       $or: [
-    //         {
-    //           $and: [{ self: true }, { assign: req.user._id }],
-    //         },
-    //         {
-    //           $and: [{ self: false }, { assign: { $in: ids } }],
-    //         },
-    //       ],
-    //     },
-    //   };
-
-    //   // count = await Lead.countDocuments(query); //count total items
-    //   // pageCount = Math.ceil(count / per_page);
-    //   // isNextPage = page != pageCount;
-    //   // isPrevPage = page != 1;
-
-    //   const leads = await Lead.find(query)
-    //     .sort({ updatedAt: -1 })
-    //     // .limit(page === "all" ? null : per_page)
-    //     // .skip(page === "all" ? null : skip)
-    //     .populate("team")
-    //     .populate("assign", "name role");
-
-    //   lead = leads.map((lead) => {
-    //     if (lead.assign && lead.assign._id == req.user._id) {
-    //       return lead;
-    //     } else {
-    //       const { clientEmail, clientMobile, whatsapp, ...rest } = lead._doc;
-    //       return rest;
-    //     }
-    //   });
-    // } else if (req.user.role === "agent") {
-    //   // count = await Lead.countDocuments({ assign: req.user._id }); //count total items
-    //   // pageCount = Math.ceil(count / per_page);
-    //   // isNextPage = page != pageCount;
-    //   // isPrevPage = page != 1;
-
-    //   lead = await Lead.find({ assign: req.user._id })
-    //     .sort({ updatedAt: -1 })
-    //     // .limit(page === "all" ? null : per_page)
-    //     // .skip(page === "all" ? null : skip)
-    //     .populate("team")
-    //     .populate("assign", "name role");
+    //   lead = await Lead.aggregate([
+    //     { $match: query },
+    //     ...commonGetLeadQuery,
+    //     leadProjectQuery(req.user._id),
+    //   ]);
     // }
 
-    // res.status(200).json({
-    //   ...(page !== "all" && {
-    //     pagination: {
-    //       isNextPage,
-    //       isPrevPage,
-    //       currentPage: page,
-    //       totalPage: pageCount,
-    //       per_page,
-    //       totalItem: count,
-    //     },
-    //   }),
-    //   leads: lead,
+    // let aggregate = Lead.aggregate(pipeline);
+    // const data = await Lead.aggregatePaginate(aggregate, {
+    //   page,
+    //   limit,
+    //   pagination,
+    //   customLabels: paginationKeys(),
     // });
-    res.status(200).json(lead);
+    if (downloadExcel === "true") {
+      let aggregate = Lead.aggregate(pipeline);
+      const data = await Lead.aggregatePaginate(aggregate, {
+        page,
+        limit,
+        pagination: false,
+        customLabels: paginationKeys(),
+      });
+
+      console.log(data.data.length);
+      const workbook = new exceljs.Workbook();
+      const worksheet = workbook.addWorksheet("Leads");
+      worksheet.columns = [
+        { header: "Source", key: "name", width: 30 },
+        { header: "Client Name", key: "clientName", width: 30 },
+        { header: "Client Mobile", key: "clientMobile", width: 30 },
+        { header: "Client Email", key: "clientEmail", width: 30 },
+        { header: "Type", key: "type", width: 15 },
+        { header: "Whatsapp Link", key: "whatsapp", width: 30 },
+        { header: "Status", key: "status", width: 30 },
+        { header: "Self", key: "self", width: 30 },
+        { header: "Assigned", key: "assign", width: 30 },
+        { header: "Created At", key: "createdAt", width: 30 },
+        { header: "Last Update", key: "updatedAt", width: 30 },
+        { header: "Team", key: "team", width: 30 },
+        { header: "Comments", key: "comments", width: 30 },
+      ];
+      const addRowsToWorksheet = async (data, worksheet) => {
+        for (const doc of data?.data || []) {
+          let assign = doc.assign || {};
+          let assignId = assign?._id || "";
+          const team = assignId
+            ? await Team.findOne({
+                $or: [
+                  { srManager: assignId },
+                  { manager: assignId },
+                  { assistantManager: assignId },
+                  { teamLead: assignId },
+                  {
+                    agents: {
+                      $in: [assignId],
+                    },
+                  },
+                ],
+              })
+                .populate("srManager", "name role")
+                .populate("manager", "name role")
+                .populate("teamLead", "name role")
+            : {};
+
+          console.log(assign);
+          let teamText = `Sr Manager: ${
+            team?.srManager?.name || ""
+          }\n Manager: ${team?.manager?.name || ""}\n Team Lead: ${
+            team?.teamLead?.name || ""
+          }`;
+
+          worksheet.addRow({
+            name: doc.name,
+            clientName: doc.clientName,
+            clientMobile: doc.clientMobile,
+            clientEmail: doc.clientEmail,
+            type: leadTypeObj[doc.type],
+            whatsapp: doc.whatsapp,
+            status: statusObj[doc.status],
+            self: selfObj[doc.self],
+            assign: `${assign?.name} (${userTypes[assign?.role]})`,
+            createdAt: `${formatDate(doc.createdAt)} ${formatTime(
+              doc.createdAt
+            )}`,
+            updatedAt: `${formatDate(doc.updatedAt)} ${formatTime(
+              doc.updatedAt
+            )}`,
+            team: teamText,
+            comments: doc.comments,
+          });
+        }
+      };
+      await addRowsToWorksheet(data, worksheet);
+      res.setHeader(
+        "Content-Type",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+      );
+      res.setHeader("Content-Disposition", "attachment; filename=leads.xlsx");
+      workbook.xlsx.write(res).then(() => {
+        res.end();
+      });
+    } else {
+      let aggregate = Lead.aggregate(pipeline);
+
+      const paginatedData = await Lead.aggregatePaginate(aggregate, {
+        page,
+        limit,
+        pagination,
+        customLabels: paginationKeys(),
+      });
+      res.status(200).json(paginatedData);
+    }
+    // res.status(200).json(data);
   } catch (err) {
     console.log(err);
     res.status(500).json("Internal Server Error");
@@ -1030,6 +1106,7 @@ router.get("/getLeadById/:id", async (req, res) => {
       .populate("assign", "name role")
       .populate("team");
 
+    console.log(req.params);
     if (!lead) return res.status(404).json("Lead not found");
 
     res.status(200).json(lead);

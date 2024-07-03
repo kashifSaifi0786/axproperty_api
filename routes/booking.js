@@ -4,6 +4,7 @@ const Lead = require("../model/lead");
 const Meeting = require("../model/meeting");
 const Team = require("../model/team");
 const User = require("../model/user");
+const Developer = require("../model/developers");
 const upload = require("../middleware/upload");
 const {
   verifyToken,
@@ -12,12 +13,38 @@ const {
 } = require("../middleware/access");
 const cloudinary = require("cloudinary").v2;
 const mailService = require("../mailService");
-const { publicIdGenerator } = require("../utils/commonMethod");
+const {
+  publicIdGenerator,
+  findCommonIds,
+  paginationKeys,
+  dayjs,
+  formatDate,
+  formatTime,
+} = require("../utils/commonMethod");
 const mongoose = require("mongoose");
 const ObjectId = mongoose.Types.ObjectId;
 const uploadImage = require("../utils/uploadImage");
 const { Expo } = require("expo-server-sdk");
 const socket = require("../socket");
+const {
+  bookingPipeline,
+  constructPipeline,
+  supSubAdminArr,
+} = require("../utils/common");
+const {
+  getTeamUsers,
+  populateAgentInfo,
+  checkInTeam,
+} = require("../controllers/common");
+const { verify } = require("jsonwebtoken");
+const { getStartOf } = require("./dashboard");
+const { bookingQuery } = require("../utils/commonQueries");
+const {
+  bookingEntryStatusObj,
+  paymentModeObj,
+  leadTypeObj,
+} = require("../utils/menuItems");
+const exceljs = require("exceljs");
 
 router.post(
   "/",
@@ -73,8 +100,16 @@ router.post(
       if (!meeting.lead) {
         return res.status(404).json("Lead not found");
       }
-      console.log("Line n71", booking);
+
+      let lead = meeting.lead;
+      // console.log("Line n71", booking);
       booking.lead = meeting.lead;
+      booking.clientName = lead.clientName;
+      booking.clientEmail = lead.clientEmail;
+      booking.clientMobile = lead.clientMobile;
+      booking.type = lead.type;
+      booking.whatsapp = lead.whatsapp;
+      booking.createdByName = req.user.name;
 
       const team =
         req.user.role !== "sup_admin" && req.user.role !== "sub_admin"
@@ -93,6 +128,7 @@ router.post(
             })
           : null;
 
+      let agentIds = booking.agents.map((agent) => agent._id);
       const users = team
         ? await User.find({
             $or: [
@@ -100,7 +136,7 @@ router.post(
               { _id: team.srManager },
               {
                 _id: {
-                  $in: booking.agents.map((agent) => agent._id),
+                  $in: agentIds,
                 },
               },
             ],
@@ -110,7 +146,7 @@ router.post(
               { _id: req.user._id },
               {
                 _id: {
-                  $in: booking.agents.map((agent) => agent._id),
+                  $in: agentIds,
                 },
               },
             ],
@@ -137,7 +173,6 @@ router.post(
         let resolve = await Promise.all(uploadPromises);
         booking.otherDocs = resolve;
       }
-      console.log("booking", booking);
       if (passport && passport[0]) {
         const secure_url = await uploadImage(passport[0], {
           folder: "Passport",
@@ -171,12 +206,13 @@ router.post(
         booking.visa2 = secure_url;
       }
 
-      console.log("Booking aaya kya", booking);
+      //adding agent
+      booking.agents = await populateAgentInfo(booking.agents, agentIds);
+
       await booking.save();
 
       let emails = [];
       emails.push("ahilsaif573@gmail.com");
-      console.log("meeting", meeting);
 
       let message = `Booking of ${meeting.lead.clientName} created by ${req.user.name}.\n
 Project Name: ${booking.projectName}
@@ -274,159 +310,523 @@ Remarks: ${booking.remarks}`;
 );
 
 router.get("/", verifyToken, async (req, res) => {
+  const pipeline = [];
+  const {
+    status,
+    type,
+    name,
+    startDate,
+    endDate,
+    srManager,
+    manager,
+    assistantManager,
+    teamLead,
+    agent,
+    clientName,
+    clientMobile,
+    clientEmail,
+    relationshipManager,
+    projectName,
+    inputStatus,
+    developer,
+    paymentStatus,
+    paymentMode,
+    token,
+    search,
+  } = req.query;
+  const unit = parseInt(req.query.unit || 0);
+
+  const page = parseInt(req.query.page) || 1;
+  const limit = parseInt(req.query.limit) || 10;
+  const pagination = req.query.pagination || true;
+  const downloadExcel = req.query.downloadExcel || false;
+
   try {
-    let bookings = [];
+    // let bookings = [];
 
-    if (req.user.role === "sup_admin" || req.user.role === "sub_admin") {
-      bookings = await Booking.find()
-        .populate("meeting")
-        .sort({ createdAt: -1 });
-    } else if (req.user.role === "sr_manager") {
-      const teams = await Team.find({ srManager: req.user._id });
-
-      let ids = [];
-      ids.push(req.user._id);
-
-      //itrate over teams and get unique users
-      teams.forEach((team) => {
-        if (!ids.includes(team.manager)) {
-          ids.push(team.manager);
-        }
-        if (!ids.includes(team.assistantManager)) {
-          ids.push(team.assistantManager);
-        }
-        if (!ids.includes(team.teamLead)) {
-          ids.push(team.teamLead);
-        }
-        team.agents.forEach((agent) => {
-          if (!ids.includes(agent)) {
-            ids.push(agent);
-          }
-        });
-      });
-
-      bookings = await Booking.find({
-        $or: [
-          {
-            createdBy: {
-              $in: ids,
-            },
-          },
-          {
-            "agents._id": {
-              $in: [req.user._id],
-            },
-          },
-        ],
-      })
-        .populate("meeting")
-        .sort({ createdAt: -1 });
-    } else if (req.user.role === "manager") {
-      const teams = await Team.find({ manager: req.user._id });
-      const ids = [];
-      ids.push(req.user._id);
-
-      teams.forEach((team) => {
-        ids.push(team.assistantManager);
-        ids.push(team.teamLead);
-        if (team.agents && team.agents.length > 0) {
-          team.agents.forEach((ag) => {
-            ids.push(ag);
-          });
-        }
-      });
-
-      bookings = await Booking.find({
-        $or: [
-          {
-            createdBy: {
-              $in: ids,
-            },
-          },
-          {
-            "agents._id": {
-              $in: [req.user._id],
-            },
-          },
-        ],
-      })
-        .populate("meeting")
-        .sort({ createdAt: -1 });
-    } else if (req.user.role === "assistant_manager") {
-      const teams = await Team.find({ assistantManager: req.user._id });
-      const ids = [];
-      ids.push(req.user._id);
-
-      teams.forEach((team) => {
-        ids.push(team.teamLead);
-        if (team.agents && team.agents.length > 0) {
-          team.agents.forEach((ag) => {
-            ids.push(ag);
-          });
-        }
-      });
-
-      bookings = await Booking.find({
-        $or: [
-          {
-            createdBy: {
-              $in: ids,
-            },
-          },
-          {
-            "agents._id": {
-              $in: [req.user._id],
-            },
-          },
-        ],
-      })
-        .populate("meeting")
-        .sort({ createdAt: -1 });
-    } else if (req.user.role === "team_lead") {
-      const teams = await Team.find({ teamLead: req.user._id });
-      const ids = [];
-      ids.push(req.user._id);
-
-      teams.forEach((team) => {
-        if (team.agents && team.agents.length > 0) {
-          team.agents.forEach((ag) => {
-            ids.push(ag);
-          });
-        }
-      });
-
-      bookings = await Booking.find({
-        $or: [
-          {
-            createdBy: {
-              $in: ids,
-            },
-          },
-          {
-            "agents._id": {
-              $in: [req.user._id],
-            },
-          },
-        ],
-      })
-        .populate("meeting")
-        .sort({ createdAt: -1 });
-    } else if (req.user.role === "agent") {
-      bookings = await Booking.find({
-        $or: [
-          { createdBy: req.user._id },
-          {
-            "agents._id": {
-              $in: [req.user._id],
-            },
-          },
-        ],
-      })
-        .populate("meeting")
-        .sort({ createdAt: -1 });
+    if (startDate || endDate) {
+      console.log(startDate);
+      const start = dayjs(startDate).startOf("day").toDate();
+      const end = dayjs(endDate).endOf("day").toDate();
+      const dateFilter = {};
+      if (startDate) dateFilter.$gte = start;
+      if (endDate) dateFilter.$lte = end;
+      pipeline.push({ $match: { updatedAt: dateFilter } });
     }
 
-    res.status(200).json(bookings);
+    let commonArr;
+
+    if (agent && agent.length > 0) {
+      commonArr = agent;
+    } else if (teamLead && teamLead.length > 0) {
+      commonArr = teamLead;
+    } else if (assistantManager && assistantManager.length > 0) {
+      commonArr = assistantManager;
+    } else if (manager && manager.length > 0) {
+      commonArr = manager;
+    } else if (srManager && srManager.length > 0) {
+      commonArr = srManager;
+    }
+
+    if (req.user.role === "sup_admin" || req.user.role === "sub_admin") {
+      if (commonArr) {
+        let objArr = commonArr.map((id) => new mongoose.Types.ObjectId(id));
+        pipeline.push({
+          $match: {
+            createdBy: {
+              $in: objArr,
+            },
+          },
+        });
+      }
+      pipeline.push(...bookingPipeline);
+      // bookings = await Booking.find()
+      //   .populate("meeting")
+      //   .sort({ createdAt: -1 });
+    } else {
+      const ids = await getTeamUsers(req.user);
+
+      if (commonArr) {
+        let commonIds = findCommonIds(commonArr, ids);
+
+        pipeline.push({
+          $match: {
+            createdBy: {
+              $in: commonIds,
+            },
+          },
+        });
+      } else {
+        pipeline.push(bookingQuery(req.user, ids));
+      }
+
+      pipeline.push(...bookingPipeline);
+    }
+    if (status) {
+      pipeline.push({
+        $match: {
+          status,
+        },
+      });
+    }
+    if (name) {
+      pipeline.push({
+        $match: { "lead.name": { $regex: name, $options: "i" } },
+      });
+    }
+    if (clientName) {
+      pipeline.push({
+        $match: { "lead.clientName": { $regex: clientName, $options: "i" } },
+      });
+    }
+    if (clientMobile) {
+      pipeline.push({
+        $match: {
+          "lead.clientMobile": { $regex: clientMobile, $options: "i" },
+        },
+      });
+    }
+    if (clientEmail) {
+      pipeline.push({
+        $match: { "lead.clientEmail": { $regex: clientEmail, $options: "i" } },
+      });
+    }
+    if (relationshipManager) {
+      pipeline.push({
+        $match: {
+          relationshipManager: { $regex: relationshipManager, $options: "i" },
+        },
+      });
+    }
+    if (type) {
+      pipeline.push({
+        $match: {
+          "lead.type": type,
+        },
+      });
+    }
+
+    if (unit) {
+      pipeline.push({
+        $match: { unit },
+      });
+    }
+    if (projectName) {
+      pipeline.push({
+        $match: {
+          projectName: { $regex: projectName, $options: "i" },
+        },
+      });
+    }
+    if (inputStatus && inputStatus.length > 0) {
+      pipeline.push({
+        $match: {
+          inputStatus: {
+            $in: inputStatus,
+          },
+        },
+      });
+    }
+    if (developer && developer.length > 0) {
+      pipeline.push({
+        $match: {
+          developer: {
+            $in: developer,
+          },
+        },
+      });
+    }
+    if (paymentStatus && paymentStatus.length > 0) {
+      pipeline.push({
+        $match: {
+          paymentStatus: {
+            $in: paymentStatus,
+          },
+        },
+      });
+    }
+    if (paymentMode && paymentMode.length > 0) {
+      pipeline.push({
+        $match: {
+          paymentMode: {
+            $in: paymentMode,
+          },
+        },
+      });
+    }
+    if (token) {
+      pipeline.push({
+        $match: {
+          token,
+        },
+      });
+    }
+    if (search) {
+      const regex = { $regex: search, $options: "i" };
+
+      pipeline.push({
+        $match: {
+          $or: [
+            { "lead.name": regex },
+            { "lead.clientName": regex },
+            { "lead.clientEmail": regex },
+            { "lead.clientMobile": regex },
+            { name: regex },
+            { clientName: regex },
+            { clientEmail: regex },
+            { clientMobile: regex },
+            { status: regex },
+
+            { projectName: regex },
+            { relationshipManager: regex },
+            { "meeting.clientCity": regex },
+            { "meeting.clientCountry": regex },
+            { "meeting.clientCity": regex },
+
+            // Add other fields you want to search in here
+          ],
+        },
+      });
+    }
+
+    // } else if (req.user.role === "sr_manager") {
+    //   const teams = await Team.find({ srManager: req.user._id });
+
+    //   let ids = [];
+    //   ids.push(req.user._id);
+
+    //   //itrate over teams and get unique users
+    //   teams.forEach((team) => {
+    //     if (!ids.includes(team.manager)) {
+    //       ids.push(team.manager);
+    //     }
+    //     if (!ids.includes(team.assistantManager)) {
+    //       ids.push(team.assistantManager);
+    //     }
+    //     if (!ids.includes(team.teamLead)) {
+    //       ids.push(team.teamLead);
+    //     }
+    //     team.agents.forEach((agent) => {
+    //       if (!ids.includes(agent)) {
+    //         ids.push(agent);
+    //       }
+    //     });
+    //   });
+
+    //   bookings = await Booking.find({
+    //     $or: [
+    //       {
+    //         createdBy: {
+    //           $in: ids,
+    //         },
+    //       },
+    //       {
+    //         "agents._id": {
+    //           $in: [req.user._id],
+    //         },
+    //       },
+    //     ],
+    //   })
+    //     .populate("meeting")
+    //     .sort({ createdAt: -1 });
+    // } else if (req.user.role === "manager") {
+    //   const teams = await Team.find({ manager: req.user._id });
+    //   const ids = [];
+    //   ids.push(req.user._id);
+
+    //   teams.forEach((team) => {
+    //     ids.push(team.assistantManager);
+    //     ids.push(team.teamLead);
+    //     if (team.agents && team.agents.length > 0) {
+    //       team.agents.forEach((ag) => {
+    //         ids.push(ag);
+    //       });
+    //     }
+    //   });
+
+    //   bookings = await Booking.find({
+    //     $or: [
+    //       {
+    //         createdBy: {
+    //           $in: ids,
+    //         },
+    //       },
+    //       {
+    //         "agents._id": {
+    //           $in: [req.user._id],
+    //         },
+    //       },
+    //     ],
+    //   })
+    //     .populate("meeting")
+    //     .sort({ createdAt: -1 });
+    // } else if (req.user.role === "assistant_manager") {
+    //   const teams = await Team.find({ assistantManager: req.user._id });
+    //   const ids = [];
+    //   ids.push(req.user._id);
+
+    //   teams.forEach((team) => {
+    //     ids.push(team.teamLead);
+    //     if (team.agents && team.agents.length > 0) {
+    //       team.agents.forEach((ag) => {
+    //         ids.push(ag);
+    //       });
+    //     }
+    //   });
+
+    //   bookings = await Booking.find({
+    //     $or: [
+    //       {
+    //         createdBy: {
+    //           $in: ids,
+    //         },
+    //       },
+    //       {
+    //         "agents._id": {
+    //           $in: [req.user._id],
+    //         },
+    //       },
+    //     ],
+    //   })
+    //     .populate("meeting")
+    //     .sort({ createdAt: -1 });
+    // } else if (req.user.role === "team_lead") {
+    //   const teams = await Team.find({ teamLead: req.user._id });
+    //   const ids = [];
+    //   ids.push(req.user._id);
+
+    //   teams.forEach((team) => {
+    //     if (team.agents && team.agents.length > 0) {
+    //       team.agents.forEach((ag) => {
+    //         ids.push(ag);
+    //       });
+    //     }
+    //   });
+
+    //   bookings = await Booking.find({
+    //     $or: [
+    //       {
+    //         createdBy: {
+    //           $in: ids,
+    //         },
+    //       },
+    //       {
+    //         "agents._id": {
+    //           $in: [req.user._id],
+    //         },
+    //       },
+    //     ],
+    //   })
+    //     .populate("meeting")
+    //     .sort({ createdAt: -1 });
+    // } else if (req.user.role === "agent") {
+    //   bookings = await Booking.find({
+    //     $or: [
+    //       { createdBy: req.user._id },
+    //       {
+    //         "agents._id": {
+    //           $in: [req.user._id],
+    //         },
+    //       },
+    //     ],
+    //   })
+    //     .populate("meeting")
+    //     .sort({ createdAt: -1 });
+    // }
+
+    if (downloadExcel === "true") {
+      let aggregate = Booking.aggregate(pipeline);
+      const data = await Booking.aggregatePaginate(aggregate, {
+        page,
+        limit,
+        pagination: false,
+        customLabels: paginationKeys(),
+      });
+
+      const workbook = new exceljs.Workbook();
+      const worksheet = workbook.addWorksheet("Bookings");
+      worksheet.columns = [
+        { header: "Closure Status", key: "entityStatus", width: 30 },
+        {
+          header: "Date of Closure / Booking Date",
+          key: "createdAt",
+          width: 30,
+        },
+        { header: "PNL / Managers", key: "manager", width: 30 },
+        { header: "AM", key: "am", width: 30 },
+        { header: "Team Leaders", key: "teamLead", width: 15 },
+        { header: "Agent", key: "agent", width: 30 },
+        { header: "RM", key: "rm", width: 30 },
+        { header: "Name of Customer", key: "clientName", width: 30 },
+        { header: "Date of Birth", key: "dateOfBirth", width: 30 },
+        { header: "Passport No", key: "passport", width: 30 },
+        { header: "Developer", key: "developer", width: 30 },
+        { header: "Project Name", key: "projectName", width: 30 },
+        { header: "Payment Plan", key: "paymentPlan", width: 30 },
+        { header: "Type of Property", key: "typeOfProperty", width: 30 },
+        { header: "Unit No", key: "unit", width: 30 },
+        { header: "Super Area", key: "areaSQFT", width: 30 },
+        { header: "Value of Property", key: "total", width: 30 },
+        { header: "Slab %", key: "commissionPerc", width: 30 },
+        { header: "Client Loyalty", key: "clientLoyalty", width: 30 },
+        {
+          header: "Slab % (after discount)",
+          key: "netRevenueAfterDis",
+          width: 30,
+        },
+        { header: "Gross Revenue", key: "commission", width: 30 },
+        { header: "Net Revenue", key: "netRevenue", width: 30 },
+        { header: "Booking Status / Remarks", key: "remarks", width: 30 },
+        { header: "Mode of Payment", key: "paymentMode", width: 30 },
+        { header: "Email ID", key: "clientEmail", width: 30 },
+        { header: "Contact Details", key: "clientMobile", width: 30 },
+        { header: "Source of Closure", key: "source", width: 30 },
+        { header: "Address", key: "address", width: 30 },
+        { header: "Commission Distribution", key: "distribute", width: 30 },
+      ];
+      const addRowsToWorksheet = async (data, worksheet) => {
+        for (const doc of data?.data || []) {
+          let createdBy = doc.createdBy || "";
+          let createdByName = doc.createdByName || "";
+          // let createdByRole = doc.createdByRole || "";
+          let clientName = doc.clientName || doc.lead?.clientName || "";
+          let clientMobile = doc.clientName || doc.lead?.clientMobile || "";
+          let clientEmail = doc.clientEmail || doc.lead?.clientEmail || "";
+          let developerName = "";
+          let distribute = "";
+          let participants = doc.agents || [];
+
+          participants.forEach((ag) => {
+            distribute += ag.name + ": " + ag.commission + "\n";
+          });
+
+          // calculation
+          let clientLoyalty = doc.clientLoyalty ?? 0;
+          let brokerReferral = doc?.brokerReferral ?? 0;
+          let netRevenue = doc.commission - clientLoyalty - brokerReferral;
+          let netRevenueAfterDis = (netRevenue / doc.total) * 100;
+
+          const developer = doc.developer
+            ? await Developer.findById(doc.developer)
+            : "";
+          if (developer) developerName = developer.name;
+
+          const team = createdBy
+            ? await Team.findOne({
+                $or: [
+                  { srManager: createdBy },
+                  { manager: createdBy },
+                  { assistantManager: createdBy },
+                  { teamLead: createdBy },
+                  {
+                    agents: {
+                      $in: [createdBy],
+                    },
+                  },
+                ],
+              })
+                .populate("srManager", "name role")
+                .populate("manager", "name role")
+                .populate("assistantManager", "name role")
+                .populate("teamLead", "name role")
+            : {};
+
+          worksheet.addRow({
+            entityStatus: bookingEntryStatusObj[doc.inputStatus],
+            createdAt: `${formatDate(doc.createdAt)} ${formatTime(
+              doc.createdAt
+            )}`,
+            manager: team ? team.manager?.name ?? "" : "",
+            am: team ? team.assistantManager?.name ?? "" : "",
+            teamLead: team ? team.teamLead?.name ?? "" : "",
+            agent: createdByName,
+            rm: doc.relationshipManager,
+            clientName: clientName,
+            dateOfBirth: formatDate(doc.dateOfBirth),
+            passport: doc.passportNumber,
+            developer: developerName,
+            projectName: doc.projectName,
+            paymentPlan: doc.paymentPlan,
+            typeOfProperty: doc.typeOfProperty,
+            unit: doc.unit,
+            areaSQFT: doc.areaSQFT,
+            total: doc.total,
+            commissionPerc: doc.commissionPerc,
+            clientLoyalty: clientLoyalty,
+            netRevenueAfterDis: netRevenueAfterDis,
+            commission: doc.commission,
+            netRevenue: netRevenue,
+            remarks: doc.remarks,
+            paymentMode: paymentModeObj[doc.paymentMode],
+            clientEmail: clientEmail,
+            clientMobile: clientMobile,
+            source: leadTypeObj[doc.type],
+            address: doc.address,
+            distribute: distribute,
+          });
+        }
+      };
+      await addRowsToWorksheet(data, worksheet);
+      res.setHeader(
+        "Content-Type",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+      );
+      res.setHeader("Content-Disposition", "attachment; filename=leads.xlsx");
+      workbook.xlsx.write(res).then(() => {
+        res.end();
+      });
+    } else {
+      let aggregate = Booking.aggregate(pipeline);
+
+      const paginatedData = await Booking.aggregatePaginate(aggregate, {
+        page,
+        limit,
+        pagination,
+        customLabels: paginationKeys(),
+      });
+      res.status(200).json(paginatedData);
+    }
+    // res.status(200).json(results);
   } catch (error) {
     console.log(error);
     res.status(500).json("Internal server error");
@@ -460,6 +860,18 @@ router.post(
     }
   }
 );
+
+router.get("/getBookingDetailsById/:id", verifyToken, async (req, res) => {
+  try {
+    const booking = await Booking.findById(req.params.id)
+      .populate("meeting")
+      .populate("lead");
+    if (!booking) return res.status(404).json("Booking not found");
+    res.status(200).json(booking);
+  } catch (err) {
+    console.log("booking details", err);
+  }
+});
 
 router.post(
   "/updateBookingById/:id",
@@ -502,6 +914,8 @@ router.post(
       const booking = await Booking.findById(req.params.id);
       if (!booking) return res.status(404).json("Booking not found");
 
+      console.log("parsedData", parsedData);
+      console.log("booking", booking);
       if (
         req.user.role === "sup_admin" ||
         req.user.role === "sub_admin" ||
@@ -515,7 +929,34 @@ router.post(
         return res.status(403).json("You are not allowed to do that");
       }
 
+      let meetingId = parsedData.meeting;
+
+      if (meetingId !== booking.meeting?.toString()) {
+        console.log("inside", meetingId);
+        const meeting = await Meeting.findOne({
+          _id: meetingId,
+        }).populate("lead", "-callLogs");
+
+        console.log("inside2", meeting);
+        if (!meeting) {
+          return res.status(404).json("Meeting not found");
+        }
+        if (!meeting.lead) {
+          return res.status(404).json("Lead not found");
+        }
+
+        let lead = meeting.lead;
+
+        parsedData.lead = meeting.lead;
+        parsedData.clientName = lead.clientName;
+        parsedData.clientEmail = lead.clientEmail;
+        parsedData.clientMobile = lead.clientMobile;
+        parsedData.type = lead.type;
+        parsedData.whatsapp = lead.whatsapp;
+      }
+
       booking.$set(parsedData);
+
       if (req.user.role !== "sup_admin") {
         booking.status = "pending";
       }
@@ -534,6 +975,7 @@ router.post(
         ],
       });
 
+      let agentIds = booking.agents.map((agent) => agent._id);
       if (team) {
         participents.push(team.srManager);
       }
@@ -733,6 +1175,8 @@ router.post(
         );
       }
 
+      booking.agents = await populateAgentInfo(booking.agents, agentIds);
+
       await booking.save();
       if (connection) {
         connection.emit("Update Booking", {
@@ -770,32 +1214,12 @@ router.post(
           path: "meeting",
           populate: "lead",
         });
-        const teams = await Team.find({ srManager: req.user._id });
 
         lead = booking.meeting ? booking.meeting.lead ?? {} : {};
 
-        let ids = [];
-        ids.push(req.user._id);
+        const check = await checkInTeam(req.user, booking.createdBy);
 
-        //itrate over teams and get unique users
-        teams.forEach((team) => {
-          if (team.manager && !ids.includes(team.manager)) {
-            ids.push(team.manager.toString());
-          }
-          if (team.assistantManager && !ids.includes(team.assistantManager)) {
-            ids.push(team.assistantManager.toString());
-          }
-          if (team.teamLead && !ids.includes(team.teamLead)) {
-            ids.push(team.teamLead.toString());
-          }
-          team.agents.forEach((agent) => {
-            if (!ids.includes(agent)) {
-              ids.push(agent.toString());
-            }
-          });
-        });
-
-        if (booking.createdBy && ids.includes(booking.createdBy.toString())) {
+        if (booking.createdBy && check.length > 0) {
           booking.status = "approved";
           notifyUsers.push(booking.createdBy);
           booking.agents.forEach((ag) => {
@@ -944,7 +1368,8 @@ router.post(
           path: "meeting",
           populate: "lead",
         });
-        const teams = await Team.find({ srManager: req.user._id });
+
+        const check = await checkInTeam(req.user, booking.createdBy);
 
         lead = booking.meeting
           ? booking.meeting.lead
@@ -952,28 +1377,7 @@ router.post(
             : {}
           : {};
 
-        let ids = [];
-        ids.push(req.user._id);
-
-        //itrate over teams and get unique users
-        teams.forEach((team) => {
-          if (team.manager && !ids.includes(team.manager)) {
-            ids.push(team.manager.toString());
-          }
-          if (team.assistantManager && !ids.includes(team.assistantManager)) {
-            ids.push(team.assistantManager.toString());
-          }
-          if (team.teamLead && !ids.includes(team.teamLead)) {
-            ids.push(team.teamLead.toString());
-          }
-          team.agents.forEach((agent) => {
-            if (!ids.includes(agent)) {
-              ids.push(agent.toString());
-            }
-          });
-        });
-
-        if (booking.createdBy && ids.includes(booking.createdBy.toString())) {
+        if (booking.createdBy && check.length > 0) {
           notifyUsers.push(booking.createdBy);
           notifyUsers.push(...booking.agents.map((ag) => ag._id));
           booking.status = "rejected";
@@ -1152,399 +1556,533 @@ router.post("/deleteBookingsById", isSupAdmin, async (req, res) => {
 });
 
 router.get("/getCommissionData", verifyToken, async (req, res) => {
-  const lastWeekDailyCommissionPipeline = [
-    {
-      $group: {
-        _id: {
-          dayOfWeek: { $dayOfWeek: "$createdAt" },
-        },
-        totalCommission: { $sum: "$commission" },
-      },
-    },
-    {
-      $project: {
-        _id: 0,
-        dayOfWeek: "$_id.dayOfWeek",
-        totalCommission: 1,
-      },
-    },
-    {
-      $sort: {
-        dayOfWeek: 1,
-      },
-    },
-    {
-      $project: {
-        dayOfWeek: {
-          $switch: {
-            branches: [
-              { case: { $eq: ["$dayOfWeek", 1] }, then: "Sun" },
-              { case: { $eq: ["$dayOfWeek", 2] }, then: "Mon" },
-              { case: { $eq: ["$dayOfWeek", 3] }, then: "Tue" },
-              { case: { $eq: ["$dayOfWeek", 4] }, then: "Wed" },
-              { case: { $eq: ["$dayOfWeek", 5] }, then: "Thur" },
-              { case: { $eq: ["$dayOfWeek", 6] }, then: "Fri" },
-              { case: { $eq: ["$dayOfWeek", 7] }, then: "Sat" },
-            ],
-            default: "Unknown",
-          },
-        },
-        totalCommission: 1,
-      },
-    },
-  ];
-
-  const commonMonthlyPipeline = [
-    {
-      $group: {
-        _id: {
-          year: { $year: "$createdAt" },
-          month: { $month: "$createdAt" },
-        },
-        totalCommission: { $sum: "$commission" },
-      },
-    },
-    {
-      $project: {
-        _id: 0,
-        year: "$_id.year",
-        month: "$_id.month",
-        totalCommission: 1,
-      },
-    },
-    {
-      $sort: {
-        year: 1,
-        month: 1,
-      },
-    },
-    //Remove comment for showing month in monthly commission
-    // {
-    //   $project: {
-    //     month: {
-    //       $switch: {
-    //         branches: [
-    //           { case: { $eq: ["$month", 1] }, then: "Jan" },
-    //           { case: { $eq: ["$month", 2] }, then: "Feb" },
-    //           { case: { $eq: ["$month", 3] }, then: "Mar" },
-    //           { case: { $eq: ["$month", 4] }, then: "Apr" },
-    //           { case: { $eq: ["$month", 5] }, then: "May" },
-    //           { case: { $eq: ["$month", 6] }, then: "Jun" },
-    //           { case: { $eq: ["$month", 7] }, then: "Jul" },
-    //           { case: { $eq: ["$month", 8] }, then: "Aug" },
-    //           { case: { $eq: ["$month", 9] }, then: "Sep" },
-    //           { case: { $eq: ["$month", 10] }, then: "Oct" },
-    //           { case: { $eq: ["$month", 11] }, then: "Nov" },
-    //           { case: { $eq: ["$month", 12] }, then: "Dec" },
-    //         ],
-    //         default: "Unknown",
-    //       },
-    //     },
-    //     totalCommission: 1,
-    //     year: 1,
-    //   },
-    // },
-  ];
-
-  const commonYearlyPipeline = [
-    {
-      $group: {
-        _id: {
-          year: { $year: "$createdAt" },
-        },
-        totalCommission: { $sum: "$commission" },
-      },
-    },
-    {
-      $project: {
-        _id: 0,
-        year: "$_id.year",
-        totalCommission: 1,
-      },
-    },
-    {
-      $sort: {
-        year: 1,
-      },
-    },
-  ];
-  if (req.user.role === "sup_admin" || req.user.role === "sub_admin") {
-    lastWeekDailyCommissionPipeline.unshift({
-      $match: {
-        createdAt: {
-          $gte: new Date(new Date().getTime() - 7 * 24 * 60 * 60 * 1000), // Filter documents from the last week
-          $lt: new Date(), // Until now
-        },
-      },
-    });
-  } else if (req.user.role === "sr_manager") {
-    const teams = await Team.find({ srManager: req.user._id });
-
-    let ids = [];
-    ids.push(new ObjectId(req.user._id));
-
-    //itrate over teams and get unique users
-    teams.forEach((team) => {
-      if (!ids.includes(team.manager)) {
-        ids.push(team.manager);
-      }
-      if (!ids.includes(team.assistantManager)) {
-        ids.push(team.assistantManager);
-      }
-      if (!ids.includes(team.teamLead)) {
-        ids.push(team.teamLead);
-      }
-      team.agents.forEach((agent) => {
-        if (!ids.includes(agent)) {
-          ids.push(agent);
-        }
-      });
-    });
-
-    lastWeekDailyCommissionPipeline.unshift({
-      $match: {
-        $and: [
-          {
-            createdBy: {
-              $in: ids,
-            },
-          },
-          {
-            createdAt: {
-              $gte: new Date(new Date().getTime() - 7 * 24 * 60 * 60 * 1000), // Filter documents from the last week
-              $lt: new Date(), // Until now
-            },
-          },
-        ],
-      },
-    });
-
-    commonMonthlyPipeline.unshift({
-      $match: {
-        createdBy: {
-          $in: ids,
-        },
-      },
-    });
-    commonYearlyPipeline.unshift({
-      $match: {
-        createdBy: {
-          $in: ids,
-        },
-      },
-    });
-  } else if (req.user.role === "manager") {
-    const teams = await Team.find({
-      manager: req.user._id,
-    });
-
-    let ids = [];
-    ids.push(new ObjectId(req.user._id));
-
-    //itrate over teams and get unique users
-    teams.forEach((team) => {
-      if (!ids.includes(team.assistantManager)) {
-        ids.push(team.assistantManager);
-      }
-      if (!ids.includes(team.teamLead)) {
-        ids.push(team.teamLead);
-      }
-      team.agents.forEach((agent) => {
-        if (!ids.includes(agent)) {
-          ids.push(agent);
-        }
-      });
-    });
-
-    lastWeekDailyCommissionPipeline.unshift({
-      $match: {
-        $and: [
-          {
-            createdBy: {
-              $in: ids,
-            },
-          },
-          {
-            createdAt: {
-              $gte: new Date(new Date().getTime() - 7 * 24 * 60 * 60 * 1000), // Filter documents from the last week
-              $lt: new Date(), // Until now
-            },
-          },
-        ],
-      },
-    });
-
-    commonMonthlyPipeline.unshift({
-      $match: {
-        createdBy: {
-          $in: ids,
-        },
-      },
-    });
-    commonYearlyPipeline.unshift({
-      $match: {
-        createdBy: {
-          $in: ids,
-        },
-      },
-    });
-  } else if (req.user.role === "assistant_manager") {
-    const teams = await Team.find({
-      assistantManager: req.user._id,
-    });
-
-    let ids = [];
-    ids.push(new ObjectId(req.user._id));
-
-    //itrate over teams and get unique users
-    teams.forEach((team) => {
-      if (!ids.includes(team.teamLead)) {
-        ids.push(team.teamLead);
-      }
-      team.agents.forEach((agent) => {
-        if (!ids.includes(agent)) {
-          ids.push(agent);
-        }
-      });
-    });
-
-    lastWeekDailyCommissionPipeline.unshift({
-      $match: {
-        $and: [
-          {
-            createdBy: {
-              $in: ids,
-            },
-          },
-          {
-            createdAt: {
-              $gte: new Date(new Date().getTime() - 7 * 24 * 60 * 60 * 1000), // Filter documents from the last week
-              $lt: new Date(), // Until now
-            },
-          },
-        ],
-      },
-    });
-
-    commonMonthlyPipeline.unshift({
-      $match: {
-        createdBy: {
-          $in: ids,
-        },
-      },
-    });
-    commonYearlyPipeline.unshift({
-      $match: {
-        createdBy: {
-          $in: ids,
-        },
-      },
-    });
-  } else if (req.user.role === "team_lead") {
-    const teams = await Team.find({
-      teamLead: req.user._id,
-    });
-
-    let ids = [];
-    ids.push(new ObjectId(req.user._id));
-
-    //itrate over teams and get unique users
-    teams.forEach((team) => {
-      team.agents.forEach((agent) => {
-        if (!ids.includes(agent)) {
-          ids.push(agent);
-        }
-      });
-    });
-
-    lastWeekDailyCommissionPipeline.unshift({
-      $match: {
-        $and: [
-          {
-            createdBy: {
-              $in: ids,
-            },
-          },
-          {
-            createdAt: {
-              $gte: new Date(new Date().getTime() - 7 * 24 * 60 * 60 * 1000), // Filter documents from the last week
-              $lt: new Date(), // Until now
-            },
-          },
-        ],
-      },
-    });
-
-    commonMonthlyPipeline.unshift({
-      $match: {
-        createdBy: {
-          $in: ids,
-        },
-      },
-    });
-    commonYearlyPipeline.unshift({
-      $match: {
-        createdBy: {
-          $in: ids,
-        },
-      },
-    });
-  } else if (req.user.role === "agent") {
-    lastWeekDailyCommissionPipeline.unshift({
-      $match: {
-        $and: [
-          {
-            $or: [
-              { createdBy: new ObjectId(req.user._id) },
-              { "agents._id": new ObjectId(req.user._id) },
-            ],
-          },
-          {
-            createdAt: {
-              $gte: new Date(new Date().getTime() - 7 * 24 * 60 * 60 * 1000), // Filter documents from the last week
-              $lt: new Date(), // Until now
-            },
-          },
-        ],
-      },
-    });
-
-    commonMonthlyPipeline.unshift({
-      $match: {
-        $or: [
-          { createdBy: new ObjectId(req.user._id) },
-          { "agents._id": new ObjectId(req.user._id) },
-        ],
-      },
-    });
-    commonYearlyPipeline.unshift({
-      $match: {
-        $or: [
-          { createdBy: new ObjectId(req.user._id) },
-          { "agents._id": new ObjectId(req.user._id) },
-        ],
-      },
-    });
-  }
-
   try {
-    const lastWeekDailyCommission = await Booking.aggregate(
-      lastWeekDailyCommissionPipeline
-    );
+    let match = [];
+    const startOfWeek = getStartOf("week");
+    const startOfMonth = getStartOf("month");
+    const startOfYear = getStartOf("year");
 
-    const monthlyCommission = await Booking.aggregate(commonMonthlyPipeline);
+    if (!supSubAdminArr.includes(req.user.role)) {
+      const ids = await getTeamUsers(req.user);
+      match.push({
+        $match: {
+          $or: [
+            { createdBy: { $in: ids } },
+            { "agents._id": new mongoose.Types.ObjectId(req.user._id) },
+          ],
+        },
+      });
+    }
 
-    // Get yearly commission data
-    const yearlyCommission = await Booking.aggregate(commonYearlyPipeline);
+    // Weekly commission pipeline: Daily commission for the current week
+    const weeklyPipeline = [
+      ...match,
+      // {
+      //   $match: {
+      //     status: "approved",
+      //     createdAt: { $gte: startOfWeek, $lt: new Date() },
+      //   },
+      // },
+      ...constructPipeline(
+        {
+          $match: {
+            status: "approved",
+            createdAt: { $gte: startOfWeek, $lt: new Date() },
+          },
+        },
+        { dayOfWeek: { $dayOfWeek: "$createdAt" } },
+        { _id: 0, dayOfWeek: "$_id.dayOfWeek", totalCommission: 1 },
+        { dayOfWeek: 1 }
+      ),
+      {
+        $project: {
+          dayOfWeek: {
+            $switch: {
+              branches: [
+                { case: { $eq: ["$dayOfWeek", 1] }, then: "Sun" },
+                { case: { $eq: ["$dayOfWeek", 2] }, then: "Mon" },
+                { case: { $eq: ["$dayOfWeek", 3] }, then: "Tue" },
+                { case: { $eq: ["$dayOfWeek", 4] }, then: "Wed" },
+                { case: { $eq: ["$dayOfWeek", 5] }, then: "Thu" },
+                { case: { $eq: ["$dayOfWeek", 6] }, then: "Fri" },
+                { case: { $eq: ["$dayOfWeek", 7] }, then: "Sat" },
+              ],
+              default: "Unknown",
+            },
+          },
+          totalCommission: 1,
+        },
+      },
+    ];
 
+    // Monthly commission pipeline: Monthly commission for the current year
+    const monthlyPipeline = [
+      ...match,
+      // {
+      //   $match: {
+      //     status: "approved",
+      //     createdAt: { $gte: startOfYear, $lt: new Date() },
+      //   },
+      // },
+      ...constructPipeline(
+        {
+          $match: {
+            status: "approved",
+            createdAt: { $gte: startOfYear, $lt: new Date() },
+          },
+        },
+        { month: { $month: "$createdAt" }, year: { $year: "$createdAt" } },
+        { _id: 0, year: "$_id.year", month: "$_id.month", totalCommission: 1 },
+        { year: 1, month: 1 }
+      ),
+      {
+        $project: {
+          month: {
+            $switch: {
+              branches: [
+                { case: { $eq: ["$month", 1] }, then: "Jan" },
+                { case: { $eq: ["$month", 2] }, then: "Feb" },
+                { case: { $eq: ["$month", 3] }, then: "Mar" },
+                { case: { $eq: ["$month", 4] }, then: "Apr" },
+                { case: { $eq: ["$month", 5] }, then: "May" },
+                { case: { $eq: ["$month", 6] }, then: "Jun" },
+                { case: { $eq: ["$month", 7] }, then: "Jul" },
+                { case: { $eq: ["$month", 8] }, then: "Aug" },
+                { case: { $eq: ["$month", 9] }, then: "Sep" },
+                { case: { $eq: ["$month", 10] }, then: "Oct" },
+                { case: { $eq: ["$month", 11] }, then: "Nov" },
+                { case: { $eq: ["$month", 12] }, then: "Dec" },
+              ],
+              default: "Unknown",
+            },
+          },
+          totalCommission: 1,
+          year: 1,
+        },
+      },
+    ];
+
+    // Yearly commission pipeline: Yearly commission for all years
+    const yearlyPipeline = [
+      ...match,
+      // { $match: { status: "approved" } },
+      ...constructPipeline(
+        { $match: { status: "approved" } },
+        { year: { $year: "$createdAt" } },
+        { _id: 0, year: "$_id.year", totalCommission: 1 },
+        { year: 1 }
+      ),
+    ];
+
+    const [weeklyCommission, monthlyCommission, yearlyCommission] =
+      await Promise.all([
+        Booking.aggregate(weeklyPipeline),
+        Booking.aggregate(monthlyPipeline),
+        Booking.aggregate(yearlyPipeline),
+      ]);
+    console.log(weeklyPipeline);
     res
       .status(200)
-      .json({ lastWeekDailyCommission, monthlyCommission, yearlyCommission });
+      .json({ weeklyCommission, monthlyCommission, yearlyCommission });
   } catch (err) {
-    console.log(err);
+    console.error(err);
     res.status(500).json("Internal server error");
   }
 });
+// router.get("/getCommissionData", verifyToken, async (req, res) => {
+//   const lastWeekDailyCommissionPipeline = [
+//     {
+//       $group: {
+//         _id: {
+//           dayOfWeek: { $dayOfWeek: "$createdAt" },
+//         },
+//         totalCommission: { $sum: "$commission" },
+//       },
+//     },
+//     {
+//       $project: {
+//         _id: 0,
+//         dayOfWeek: "$_id.dayOfWeek",
+//         totalCommission: 1,
+//       },
+//     },
+//     {
+//       $sort: {
+//         dayOfWeek: 1,
+//       },
+//     },
+//     {
+//       $project: {
+//         dayOfWeek: {
+//           $switch: {
+//             branches: [
+//               { case: { $eq: ["$dayOfWeek", 1] }, then: "Sun" },
+//               { case: { $eq: ["$dayOfWeek", 2] }, then: "Mon" },
+//               { case: { $eq: ["$dayOfWeek", 3] }, then: "Tue" },
+//               { case: { $eq: ["$dayOfWeek", 4] }, then: "Wed" },
+//               { case: { $eq: ["$dayOfWeek", 5] }, then: "Thur" },
+//               { case: { $eq: ["$dayOfWeek", 6] }, then: "Fri" },
+//               { case: { $eq: ["$dayOfWeek", 7] }, then: "Sat" },
+//             ],
+//             default: "Unknown",
+//           },
+//         },
+//         totalCommission: 1,
+//       },
+//     },
+//   ];
+
+//   const commonMonthlyPipeline = [
+//     {
+//       $group: {
+//         _id: {
+//           year: { $year: "$createdAt" },
+//           month: { $month: "$createdAt" },
+//         },
+//         totalCommission: { $sum: "$commission" },
+//       },
+//     },
+//     {
+//       $project: {
+//         _id: 0,
+//         year: "$_id.year",
+//         month: "$_id.month",
+//         totalCommission: 1,
+//       },
+//     },
+//     {
+//       $sort: {
+//         year: 1,
+//         month: 1,
+//       },
+//     },
+//     //Remove comment for showing month in monthly commission
+//     // {
+//     //   $project: {
+//     //     month: {
+//     //       $switch: {
+//     //         branches: [
+//     //           { case: { $eq: ["$month", 1] }, then: "Jan" },
+//     //           { case: { $eq: ["$month", 2] }, then: "Feb" },
+//     //           { case: { $eq: ["$month", 3] }, then: "Mar" },
+//     //           { case: { $eq: ["$month", 4] }, then: "Apr" },
+//     //           { case: { $eq: ["$month", 5] }, then: "May" },
+//     //           { case: { $eq: ["$month", 6] }, then: "Jun" },
+//     //           { case: { $eq: ["$month", 7] }, then: "Jul" },
+//     //           { case: { $eq: ["$month", 8] }, then: "Aug" },
+//     //           { case: { $eq: ["$month", 9] }, then: "Sep" },
+//     //           { case: { $eq: ["$month", 10] }, then: "Oct" },
+//     //           { case: { $eq: ["$month", 11] }, then: "Nov" },
+//     //           { case: { $eq: ["$month", 12] }, then: "Dec" },
+//     //         ],
+//     //         default: "Unknown",
+//     //       },
+//     //     },
+//     //     totalCommission: 1,
+//     //     year: 1,
+//     //   },
+//     // },
+//   ];
+
+//   const commonYearlyPipeline = [
+//     {
+//       $group: {
+//         _id: {
+//           year: { $year: "$createdAt" },
+//         },
+//         totalCommission: { $sum: "$commission" },
+//       },
+//     },
+//     {
+//       $project: {
+//         _id: 0,
+//         year: "$_id.year",
+//         totalCommission: 1,
+//       },
+//     },
+//     {
+//       $sort: {
+//         year: 1,
+//       },
+//     },
+//   ];
+//   if (req.user.role === "sup_admin" || req.user.role === "sub_admin") {
+//     lastWeekDailyCommissionPipeline.unshift({
+//       $match: {
+//         createdAt: {
+//           $gte: new Date(new Date().getTime() - 7 * 24 * 60 * 60 * 1000), // Filter documents from the last week
+//           $lt: new Date(), // Until now
+//         },
+//       },
+//     });
+//   } else if (req.user.role === "sr_manager") {
+//     const teams = await Team.find({ srManager: req.user._id });
+
+//     let ids = [];
+//     ids.push(new ObjectId(req.user._id));
+
+//     //itrate over teams and get unique users
+//     teams.forEach((team) => {
+//       if (!ids.includes(team.manager)) {
+//         ids.push(team.manager);
+//       }
+//       if (!ids.includes(team.assistantManager)) {
+//         ids.push(team.assistantManager);
+//       }
+//       if (!ids.includes(team.teamLead)) {
+//         ids.push(team.teamLead);
+//       }
+//       team.agents.forEach((agent) => {
+//         if (!ids.includes(agent)) {
+//           ids.push(agent);
+//         }
+//       });
+//     });
+
+//     lastWeekDailyCommissionPipeline.unshift({
+//       $match: {
+//         $and: [
+//           {
+//             createdBy: {
+//               $in: ids,
+//             },
+//           },
+//           {
+//             createdAt: {
+//               $gte: new Date(new Date().getTime() - 7 * 24 * 60 * 60 * 1000), // Filter documents from the last week
+//               $lt: new Date(), // Until now
+//             },
+//           },
+//         ],
+//       },
+//     });
+
+//     commonMonthlyPipeline.unshift({
+//       $match: {
+//         createdBy: {
+//           $in: ids,
+//         },
+//       },
+//     });
+//     commonYearlyPipeline.unshift({
+//       $match: {
+//         createdBy: {
+//           $in: ids,
+//         },
+//       },
+//     });
+//   } else if (req.user.role === "manager") {
+//     const teams = await Team.find({
+//       manager: req.user._id,
+//     });
+
+//     let ids = [];
+//     ids.push(new ObjectId(req.user._id));
+
+//     //itrate over teams and get unique users
+//     teams.forEach((team) => {
+//       if (!ids.includes(team.assistantManager)) {
+//         ids.push(team.assistantManager);
+//       }
+//       if (!ids.includes(team.teamLead)) {
+//         ids.push(team.teamLead);
+//       }
+//       team.agents.forEach((agent) => {
+//         if (!ids.includes(agent)) {
+//           ids.push(agent);
+//         }
+//       });
+//     });
+
+//     lastWeekDailyCommissionPipeline.unshift({
+//       $match: {
+//         $and: [
+//           {
+//             createdBy: {
+//               $in: ids,
+//             },
+//           },
+//           {
+//             createdAt: {
+//               $gte: new Date(new Date().getTime() - 7 * 24 * 60 * 60 * 1000), // Filter documents from the last week
+//               $lt: new Date(), // Until now
+//             },
+//           },
+//         ],
+//       },
+//     });
+
+//     commonMonthlyPipeline.unshift({
+//       $match: {
+//         createdBy: {
+//           $in: ids,
+//         },
+//       },
+//     });
+//     commonYearlyPipeline.unshift({
+//       $match: {
+//         createdBy: {
+//           $in: ids,
+//         },
+//       },
+//     });
+//   } else if (req.user.role === "assistant_manager") {
+//     const teams = await Team.find({
+//       assistantManager: req.user._id,
+//     });
+
+//     let ids = [];
+//     ids.push(new ObjectId(req.user._id));
+
+//     //itrate over teams and get unique users
+//     teams.forEach((team) => {
+//       if (!ids.includes(team.teamLead)) {
+//         ids.push(team.teamLead);
+//       }
+//       team.agents.forEach((agent) => {
+//         if (!ids.includes(agent)) {
+//           ids.push(agent);
+//         }
+//       });
+//     });
+
+//     lastWeekDailyCommissionPipeline.unshift({
+//       $match: {
+//         $and: [
+//           {
+//             createdBy: {
+//               $in: ids,
+//             },
+//           },
+//           {
+//             createdAt: {
+//               $gte: new Date(new Date().getTime() - 7 * 24 * 60 * 60 * 1000), // Filter documents from the last week
+//               $lt: new Date(), // Until now
+//             },
+//           },
+//         ],
+//       },
+//     });
+
+//     commonMonthlyPipeline.unshift({
+//       $match: {
+//         createdBy: {
+//           $in: ids,
+//         },
+//       },
+//     });
+//     commonYearlyPipeline.unshift({
+//       $match: {
+//         createdBy: {
+//           $in: ids,
+//         },
+//       },
+//     });
+//   } else if (req.user.role === "team_lead") {
+//     const teams = await Team.find({
+//       teamLead: req.user._id,
+//     });
+
+//     let ids = [];
+//     ids.push(new ObjectId(req.user._id));
+
+//     //itrate over teams and get unique users
+//     teams.forEach((team) => {
+//       team.agents.forEach((agent) => {
+//         if (!ids.includes(agent)) {
+//           ids.push(agent);
+//         }
+//       });
+//     });
+
+//     lastWeekDailyCommissionPipeline.unshift({
+//       $match: {
+//         $and: [
+//           {
+//             createdBy: {
+//               $in: ids,
+//             },
+//           },
+//           {
+//             createdAt: {
+//               $gte: new Date(new Date().getTime() - 7 * 24 * 60 * 60 * 1000), // Filter documents from the last week
+//               $lt: new Date(), // Until now
+//             },
+//           },
+//         ],
+//       },
+//     });
+
+//     commonMonthlyPipeline.unshift({
+//       $match: {
+//         createdBy: {
+//           $in: ids,
+//         },
+//       },
+//     });
+//     commonYearlyPipeline.unshift({
+//       $match: {
+//         createdBy: {
+//           $in: ids,
+//         },
+//       },
+//     });
+//   } else if (req.user.role === "agent") {
+//     lastWeekDailyCommissionPipeline.unshift({
+//       $match: {
+//         $and: [
+//           {
+//             $or: [
+//               { createdBy: new ObjectId(req.user._id) },
+//               { "agents._id": new ObjectId(req.user._id) },
+//             ],
+//           },
+//           {
+//             createdAt: {
+//               $gte: new Date(new Date().getTime() - 7 * 24 * 60 * 60 * 1000), // Filter documents from the last week
+//               $lt: new Date(), // Until now
+//             },
+//           },
+//         ],
+//       },
+//     });
+
+//     commonMonthlyPipeline.unshift({
+//       $match: {
+//         $or: [
+//           { createdBy: new ObjectId(req.user._id) },
+//           { "agents._id": new ObjectId(req.user._id) },
+//         ],
+//       },
+//     });
+//     commonYearlyPipeline.unshift({
+//       $match: {
+//         $or: [
+//           { createdBy: new ObjectId(req.user._id) },
+//           { "agents._id": new ObjectId(req.user._id) },
+//         ],
+//       },
+//     });
+//   }
+
+//   try {
+//     const lastWeekDailyCommission = await Booking.aggregate(
+//       lastWeekDailyCommissionPipeline
+//     );
+
+//     const monthlyCommission = await Booking.aggregate(commonMonthlyPipeline);
+
+//     // Get yearly commission data
+//     const yearlyCommission = await Booking.aggregate(commonYearlyPipeline);
+
+//     res
+//       .status(200)
+//       .json({ lastWeekDailyCommission, monthlyCommission, yearlyCommission });
+//   } catch (err) {
+//     console.log(err);
+//     res.status(500).json("Internal server error");
+//   }
+// });
 
 router.post("/filterBookings", verifyToken, async (req, res) => {
   const {

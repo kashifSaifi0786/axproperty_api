@@ -44,6 +44,7 @@ router.get("/", verifyToken, async (req, res) => {
   try {
     if (!supSubAdmin.includes(req.user.role) && !userId) {
       const ids = await getTeamUsers(req.user);
+      ids.push(new mongoose.Types.ObjectId(req.user._id));
       query.$and = [];
       query.$and.push({
         user: { $in: ids },
@@ -225,7 +226,7 @@ router.post("/remotePunch", verifyToken, async (req, res) => {
 
     const distance = calculateDistance(lat, lng, coor.lat, coor.lng);
 
-    if (distance > 1000)
+    if (distance > 500)
       return res.status(403).json("You are not in the range.");
 
     const time = dayjs().tz("Asia/Dubai");
@@ -292,7 +293,7 @@ router.get("/getDetailsById/:id", verifyToken, async (req, res) => {
   }
 });
 
-router.post("/updateStatusById/:id", verifyToken, async (req, res) => {
+router.post("/updateStatusById/:id", isSupAndSubAdmin, async (req, res) => {
   const { status, remarks, punchedIn, punchedOut } = req.body;
   const today = dayjs().startOf("day");
 

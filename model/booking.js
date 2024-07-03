@@ -1,4 +1,5 @@
 const mongoose = require("mongoose");
+const aggregatePaginate = require("mongoose-aggregate-paginate-v2");
 
 const bookingSchema = new mongoose.Schema(
   {
@@ -17,6 +18,23 @@ const bookingSchema = new mongoose.Schema(
     propertyDetails: String,
     paymentPlan: String,
     paymentMode: String,
+    clientName: {
+      type: String,
+      index: true,
+    },
+    clientMobile: {
+      type: String,
+      index: true,
+    },
+    clientEmail: {
+      type: String,
+      index: true,
+    },
+    type: {
+      type: String,
+      index: true,
+    },
+    whatsapp: String,
     token: {
       type: "boolean",
       default: false,
@@ -67,6 +85,8 @@ const bookingSchema = new mongoose.Schema(
       ref: "User",
       required: true,
     },
+    createdByName: String,
+    createdByRole: String,
     agents: [
       {
         _id: {
@@ -78,6 +98,8 @@ const bookingSchema = new mongoose.Schema(
           type: "number",
           required: true,
         },
+        name: String,
+        role: String,
       },
     ],
   },
@@ -85,5 +107,7 @@ const bookingSchema = new mongoose.Schema(
     timestamps: true,
   }
 );
+
+bookingSchema.plugin(aggregatePaginate);
 
 module.exports = mongoose.model("Booking", bookingSchema);

@@ -1,11 +1,12 @@
 const dayjs = require("dayjs");
 const utc = require("dayjs/plugin/utc");
 const timezone = require("dayjs/plugin/timezone");
+const mongoose = require("mongoose");
 
 dayjs.extend(utc);
 dayjs.extend(timezone);
 
-dayjs.tz.setDefault('Asia/Dubai')
+dayjs.tz.setDefault("Asia/Dubai");
 
 function generatePassword() {
   let length = 8,
@@ -67,24 +68,60 @@ function deg2rad(deg) {
 function ToIsoTime(date) {
   const dubaiDate = date;
 
-  const dateObj = dayjs.tz(dubaiDate)
+  const dateObj = dayjs.tz(dubaiDate);
 
   // return dateObj.toISOString()
-  return dateObj
+  return dateObj;
 }
 
 const updateNestedObjects = (sourceObj, dataObj) => {
   Object.keys(dataObj).forEach((key) => {
-
     if (typeof dataObj[key] === "object" && sourceObj[key]) {
       // If the value is an object and user object has corresponding key, update recursively
 
       updateNestedObjects(sourceObj[key], dataObj[key]);
-    } else  {
+    } else {
       // Update the field if it exists in the user object
       sourceObj[key] = dataObj[key];
     }
   });
+};
+
+const paginationKeys = () => {
+  return {
+    totalDocs: "totalItem",
+    docs: "data",
+    limit: "limit",
+    page: "currentPage",
+    nextPage: "next",
+    prevPage: "prev",
+    totalPages: "totalPages",
+    hasPrevPage: "hasPrev",
+    hasNextPage: "hasNext",
+    pagingCounter: "pageCounter",
+    meta: "pagination",
+  };
+};
+
+const findCommonIds = (stringArray, objectIdArray) => {
+  // Convert string array to ObjectId array
+  const objectIdsFromStringArray = stringArray.map(
+    (id) => new mongoose.Types.ObjectId(id)
+  );
+
+  // Find the common IDs
+  const commonIds = objectIdsFromStringArray.filter((id) =>
+    objectIdArray.some((objId) => objId.equals(id))
+  );
+
+  return commonIds;
+};
+
+const formatDate = (date) => {
+  return dayjs(date).format("DD/MM/YYYY");
+};
+const formatTime = (date) => {
+  return dayjs(date).format("hh:mm A");
 };
 
 module.exports = {
@@ -94,5 +131,10 @@ module.exports = {
   generateOTP,
   calculateDistance,
   ToIsoTime,
-  updateNestedObjects
+  updateNestedObjects,
+  paginationKeys,
+  findCommonIds,
+  dayjs,
+  formatDate,
+  formatTime,
 };
