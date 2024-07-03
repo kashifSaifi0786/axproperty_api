@@ -30,7 +30,6 @@ const {
 
 const commonGetLeadQuery = [
   { $sort: { updatedAt: -1 } },
-  { $limit: 5000 },
   {
     $lookup: {
       from: "teams",
@@ -411,7 +410,6 @@ router.get("/", verifyToken, async (req, res) => {
         customLabels: paginationKeys(),
       });
 
-      console.log(data.data.length);
       const workbook = new exceljs.Workbook();
       const worksheet = workbook.addWorksheet("Leads");
       worksheet.columns = [
