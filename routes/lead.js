@@ -360,6 +360,7 @@ router.get("/", verifyToken, async (req, res) => {
             { email: regex },
             { "assign.name": regex },
             { clientMobile: regex },
+            { status: regex },
             // Add other fields you want to search in here
           ],
         },
