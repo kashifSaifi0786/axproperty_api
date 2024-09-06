@@ -3,7 +3,7 @@ const dotenv = require("dotenv");
 dotenv.config();
 
 const transporter = nodemailer.createTransport({
-  host: "smtppro.zoho.com",
+  host: "premium101.web-hosting.com",
   port: 465,
   secure: true, // TLS
   auth: {
