@@ -351,7 +351,11 @@ router.get("/", verifyToken, async (req, res) => {
       const dateFilter = {};
       if (startDate) dateFilter.$gte = start;
       if (endDate) dateFilter.$lte = end;
-      pipeline.push({ $match: { updatedAt: dateFilter } });
+      pipeline.push({
+        $match: {
+          [downloadExcel === "true" ? "createdAt" : "updatedAt"]: dateFilter,
+        },
+      });
     }
 
     let commonArr;

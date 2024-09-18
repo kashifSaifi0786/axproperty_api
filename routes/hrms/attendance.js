@@ -226,7 +226,7 @@ router.post("/remotePunch", verifyToken, async (req, res) => {
 
     const distance = calculateDistance(lat, lng, coor.lat, coor.lng);
 
-    if (distance > 500)
+    if (distance > 1000)
       return res.status(403).json("You are not in the range.");
 
     const time = dayjs().tz("Asia/Dubai");

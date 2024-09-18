@@ -218,7 +218,11 @@ router.get("/", verifyToken, async (req, res) => {
       const dateFilter = {};
       if (startDate) dateFilter.$gte = start;
       if (endDate) dateFilter.$lte = end;
-      pipeline.push({ $match: { updatedAt: dateFilter } });
+      pipeline.push({
+        $match: {
+          [downloadExcel === "true" ? "createdAt" : "updatedAt"]: dateFilter,
+        },
+      });
     }
 
     if (req.user.role === "sup_admin" || req.user.role === "sub_admin") {
@@ -425,38 +429,38 @@ router.get("/", verifyToken, async (req, res) => {
         { header: "Assigned", key: "assign", width: 30 },
         { header: "Created At", key: "createdAt", width: 30 },
         { header: "Last Update", key: "updatedAt", width: 30 },
-        { header: "Team", key: "team", width: 30 },
+        // { header: "Team", key: "team", width: 30 },
         { header: "Comments", key: "comments", width: 30 },
       ];
       const addRowsToWorksheet = async (data, worksheet) => {
         for (const doc of data?.data || []) {
           let assign = doc.assign || {};
           let assignId = assign?._id || "";
-          const team = assignId
-            ? await Team.findOne({
-                $or: [
-                  { srManager: assignId },
-                  { manager: assignId },
-                  { assistantManager: assignId },
-                  { teamLead: assignId },
-                  {
-                    agents: {
-                      $in: [assignId],
-                    },
-                  },
-                ],
-              })
-                .populate("srManager", "name role")
-                .populate("manager", "name role")
-                .populate("teamLead", "name role")
-            : {};
+          // const team = assignId
+          //   ? await Team.findOne({
+          //       $or: [
+          //         { srManager: assignId },
+          //         { manager: assignId },
+          //         { assistantManager: assignId },
+          //         { teamLead: assignId },
+          //         {
+          //           agents: {
+          //             $in: [assignId],
+          //           },
+          //         },
+          //       ],
+          //     })
+          //       .populate("srManager", "name role")
+          //       .populate("manager", "name role")
+          //       .populate("teamLead", "name role")
+          //   : {};
 
           console.log(assign);
-          let teamText = `Sr Manager: ${
-            team?.srManager?.name || ""
-          }\n Manager: ${team?.manager?.name || ""}\n Team Lead: ${
-            team?.teamLead?.name || ""
-          }`;
+          // let teamText = `Sr Manager: ${
+          //   team?.srManager?.name || ""
+          // }\n Manager: ${team?.manager?.name || ""}\n Team Lead: ${
+          //   team?.teamLead?.name || ""
+          // }`;
 
           worksheet.addRow({
             name: doc.name,
@@ -474,7 +478,7 @@ router.get("/", verifyToken, async (req, res) => {
             updatedAt: `${formatDate(doc.updatedAt)} ${formatTime(
               doc.updatedAt
             )}`,
-            team: teamText,
+            // team: teamText,
             comments: doc.comments,
           });
         }
