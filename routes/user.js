@@ -135,7 +135,28 @@ router.post("/forgetPassword", async (req, res) => {
       from: process.env.SMTP_EMAIL, // Sender's email address
       to: email, // Recipient's email address
       subject: "AXP Connect",
-      text: `${process.env.CLIENT_URL}/auth/forget?token=${token}`,
+      html: `
+    <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e0e0e0; border-radius: 10px;">
+      <h2 style="color: #4CAF50; text-align: center;">Password Reset Request</h2>
+      <p style="font-size: 16px; color: #333;">Dear ${user.name},</p>
+      <p style="font-size: 16px; color: #333;">
+        We received a request to reset your password for your AXP Connect account. To reset your password, please click the button below:
+      </p>
+      <div style="text-align: center; margin: 30px 0;">
+        <a href="${process.env.CLIENT_URL}/auth/forget?token=${token}" 
+           style="background-color: #4CAF50; color: white; text-decoration: none; padding: 15px 25px; border-radius: 5px; font-size: 16px;">
+           Reset Password
+        </a>
+      </div>
+      <p style="font-size: 16px; color: #333;">
+        If you did not request a password reset, please ignore this email or contact support if you have any concerns.
+      </p>
+      <p style="font-size: 16px; color: #333;">
+        Best regards,<br/>
+        AXP Connect Team
+      </p>
+    </div>
+  `,
     };
     mailService(mailOptions);
     res.status(200).json("Link send to email");
