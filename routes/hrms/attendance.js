@@ -303,6 +303,27 @@ router.post("/updateStatusById/:id", isSupAndSubAdmin, async (req, res) => {
     if (today < att.createdAt)
       return res.status(403).json("Today's attendance is unchangeable");
 
+    // Fetch the user associated with the attendance
+    const user = await User.findById(att.user);
+    if (!user) return res.status(404).json("User not found");
+
+    // Handle leave deduction for status changes
+    if (status === "halfDay" || status === "leave") {
+      const requiredLeaves = status === "halfDay" ? 0.5 : 1;
+
+      // Check if user has enough leaves
+      const availableLeaves = user.totalLeaves - user.usedLeaves;
+      if (availableLeaves < requiredLeaves) {
+        return res
+          .status(400)
+          .json(`Not enough leave balance. Available: ${availableLeaves}`);
+      }
+
+      // Deduct leave if sufficient balance
+      user.usedLeaves += requiredLeaves;
+      await user.save(); // Save the updated leave data for the user
+    }
+
     att.issueDetails.changedBy = req.user._id;
     att.issueDetails.name = req.user.name;
     att.issueDetails.oldStatus = att.status;
