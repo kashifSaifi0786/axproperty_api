@@ -308,8 +308,8 @@ router.post("/updateStatusById/:id", isSupAndSubAdmin, async (req, res) => {
     if (!user) return res.status(404).json("User not found");
 
     // Handle leave deduction for status changes
-    if (status === "halfDay" || status === "leave") {
-      const requiredLeaves = status === "halfDay" ? 0.5 : 1;
+    if (status === "leave") {
+      const requiredLeaves = 1;
 
       // Check if user has enough leaves
       const availableLeaves = user.totalLeaves - user.usedLeaves;
