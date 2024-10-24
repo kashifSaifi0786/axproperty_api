@@ -337,12 +337,12 @@ router.post("/", isSupAndSubAdmin, async (req, res) => {
       addedFrom,
     });
 
-    const sixMonthsAgo = dayjs().subtract(6, "month");
+    // const sixMonthsAgo = dayjs().subtract(6, "month");
 
-    if (sixMonthsAgo.isAfter(user.dateOfJoining)) {
-      user.totalLeaves = 32;
-      user.lastLeaveCredit = new Date();
-    }
+    // if (sixMonthsAgo.isAfter(user.dateOfJoining)) {
+    //   user.totalLeaves = 32;
+    //   user.lastLeaveCredit = new Date();
+    // }
 
     if (team) {
       if (team === "new" && !teamName)
@@ -971,6 +971,41 @@ router.get("/getNotifications", verifyToken, async (req, res) => {
         totalItem: count,
       },
     });
+  } catch (err) {
+    console.log(err);
+    res.status(500).json("Internal server error");
+  }
+});
+
+router.post("/setAdvanceLeaves/:id", isSupAndSubAdmin, async (req, res) => {
+  let leavesPerMonth = 2.5;
+  let anniversary = 12;
+  try {
+    const { advanceLeaves } = req.body;
+    const id = req.params.id;
+
+    const user = await User.findById(id).select(
+      "-notifications -hrmsNotifications"
+    );
+
+    if (!user) {
+      return res.status(404).json("User not found");
+    }
+
+    let availableLeaves = anniversary * leavesPerMonth - user.totalLeaves;
+
+    if (advanceLeaves > availableLeaves) {
+      return res
+        .status(401)
+        .json(`Advance leaves can't be more than ${availableLeaves}`);
+    }
+
+    user.advanceLeaves = advanceLeaves;
+    await user.save();
+
+    res
+      .status(200)
+      .json({ data: user, message: "Advance leaves set successfully" });
   } catch (err) {
     console.log(err);
     res.status(500).json("Internal server error");

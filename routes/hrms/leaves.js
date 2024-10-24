@@ -5,12 +5,14 @@ const Att = require("../../model/hrms/attendance");
 const Team = require("../../model/team");
 const User = require("../../model/user");
 const mongoose = require("mongoose");
-const dayjs = require("dayjs");
+// const dayjs = require("dayjs");
+const { dayjs } = require("../../utils/commonMethod");
 const upload = require("../../middleware/upload");
 const uploadImage = require("../../utils/uploadImage");
 const { supSubAdminArr } = require("../../utils/common");
 const { getTeamUsers } = require("../../controllers/common");
 const mailService = require("../../mailService");
+const { leaveTypes } = require("../../utils/menuItems");
 
 router.get("/", verifyToken, async (req, res) => {
   const search = req?.query?.search;
@@ -209,61 +211,131 @@ router.get("/", verifyToken, async (req, res) => {
   }
 });
 
-// router.get("/", verifyToken, async (req, res) => {
-//   const search = req?.query?.search;
-//   // const sort = req.query.sort || '';  //new
-//   const page = req?.query?.page || 1;
-//   const per_page = 10;
-//   let query = {};
+// router.post(
+//   "/",
+//   [upload.fields([{ name: "attachments", maxCount: 5 }]), verifyToken],
+//   async (req, res) => {
+//     try {
+//       const { data } = req.body;
+//       const parsedData = JSON.parse(data || "{}");
+//       const {
+//         startDate,
+//         endDate,
+//         reason,
+//         remarks,
+//         payType = "paid",
+//       } = parsedData;
+//       // const { startDate, endDate, reason, remarks } = req.body;
+//       const { attachments } = req.files || {};
 
-//   try {
-//     let teamQuery = [
-//       {
-//         $project: {
-//           allIds: {
-//             $setUnion: [
-//               ["$manager"],
-//               ["$assistantManager"],
-//               ["$teamLead"],
-//               "$agents",
-//             ],
+//       if (!startDate || !endDate)
+//         return res.status(403).json("Fields are required.");
+
+//       const date1 = dayjs(startDate).startOf("day");
+//       const date2 = dayjs(endDate).endOf("day");
+
+//       if (date1 > date2)
+//         return res.status(403).json("Start date is greater than End date");
+
+//       const user = await User.findById(req.user?._id);
+//       if (!user) return res.status(404).json("User not found");
+
+//       let days = date2.diff(date1, "day") + 1;
+//       let availableLeaves = user.totalLeaves - user.usedLeaves;
+
+//       //check for enough leaves
+//       if (payType === "paid" && days > availableLeaves) {
+//         return res.status(403).json("Don't have Enough Leaves");
+//       }
+
+//       const leave = await Leave({
+//         user: req.user._id,
+//         name: user.name,
+//         lastName: user.lastName,
+//         email: user.email,
+//         role: user.role,
+//         mobile: user.mobile,
+//         startDate: date1,
+//         endDate: date2.endOf("day"),
+//         days,
+//         reason,
+//         remarks,
+//         payType,
+//       });
+
+//       if (attachments && attachments.length > 0) {
+//         const uploadPromises = attachments.map(async (item) => {
+//           const res = await uploadImage(item, {
+//             folder: "Leave_Docs",
+//           });
+//           return res;
+//         });
+//         let resolve = await Promise.all(uploadPromises);
+//         leave.attachments = resolve;
+//       }
+
+//       let message = `New Leave Application of ${user.name} for ${days} days`;
+
+//       //Users to be inform
+//       const team = await Team.findOne({
+//         $or: [
+//           { srManager: leave.user },
+//           { manager: leave.user },
+//           { assistantManager: leave.user },
+//           { teamLead: leave.user },
+//           {
+//             agents: {
+//               $in: [leave.user],
+//             },
 //           },
-//         },
-//       },
-//       { $unwind: "$allIds" },
-//       { $group: { _id: null, idArray: { $addToSet: "$allIds" } } },
-//       { $project: { _id: 0, idArray: 1 } },
-//     ];
+//         ],
+//       })
+//         .select("srManager manager")
+//         .populate("srManager", "email name")
+//         .populate("manager", "email name");
 
-//     const filterWithManager = await Team.aggregate([
-//       {
-//         $match: {
-//           srManager: new mongoose.Types.ObjectId(req.user._id),
-//           teamLead: { $exists: true },
-//         },
-//       },
-//       ...teamQuery,
-//     ]);
+//       let existUser = team?.manager ?? team?.srManager;
 
-//     const filterWithOutManagers = await Team.aggregate([
-//       {
-//         $match: {
-//           srManager: new mongoose.Types.ObjectId(req.user._id),
-//           teamLead: { $exists: false },
-//         },
-//       },
-//       ...teamQuery,
-//     ]);
+//       let id = existUser?._id;
+//       let email = existUser?.email;
 
-//     const idsWithManagers = filterWithManager.length > 0 ? filterWithManager[0].idArray : [];
-//     const idsWithOutManagers = filterWithOutManagers.length > 0 ? filterWithOutManagers[0].idArray : [];
-//     console.log("idsWithManagers", idsWithManagers);
-//     console.log("idsWithOutManagers", idsWithOutManagers);
-//   } catch (err) {
-//     console.log(err);
-//     res.status(500).json("Internal server error");
+//       await User.updateMany(
+//         {
+//           $or: [{ role: "sub_admin" }, { _id: id }],
+//         },
+//         {
+//           $push: {
+//             hrmsNotifications: {
+//               title: "Leave Request",
+//               message,
+//               dataId: leave._id,
+//               type: "leave",
+//             },
+//           },
+//         }
+//       );
+
+//       await leave.save();
+
+//       const mailOptions = {
+//         from: process.env.SMTP_EMAIL, // Sender's email address
+//         to: email, // Recipient's email address
+//         // cc: `${emails.join(", ")}`,
+//         subject: "New Leave Request",
+//         text: message,
+//       };
+//       mailService(mailOptions);
+
+//       res
+//         .status(200)
+//         .json({ data: leave, message: "Application submitted successfully" });
+//     } catch (err) {
+//       console.log(err);
+//       res.status(500).json("Internal server error");
+//     }
 //   }
-// });
+// );
+
 router.post(
   "/",
   [upload.fields([{ name: "attachments", maxCount: 5 }]), verifyToken],
@@ -277,8 +349,8 @@ router.post(
         reason,
         remarks,
         payType = "paid",
+        leaveType = leaveTypes.fullDay, // Changed to fullDay
       } = parsedData;
-      // const { startDate, endDate, reason, remarks } = req.body;
       const { attachments } = req.files || {};
 
       if (!startDate || !endDate)
@@ -294,9 +366,32 @@ router.post(
       if (!user) return res.status(404).json("User not found");
 
       let days = date2.diff(date1, "day") + 1;
-      let availableLeaves = user.totalLeaves - user.usedLeaves;
 
-      //check for enough leaves
+      // Half day leave cannot be more than one day
+      if (leaveType === leaveTypes.halfDay && days > 1) {
+        return res
+          .status(401)
+          .json(
+            "To Apply Half Day Leave, Start Date and End Date must be the same"
+          );
+      }
+
+      // Adjust the number of days for half-day leave
+      if (leaveType === leaveTypes.halfDay) {
+        days = 0.5; // Assign half a day for half-day leaves
+      }
+
+      const {
+        totalLeaves = 0,
+        usedLeaves = 0,
+        advanceLeaves = 0,
+        usedAdvanceLeaves = 0,
+      } = user;
+
+      let availableLeaves =
+        totalLeaves - usedLeaves + (advanceLeaves - usedAdvanceLeaves);
+
+      // Check for enough leaves
       if (payType === "paid" && days > availableLeaves) {
         return res.status(403).json("Don't have Enough Leaves");
       }
@@ -314,6 +409,7 @@ router.post(
         reason,
         remarks,
         payType,
+        leaveType, // Save the leaveType in the Leave record
       });
 
       if (attachments && attachments.length > 0) {
@@ -327,9 +423,9 @@ router.post(
         leave.attachments = resolve;
       }
 
-      let message = `New Leave Application of ${user.name} for ${days} days`;
+      let message = `New Leave Application of ${user.name} for ${days} day(s)`;
 
-      //Users to be inform
+      // Users to be informed
       const team = await Team.findOne({
         $or: [
           { srManager: leave.user },
@@ -373,7 +469,6 @@ router.post(
       const mailOptions = {
         from: process.env.SMTP_EMAIL, // Sender's email address
         to: email, // Recipient's email address
-        // cc: `${emails.join(", ")}`,
         subject: "New Leave Request",
         text: message,
       };
@@ -405,6 +500,7 @@ router.get("/getDetailsById/:id", verifyToken, async (req, res) => {
 });
 
 router.post("/leaveApproveById/:id", verifyToken, async (req, res) => {
+  let approved = "approved";
   try {
     if (
       req.user.role === "assistant_manager" ||
@@ -416,19 +512,47 @@ router.post("/leaveApproveById/:id", verifyToken, async (req, res) => {
     const { remarks } = req.body;
     const leave = await Leave.findById(req.params.id);
     if (!leave) return res.status(403).json("Leave not found");
-    if (leave.status === "approved")
+    if (leave.status === approved)
       return res.status(403).json("Leave already approved");
 
     const user = await User.findById(leave.user);
     if (!user) return res.status(404).json("User not found");
-    let availableLeaves = user.totalLeaves - user.usedLeaves;
 
-    if (leave.payType === "paid" && leave.days > availableLeaves)
-      return res.status(403).json("Don't have Enough Leaves");
+    // Step 1: Deduct from usedLeaves (connected to totalLeaves)
+    const { totalLeaves = 0, usedLeaves = 0 } = user;
+    const availableLeaves = totalLeaves - usedLeaves;
 
-    const status = req?.user?.role === "manager" ? "forwarded" : "approved";
+    let remainingLeaves = leave.days;
+
+    const status = req?.user?.role === "manager" ? "forwarded" : approved;
+
+    if (leave.payType === "paid" && status === approved) {
+      if (availableLeaves >= remainingLeaves) {
+        user.usedLeaves += remainingLeaves;
+        remainingLeaves = 0;
+      } else {
+        remainingLeaves -= availableLeaves;
+        user.usedLeaves += availableLeaves; // Use all available leaves from total
+      }
+
+      // Step 2: Deduct remaining leaves from usedAdvanceLeaves (connected to advanceLeaves)
+      const { advanceLeaves = 0, usedAdvanceLeaves = 0 } = user;
+
+      const availableAdvanceLeaves = advanceLeaves - usedAdvanceLeaves;
+
+      if (remainingLeaves > 0 && availableAdvanceLeaves >= remainingLeaves) {
+        user.usedAdvanceLeaves += remainingLeaves;
+        remainingLeaves = 0;
+      } else if (
+        remainingLeaves > 0 &&
+        availableAdvanceLeaves < remainingLeaves
+      ) {
+        return res.status(400).json("Not enough leaves available");
+      }
+    }
 
     leave.status = status;
+    // leave.approveType = approveType;
     leave.respondentDetails?.push({
       user: req.user._id,
       name: req.user.name,
@@ -466,26 +590,16 @@ router.post("/leaveApproveById/:id", verifyToken, async (req, res) => {
     } else {
       let message = `Your leave request for ${leave.days} has been approved`;
 
-      const savedUser = await User.findByIdAndUpdate(
-        leave.user,
-        {
-          // $inc: { usedLeaves: leave.days },
-          ...(leave.payType === "paid" && { $inc: { usedLeaves: leave.days } }),
-          $push: {
-            hrmsNotifications: {
-              title: "Leave Request",
-              message,
-              dataId: leave._id,
-              type: "leave",
-            },
-          },
-        },
-        { new: true }
-      );
+      user.hrmsNotifications?.push({
+        title: "Leave Request",
+        message,
+        dataId: leave._id,
+        type: "leave",
+      });
 
       mailOptions = {
         from: process.env.SMTP_EMAIL, // Sender's email address
-        to: savedUser.email, // Recipient's email address
+        to: user.email, // Recipient's email address
         subject: "Leave Request Approved",
         text: message,
       };
@@ -493,6 +607,7 @@ router.post("/leaveApproveById/:id", verifyToken, async (req, res) => {
     mailService(mailOptions);
 
     await leave.save();
+    await user.save();
 
     res
       .status(200)
@@ -570,12 +685,39 @@ router.post("/leaveCancelById/:id", isSupAndSubAdmin, async (req, res) => {
         new: true,
       }
     );
+    if (!leave) return res.status(404).json("Leave not found");
+
     const user = await User.findById(leave.user);
 
     let message = `Your leave for ${leave.days} days is Cancelled.`;
 
+    leave.status = "cancel";
+    leave.respondentDetails?.push({
+      user: req.user._id,
+      name: req.user.name,
+      role: req.user.role,
+    });
+
     if (leave.payType === "paid") {
-      user.usedLeaves = user.usedLeaves - leave.days;
+      // let approveType = "advanceLeaves";
+
+      let remainingLeaves = leave.days;
+
+      // Step 1: Reverse from usedAdvanceLeaves first (if advance leaves were used)
+      if (user.usedAdvanceLeaves >= remainingLeaves) {
+        user.usedAdvanceLeaves -= remainingLeaves;
+        remainingLeaves = 0;
+      } else {
+        remainingLeaves -= user.usedAdvanceLeaves;
+        user.usedAdvanceLeaves = 0; // Reset used advance leaves
+      }
+
+      // Step 2: Reverse from usedLeaves (if any leave was deducted from total)
+      if (remainingLeaves > 0 && user.usedLeaves >= remainingLeaves) {
+        user.usedLeaves -= remainingLeaves;
+      } else if (remainingLeaves > 0 && user.usedLeaves < remainingLeaves) {
+        return res.status(400).json("Error: Inconsistent leave counts");
+      }
     }
 
     user.hrmsNotifications.push({
@@ -585,7 +727,7 @@ router.post("/leaveCancelById/:id", isSupAndSubAdmin, async (req, res) => {
       type: "leave",
     });
 
-    console.log;
+    await leave.save();
     await user.save();
 
     const mailOptions = {

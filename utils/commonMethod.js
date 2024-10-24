@@ -6,7 +6,7 @@ const mongoose = require("mongoose");
 dayjs.extend(utc);
 dayjs.extend(timezone);
 
-dayjs.tz.setDefault("Asia/Dubai");
+dayjs.tz.setDefault(process.env["timezone"] || "Asia/Dubai");
 
 function generatePassword() {
   let length = 8,
