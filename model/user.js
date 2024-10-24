@@ -93,7 +93,19 @@ const userSchema = new mongoose.Schema(
     isEditable: [String],
     totalLeaves: { type: Number, default: 0 },
     usedLeaves: { type: Number, default: 0 },
-    lastLeaveCredit: Date,
+
+    advanceLeaves: { type: Number, default: 0 }, // New field to track advance leaves
+    usedAdvanceLeaves: { type: Number, default: 0 }, // New field to track advance leaves
+    lastAccrualDate: {
+      type: Date, // Tracks the last accrual date
+    },
+    lastResetDate: {
+      type: Date, // Tracks the last reset date
+    },
+    lastLeaveCredit: {
+      type: Date, // Tracks the date when advance leaves were last credited by an admin
+    },
+    // lastLeaveCredit: Date,
     activeStatus: {
       type: String,
       default: "onboard",

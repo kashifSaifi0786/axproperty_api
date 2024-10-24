@@ -62,6 +62,24 @@ const paymentModeObj = {
   bank_tranfer: "Bank Transfer",
 };
 
+const userActiveStatus = {
+  onboard: "onboard",
+  resign: "resign",
+  terminated: "terminated",
+};
+
+const leaveTypes = {
+  fullDay: "fullDay",
+  halfDay: "halfDay",
+};
+
+const userStatus = {
+  approved: "approved",
+  pending: "pending",
+  new: "new",
+  rejected: "rejected",
+};
+
 module.exports = {
   leadTypeObj,
   statusObj,
@@ -71,4 +89,7 @@ module.exports = {
   bookingEntryStatusObj,
   paymentStatusObj,
   paymentModeObj,
+  userActiveStatus,
+  leaveTypes,
+  userStatus,
 };
