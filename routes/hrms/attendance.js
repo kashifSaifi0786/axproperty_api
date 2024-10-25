@@ -18,6 +18,7 @@ const { getTeamUsers, checkInTeam } = require("../../controllers/common");
 
 const utc = require("dayjs/plugin/utc");
 const timezone = require("dayjs/plugin/timezone");
+const { deductLeaves } = require("../../controllers/leave");
 
 //timezone update
 dayjs.extend(utc);
@@ -309,18 +310,26 @@ router.post("/updateStatusById/:id", isSupAndSubAdmin, async (req, res) => {
 
     // Handle leave deduction for status changes
     if (status === "leave") {
-      const requiredLeaves = 1;
+      // const requiredLeaves = 1;
+      const deductingLeaves = 1;
+
+      const result = deductLeaves({ user, deductingLeaves });
+
+      if (result.error) {
+        return res.status(400).json(result.error);
+      }
+      console.log(result);
 
       // Check if user has enough leaves
-      const availableLeaves = user.totalLeaves - user.usedLeaves;
-      if (availableLeaves < requiredLeaves) {
-        return res
-          .status(400)
-          .json(`Not enough leave balance. Available: ${availableLeaves}`);
-      }
+      // const availableLeaves = user.totalLeaves - user.usedLeaves;
+      // if (availableLeaves < requiredLeaves) {
+      //   return res
+      //     .status(400)
+      //     .json(`Not enough leave balance. Available: ${availableLeaves}`);
+      // }
 
-      // Deduct leave if sufficient balance
-      user.usedLeaves += requiredLeaves;
+      // // Deduct leave if sufficient balance
+      // user.usedLeaves += requiredLeaves;
       await user.save(); // Save the updated leave data for the user
     }
 
