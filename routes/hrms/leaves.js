@@ -13,6 +13,7 @@ const { supSubAdminArr } = require("../../utils/common");
 const { getTeamUsers } = require("../../controllers/common");
 const mailService = require("../../mailService");
 const { leaveTypes } = require("../../utils/menuItems");
+const { attupdateByLeaveApprove } = require("../../controllers/attendance");
 
 router.get("/", verifyToken, async (req, res) => {
   const search = req?.query?.search;
@@ -608,6 +609,12 @@ router.post("/leaveApproveById/:id", verifyToken, async (req, res) => {
 
     await leave.save();
     await user.save();
+    await attupdateByLeaveApprove({
+      userId: user._id,
+      startDate: leave.startDate,
+      endDate: leave.endDate,
+      status: leave.leaveType,
+    });
 
     res
       .status(200)

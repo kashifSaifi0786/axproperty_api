@@ -1,8 +1,8 @@
 const User = require("../model/user");
 const Att = require("../model/hrms/attendance");
 const Leave = require("../model/hrms/leaves");
-const { ToIsoTime } = require("../utils/commonMethod");
-const dayjs = require("dayjs");
+const { ToIsoTime, dayjs } = require("../utils/commonMethod");
+// const dayjs = require("dayjs");
 const axios = require("axios");
 const utc = require("dayjs/plugin/utc");
 const timezone = require("dayjs/plugin/timezone");
@@ -343,6 +343,12 @@ const updateAttData = async () => {
 
             await att.save();
           } else {
+            let updateStatus = "fullDay";
+
+            if (leave.leaveType === "halfDay") {
+              updateStatus = "halfDay";
+            }
+
             //logic for leave
             const att = await Att.findOne({
               user: us._id,
@@ -353,7 +359,7 @@ const updateAttData = async () => {
 
             if (!att) {
               const newAtt = new Att({
-                status: "leave",
+                status: updateStatus,
                 user: us._id,
                 name: us.name,
                 lastName: us.lastName,
@@ -397,8 +403,50 @@ const testing = () => {
   console.log("dubaitoday", dubai.toDate().toLocaleString());
 };
 
+const attupdateByLeaveApprove = async ({
+  userId,
+  startDate,
+  endDate,
+  status,
+}) => {
+  let halfDay = "halfDay";
+
+  try {
+    let updatingStatus = status === halfDay ? halfDay : "leave";
+    const start = dayjs(startDate);
+    const end = dayjs(endDate);
+
+    const result = await Att.updateMany(
+      {
+        user: userId, // Match the specific user
+        createdAt: {
+          // Ensure the date falls within the range
+          $gte: start,
+          $lte: end,
+        },
+      },
+      {
+        $set: { status: updatingStatus }, // Set the new status for the attendance
+      }
+    );
+
+    // Log the result of the update
+    console.log(
+      `Matched: ${result.matchedCount}, Modified: ${result.modifiedCount}`
+    );
+  } catch (err) {
+    console.log("attupdateByLeaveApprove", err);
+  }
+};
+
+// attupdateByLeaveApprove({
+//   status: "halfDay",
+//   startDate: "2024-10-18T20:00:00.000Z",
+// });
+
 module.exports = {
   updateAttData,
   deleteTodayAtt,
   testing,
+  attupdateByLeaveApprove,
 };
