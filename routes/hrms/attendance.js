@@ -19,6 +19,7 @@ const { getTeamUsers, checkInTeam } = require("../../controllers/common");
 const utc = require("dayjs/plugin/utc");
 const timezone = require("dayjs/plugin/timezone");
 const { deductLeaves } = require("../../controllers/leave");
+const { leavePayTypes, leaveTypes } = require("../../utils/menuItems");
 
 //timezone update
 dayjs.extend(utc);
@@ -295,7 +296,13 @@ router.get("/getDetailsById/:id", verifyToken, async (req, res) => {
 });
 
 router.post("/updateStatusById/:id", isSupAndSubAdmin, async (req, res) => {
-  const { status, remarks, punchedIn, punchedOut } = req.body;
+  const {
+    status,
+    remarks,
+    punchedIn,
+    punchedOut,
+    payType = leavePayTypes.unpaid,
+  } = req.body;
   const today = dayjs().startOf("day");
 
   try {
@@ -309,9 +316,12 @@ router.post("/updateStatusById/:id", isSupAndSubAdmin, async (req, res) => {
     if (!user) return res.status(404).json("User not found");
 
     // Handle leave deduction for status changes
-    if (status === "leave") {
+    if (
+      payType === leavePayTypes.paid &&
+      ["leave", leaveTypes.halfDay].includes(status)
+    ) {
       // const requiredLeaves = 1;
-      const deductingLeaves = 1;
+      const deductingLeaves = status === "leaves" ? 1 : 0.5;
 
       const result = deductLeaves({ user, deductingLeaves });
 
