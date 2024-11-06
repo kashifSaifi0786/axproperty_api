@@ -22,6 +22,7 @@ router.get("/", verifyToken, async (req, res) => {
   const search = req?.query?.search;
   // const sort = req.query.sort || '';  //new
   const page = req?.query?.page || 1;
+  const status = req?.query?.status || "";
   const per_page = 10;
   let query = {};
   const pipeline = [];
@@ -47,6 +48,10 @@ router.get("/", verifyToken, async (req, res) => {
         ],
       },
     });
+  }
+
+  if (status) {
+    pipeline.push({ $match: { status } });
   }
 
   try {

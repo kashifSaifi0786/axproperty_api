@@ -16,6 +16,14 @@ const meetingValdation = Joi.object({
   agents: Joi.array().items(Joi.string()).required().label("Agents"),
 });
 
+const projectValidation = Joi.object({
+  projectName: Joi.string().required().label("Project"),
+  srManager: Joi.string().required().label("Sr Manager"),
+  members: Joi.array().items(Joi.string()).required().label("Members"),
+  formId: Joi.string().required().label("Form Id"),
+});
+
 module.exports = {
   meetingValdation,
+  projectValidation,
 };

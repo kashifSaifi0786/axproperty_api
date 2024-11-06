@@ -16,6 +16,7 @@ const hrmsUserRouter = require("./routes/hrms/user");
 const hrmsLeaveRouter = require("./routes/hrms/leaves");
 const hrmsAttRouter = require("./routes/hrms/attendance");
 const hrmsDashboardRouter = require("./routes/hrms/dashboard");
+const projectRouter = require("./routes/project");
 const dailyUpdate = require("./dailyUpdate");
 const socket = require("./socket");
 
@@ -49,6 +50,7 @@ app.use("/api/meeting", meetingRouter);
 app.use("/api/booking", bookingRouter);
 app.use("/api/developer", developerRouter);
 app.use("/api/dashboard", dashboardRouter);
+app.use("/api/project", projectRouter);
 app.use("/api/hrms/user", hrmsUserRouter);
 app.use("/api/hrms/leave", hrmsLeaveRouter);
 app.use("/api/hrms/att", hrmsAttRouter);
