@@ -80,6 +80,11 @@ const userStatus = {
   rejected: "rejected",
 };
 
+const leavePayTypes = {
+  paid: "paid",
+  unpaid: "unpaid",
+};
+
 module.exports = {
   leadTypeObj,
   statusObj,
@@ -92,4 +97,5 @@ module.exports = {
   userActiveStatus,
   leaveTypes,
   userStatus,
+  leavePayTypes,
 };
