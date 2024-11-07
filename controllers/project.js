@@ -30,6 +30,7 @@ const getProjectListing = async (req, res) => {
   const limit = parseInt(req.query.limit) || 10;
   const sortBy = req.query.sortBy || "updatedAt";
   const sortOrder = req.query.sortOrder || -1;
+  const search = req.query.search || "";
 
   const pipeline = [];
   try {
@@ -44,6 +45,15 @@ const getProjectListing = async (req, res) => {
     pipeline.push(
       ...lookUpQuery({ from: "users", key: "members", as: "srManager" })
     );
+
+    if (search) {
+      const regex = { $regex: search, $options: "i" };
+      pipeline.push({
+        $match: {
+          $or: [{ projectName: regex }],
+        },
+      });
+    }
 
     pipeline.push(selectQuery());
 
@@ -164,8 +174,52 @@ const getProjectDetails = async (req, res) => {
   }
 };
 
+const leadDistribution = async (lead = {}) => {
+  // Logic to calculate lead distribution based on project status and sr manager
+  try {
+    // Retrieve the project by ID
+    const project = await Project.findOne({ formId: lead.formId });
+
+    if (!project) {
+      throw new Error("Project not found");
+    }
+
+    const members = project.members;
+    if (!members || members.length === 0) {
+      throw new Error("No members found in the project");
+    }
+
+    // Retrieve the last assigned member index, or initialize it
+    if (
+      !project.lastAssignedIndex ||
+      project.lastAssignedIndex >= members.length
+    ) {
+      project.lastAssignedIndex = 0;
+    }
+
+    // Get the member to assign the lead to
+    const assignedMember = members[project.lastAssignedIndex];
+
+    // Update the lead document to set the assigned member
+    lead.assign = assignedMember;
+    lead.projectId = project._id;
+
+    project.leads.push(lead._id);
+
+    // Update the last assigned  to the next member in a cyclic manner
+    project.lastAssignedIndex =
+      (project.lastAssignedIndex + index) % members.length;
+    await project.save();
+
+    console.log(`Lead ${lead.leadgenId} assigned to member ${assignedMember}`);
+  } catch (error) {
+    console.error("Error in assigning lead:", error);
+  }
+};
+
 module.exports = {
   addProject,
   getProjectListing,
   getProjectDetails,
+  leadDistribution,
 };
