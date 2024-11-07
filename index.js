@@ -52,7 +52,7 @@ app.use("/api/booking", bookingRouter);
 app.use("/api/developer", developerRouter);
 app.use("/api/dashboard", dashboardRouter);
 app.use("/api/project", projectRouter);
-app.use("/api/leadgen", projectRouter);
+app.use("/api/leadgen", leadGen);
 app.use("/api/hrms/user", hrmsUserRouter);
 app.use("/api/hrms/leave", hrmsLeaveRouter);
 app.use("/api/hrms/att", hrmsAttRouter);
