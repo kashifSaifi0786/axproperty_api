@@ -203,12 +203,13 @@ const leadDistribution = async (lead = {}) => {
     // Update the lead document to set the assigned member
     lead.assign = assignedMember;
     lead.projectId = project._id;
+    lead.name = project.projectName;
 
     project.leads.push(lead._id);
 
     // Update the last assigned  to the next member in a cyclic manner
     project.lastAssignedIndex =
-      (project.lastAssignedIndex + index) % members.length;
+      (project.lastAssignedIndex + 1) % members.length;
     await project.save();
 
     console.log(`Lead ${lead.leadgenId} assigned to member ${assignedMember}`);

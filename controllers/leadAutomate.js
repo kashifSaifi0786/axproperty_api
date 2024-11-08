@@ -56,21 +56,24 @@ const postWebhook = async (req, res) => {
               JSON.stringify(leadData, null, 2)
             );
 
+            const clientName =
+              leadData.field_data.find((field) => field.name === "full_name")
+                ?.values[0] || "N/A";
+            const clientEmail =
+              leadData.field_data.find((field) => field.name === "email")
+                ?.values[0] || "N/A";
+            const clientMobile =
+              leadData.field_data.find((field) => field.name === "phone_number")
+                ?.values[0] || "N/A";
+
             // Save lead data to MongoDB
             const data = {
               formId: formId,
               leadgenId: leadgenId,
               type: "lead",
-              clientName:
-                leadData.field_data.find((field) => field.name === "full_name")
-                  ?.values[0] || "N/A",
-              clientEmail:
-                leadData.field_data.find((field) => field.name === "email")
-                  ?.values[0] || "N/A",
-              clientMobile:
-                leadData.field_data.find(
-                  (field) => field.name === "phone_number"
-                )?.values[0] || "N/A",
+              clientName,
+              clientEmail,
+              clientMobile,
             };
 
             const newLead = new Lead(data);
