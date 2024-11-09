@@ -136,8 +136,8 @@ const postWebhook = async (req, res) => {
 // Function to Fetch Lead Data from Meta Using Lead ID
 const getLeadData = async (leadgenId) => {
   console.log("Fetching lead data for Leadgen ID:", leadgenId);
-  const accessToken =
-    "EAAHEnds0DWQBOZBwfP9h2hcOkD9KaIZCZCwtOKZByp5zoUlY3Mm2oJnALMLGAnZBVq7VR2jVraG94TMvM75rWQiZBjiHyfoHjLOglP9I43r816Nf1qB1M59UfUvAoOw0yzZAgQxPholfZBcvL3NwIi17b8Wb20EmyBkDKyoVr353urZCFcaMrhmeD1y1zffEzUcKk";
+  const accessToken = process.env["META_ACCESS_TOKEN"];
+
   const response = await axios.get(
     `https://graph.facebook.com/v20.0/${leadgenId}?access_token=${accessToken}`
   );
