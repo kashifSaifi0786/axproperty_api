@@ -4,6 +4,8 @@ const axios = require("axios");
 const mongoose = require("mongoose");
 const Lead = require("../model/lead");
 const { leadDistribution } = require("./project");
+const { parsePhoneNumber } = require("awesome-phonenumber");
+const config = require("../utils/config");
 
 // Parse incoming request bodies as JSON
 
@@ -62,9 +64,19 @@ const postWebhook = async (req, res) => {
             const clientEmail =
               leadData.field_data.find((field) => field.name === "email")
                 ?.values[0] || "N/A";
-            const clientMobile =
+
+            // Fetch and parse the client's phone number
+            const mobile =
               leadData.field_data.find((field) => field.name === "phone_number")
                 ?.values[0] || "N/A";
+
+            const pn = parsePhoneNumber(mobile);
+
+            const countryCode = pn.countryCode;
+            const number = pn.number?.significant;
+
+            const clientMobile = `${countryCode}-${number}`;
+            const whatsapp = `${config.whatsappPrefix}${countryCode}${number}`;
 
             // Save lead data to MongoDB
             const data = {
@@ -74,6 +86,7 @@ const postWebhook = async (req, res) => {
               clientName,
               clientEmail,
               clientMobile,
+              whatsapp,
             };
 
             const newLead = new Lead(data);
