@@ -89,6 +89,7 @@ const postWebhook = async (req, res) => {
               clientMobile,
               whatsapp,
               source,
+              status: "assign",
             };
 
             const newLead = new Lead(data);
