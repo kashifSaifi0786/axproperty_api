@@ -32,6 +32,7 @@ const getWebhook = (req, res) => {
 // 2. Listen for POST requests from Meta
 const postWebhook = async (req, res) => {
   console.log("POST request received for webhook");
+  const source = "Meta";
 
   // Log the entire body of the request
   const body = req.body;
@@ -87,6 +88,7 @@ const postWebhook = async (req, res) => {
               clientEmail,
               clientMobile,
               whatsapp,
+              source,
             };
 
             const newLead = new Lead(data);
@@ -137,7 +139,7 @@ const getLeadData = async (leadgenId) => {
   const accessToken =
     "EAAHEnds0DWQBOZBwfP9h2hcOkD9KaIZCZCwtOKZByp5zoUlY3Mm2oJnALMLGAnZBVq7VR2jVraG94TMvM75rWQiZBjiHyfoHjLOglP9I43r816Nf1qB1M59UfUvAoOw0yzZAgQxPholfZBcvL3NwIi17b8Wb20EmyBkDKyoVr353urZCFcaMrhmeD1y1zffEzUcKk";
   const response = await axios.get(
-    `https://graph.facebook.com/v17.0/${leadgenId}?access_token=${accessToken}`
+    `https://graph.facebook.com/v20.0/${leadgenId}?access_token=${accessToken}`
   );
   return response.data;
 };
