@@ -10,6 +10,7 @@ const projectSchema = new mongoose.Schema(
     leads: [{ type: Types.ObjectId, ref: "Lead" }],
     members: [{ type: Types.ObjectId, ref: "User" }],
     formId: { type: Types.String },
+    lastAssignedIndex: { type: Number, default: 0 },
   },
   { timestamps: true }
 );
