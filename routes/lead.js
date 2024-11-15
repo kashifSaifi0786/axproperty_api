@@ -13,6 +13,14 @@ const ObjectId = mongoose.Types.ObjectId;
 const socket = require("../socket");
 const { Expo } = require("expo-server-sdk");
 const { getTeamUsers, checkInTeam } = require("../controllers/common");
+const {
+  addCategory,
+  getAllCategories,
+  getCategoryById,
+  updateCategoryById,
+  deleteCategoryById,
+} = require("../controllers/expenseController");
+
 const { leadProjectQuery, lowLevelLeadPipeline } = require("../utils/common");
 const {
   paginationKeys,
@@ -1127,5 +1135,20 @@ router.get("/getLeadById/:id", async (req, res) => {
     res.status(500).json("Internal server error");
   }
 });
+router.post("/add-category", isSupAndSubAdmin, addCategory);
+
+router.get("/get-all-category", getAllCategories);
+
+router.get("/get-category/:id", getCategoryById);
+
+router.put("/update-category/:id", isSupAndSubAdmin, updateCategoryById);
+
+router.delete("/delete-category/:id", isSupAndSubAdmin, deleteCategoryById);
+router.post(
+  "/add-expense",
+  verifyToken,
+  upload.fields([{ name: "receipt", maxCount: 10 }]),
+  addExpense
+);
 
 module.exports = router;
