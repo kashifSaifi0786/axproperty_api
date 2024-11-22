@@ -232,7 +232,7 @@ const leadDistribution = async (lead = {}) => {
   }
 };
 
-const deleteProjects = async () => {
+const deleteProjects = async (req, res) => {
   try {
     const ids = req.body.ids;
 
