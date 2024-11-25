@@ -13,7 +13,7 @@ const expenseSchema = new mongoose.Schema(
     },
     expenseAmount: {
       type: Number,
-      required: true,
+      //   required: true,
     },
     vatPercent: {
       type: Number,
@@ -40,6 +40,7 @@ const expenseSchema = new mongoose.Schema(
       ref: "User",
       required: true,
     },
+    // referencing to the upper rank user.
     team: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",

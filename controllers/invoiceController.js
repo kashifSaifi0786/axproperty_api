@@ -4,7 +4,7 @@ const Booking = require("../model/booking");
 const generateInvoiceNumber = () => {
   const prefix = "AXP-";
   const suffix = "-2024";
-  const randomNumber = Math.floor(100000 + Math.random() * 900000); // 6-digit random number
+  const randomNumber = Math.floor(100000 + Math.random() * 900000);
   return `${prefix}${randomNumber}${suffix}`;
 };
 

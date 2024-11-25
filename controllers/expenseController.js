@@ -1,78 +1,118 @@
 const Category = require("../model/categorySchema");
+const cloudinary = require("cloudinary").v2;
+
+// Configure Cloudinary with your credentials
+cloudinary.config({
+  cloud_name: process.env.CLOUDINARY_CLOUD_NAME, // Replace with your cloud name
+  api_key: process.env.CLOUDINARY_API_KEY, // Replace with your API key
+  api_secret: process.env.CLOUDINARY_API_SECRET, // Replace with your API secret
+});
 
 const Expense = require("../model/expenseSchema");
 const fs = require("fs");
 const path = require("path");
 
 const addExpense = async (req, res) => {
-  const data = req.body;
-  console.log("data", data);
-
-  const addingUser = req.user;
-  console.log("Adding user:", addingUser);
-
-  const {
-    expenseCategory,
-    expenseSubCategory,
-    expenseAmount,
-    vatPercent,
-    officeName,
-    expenseDate,
-    responsiblePerson,
-    team,
-    remarks,
-  } = data;
-
-  const { receipt } = req.files || {};
-
   try {
-    // Create a new expense object
-    const expense = new Expense({
+    const payload = JSON.parse(req.body.data);
+    const {
       expenseCategory,
       expenseSubCategory,
       expenseAmount,
-      vatPercent,
+      vatPercent = 0, // Default VAT percent if not provided
       officeName,
       expenseDate,
       responsiblePerson,
       team,
       remarks,
-      createdBy: addingUser._id,
-    });
+    } = payload;
+    console.log("Request body:", req.body);
 
-    if (receipt && receipt.length > 0) {
-      const receiptUrls = await Promise.all(
-        receipt.map(async (file) => {
-          const result = await cloudinary.uploader
-            .upload_stream(
-              {
-                resource_type: "image",
-                folder: "expenses",
-              },
-              async (error, result) => {
-                if (error)
-                  throw new Error("Cloudinary upload failed: " + error.message);
-                return result.secure_url;
-              }
-            )
-            .end(file.buffer);
-          return result.secure_url;
-        })
-      );
-      expense.receipt = receiptUrls;
+    console.log("Raw expenseAmount:", expenseAmount);
+    console.log("Raw vatPercent:", vatPercent);
+
+    // Ensure expenseAmount is a valid number
+    const parsedExpenseAmount = parseFloat(expenseAmount);
+    console.log("Parsed expenseAmount:", parsedExpenseAmount);
+    if (isNaN(parsedExpenseAmount) || parsedExpenseAmount <= 0) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid expense amount",
+      });
     }
 
-    console.log("Expense to save:", expense);
+    // Ensure vatPercent is a valid number
+    const parsedVatPercent = parseFloat(vatPercent);
+    if (isNaN(parsedVatPercent) || parsedVatPercent < 0) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid VAT percent",
+      });
+    }
 
-    await expense.save();
+    // Ensure expenseDate is a valid date
+    const parsedExpenseDate = new Date(expenseDate);
+    if (isNaN(parsedExpenseDate.getTime())) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid expense date",
+      });
+    }
 
-    res.status(200).json({
-      message: "Expense added successfully",
-      expense,
+    // VAT Calculations
+    const vatAmount = (parsedExpenseAmount * parsedVatPercent) / 100;
+    const amountExcludedVat = parsedExpenseAmount - vatAmount;
+
+    console.log("VAT Amount:", vatAmount);
+    console.log("Amount Excluded VAT:", amountExcludedVat);
+
+    // Upload receipt if available
+    let uploadedReceipts = [];
+    if (req.files && req.files.receipts) {
+      const files = Array.isArray(req.files.receipts)
+        ? req.files.receipts
+        : [req.files.receipts];
+
+      for (const file of files) {
+        const uploadResponse = await cloudinary.uploader.upload(file.path, {
+          folder: "expenses",
+        });
+        uploadedReceipts.push(uploadResponse.secure_url);
+      }
+    }
+
+    // Create new expense
+    const newExpense = new Expense({
+      expenseCategory,
+      expenseSubCategory,
+      expenseAmount: parsedExpenseAmount,
+      vatPercent: parsedVatPercent,
+      vatAmount,
+      amountExcludedVat,
+      officeName,
+      expenseDate: parsedExpenseDate,
+      responsiblePerson,
+      team,
+      remarks,
+      receipt: uploadedReceipts,
+      createdBy: req.user._id, // Assuming authentication middleware sets req.user
     });
-  } catch (err) {
-    console.error("Error adding expense:", err.message);
-    res.status(500).json({ message: "Internal server error" });
+
+    // Save to database
+    const savedExpense = await newExpense.save();
+
+    res.status(201).json({
+      success: true,
+      message: "Expense added successfully",
+      data: savedExpense,
+    });
+  } catch (error) {
+    console.error("Error adding expense:", error.message);
+    res.status(500).json({
+      success: false,
+      message: "Internal server error",
+      error: error.message,
+    });
   }
 };
 
@@ -201,8 +241,9 @@ const deleteExpenseById = async (req, res) => {
 
 const addCategory = async (req, res) => {
   const { categoryName, subCategories = [] } = req.body;
-  console.log("category", categoryName);
   const { _id: empId, name, role } = req.user;
+
+  console.log("req.body:", req.body);
 
   if (!categoryName) {
     return res.status(400).json({
@@ -212,24 +253,26 @@ const addCategory = async (req, res) => {
   }
 
   try {
-    const newCategory = {
-      CategoryName: categoryName,
-      subCategory: subCategories.map((sub) => ({
-        subCategoryName: sub.subCategoryName,
-      })),
+    // Create a new document for each category
+    const newCategory = new Category({
+      Category: [
+        {
+          CategoryName: categoryName,
+          subCategory: subCategories.map((sub) => ({
+            subCategoryName: sub.subCategoryName,
+          })),
+        },
+      ],
       addedBy: { empId, name, role },
-    };
+    });
 
-    const categoryDocument = await Category.findOneAndUpdate(
-      {},
-      { $push: { Category: newCategory } },
-      { new: true, upsert: true }
-    ).lean();
+    // Save the new document
+    const savedCategory = await newCategory.save();
 
     res.status(201).json({
       success: true,
       message: "Category added successfully",
-      data: newCategory,
+      data: savedCategory,
     });
   } catch (error) {
     console.error("Error adding category:", error.message);
@@ -242,21 +285,31 @@ const addCategory = async (req, res) => {
 };
 
 const getAllCategories = async (req, res) => {
-  const { page = 1, limit = 10 } = req.query;
+  const { page = 1, limit = 10 } = req.query; // Get pagination parameters from query string
 
   try {
-    const aggregateQuery = Category.aggregate([{ $unwind: "$Category" }]);
-    const options = { page: parseInt(page), limit: parseInt(limit) };
+    const options = {
+      page: parseInt(page, 10),
+      limit: parseInt(limit, 10),
+    };
 
+    // MongoDB aggregate query for fetching paginated data
+    const aggregateQuery = Category.aggregate([
+      { $unwind: "$Category" }, // Unwind the Category array
+      { $sort: { "Category.updatedAt": -1 } }, // Sort by updatedAt in descending order
+    ]);
+
+    // Use aggregatePaginate to paginate the query
     const categories = await Category.aggregatePaginate(
       aggregateQuery,
       options
     );
 
+    // Return the paginated response
     res.status(200).json({
       success: true,
       message: "Categories retrieved successfully",
-      data: categories.docs,
+      data: categories.docs, // Paginated categories
       pagination: {
         totalDocs: categories.totalDocs,
         totalPages: categories.totalPages,
@@ -273,6 +326,7 @@ const getAllCategories = async (req, res) => {
     });
   }
 };
+
 const getCategoryById = async (req, res) => {
   const { id } = req.params;
 
@@ -348,28 +402,37 @@ const updateCategoryById = async (req, res) => {
   }
 };
 const deleteCategoryById = async (req, res) => {
-  const { id } = req.params;
+  const { ids } = req.body; // `ids` should be an array of subcategory IDs to delete
+  console.log("req.body", req.body);
+
+  if (!Array.isArray(ids) || ids.length === 0) {
+    return res.status(400).json({
+      success: false,
+      message: "Please provide an array of subcategory IDs to delete",
+    });
+  }
 
   try {
-    const categoryDocument = await Category.findOneAndUpdate(
-      { "Category._id": id },
-      { $pull: { Category: { _id: id } } },
-      { new: true }
+    const categoryDocument = await Category.updateMany(
+      { "Category._id": { $in: ids } }, // Match subcategories with `_id` in `ids`
+      { $pull: { "Category.$[].subCategory": { _id: { $in: ids } } } }, // Use `$[]` to update all matching array elements
+      { new: true } // Ensure the updated document is returned
     );
+    console.log("category Documents", categoryDocument);
 
-    if (!categoryDocument) {
+    if (!categoryDocument.modifiedCount) {
       return res.status(404).json({
         success: false,
-        message: "Category not found",
+        message: "No matching subcategories found",
       });
     }
 
     res.status(200).json({
       success: true,
-      message: "Category deleted successfully",
+      message: "Subcategories deleted successfully",
     });
   } catch (error) {
-    console.error("Error deleting category:", error.message);
+    console.error("Error deleting subcategories:", error.message);
     res.status(500).json({
       success: false,
       message: "Internal server error",
@@ -377,6 +440,7 @@ const deleteCategoryById = async (req, res) => {
     });
   }
 };
+
 module.exports = {
   addCategory,
   getAllCategories,

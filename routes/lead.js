@@ -1163,7 +1163,7 @@ router.get("/get-category/:id", getCategoryById);
 
 router.put("/update-category/:id", isSupAndSubAdmin, updateCategoryById);
 
-router.delete("/delete-category/:id", isSupAndSubAdmin, deleteCategoryById);
+router.post("/delete-category", isSupAndSubAdmin, deleteCategoryById);
 
 // expense api
 router.post(
