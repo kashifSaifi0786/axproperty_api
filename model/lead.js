@@ -3,15 +3,19 @@ const aggregatePaginate = require("mongoose-aggregate-paginate-v2");
 
 const leadSchema = new mongoose.Schema(
   {
+    source: String,
     name: { type: "string", required: true },
     clientName: { type: "string", required: true },
     clientMobile: { type: "string", required: true },
     clientEmail: { type: "string", required: true },
     whatsapp: String,
-    status: { type: "string" },
+    status: { type: "string", default: "new" },
     statusInfo: { type: "string" },
     comments: { type: "string" },
     type: String,
+    leadgenId: String,
+    formId: String,
+    projectId: mongoose.Schema.Types.ObjectId,
     callLogs: [
       {
         duration: String,

@@ -167,6 +167,7 @@ router.get("/", verifyToken, async (req, res) => {
   const search = req.query.search || "";
   const type = req.query.type || "lead";
   const status = req.query.status || "";
+  const projectId = req.query.projectId || "";
   const individual = req.query.individual;
   const { srManager, manager, assistantManager, teamLead, agent } = req.query;
   const page = parseInt(req.query.page) || 1;
@@ -206,6 +207,14 @@ router.get("/", verifyToken, async (req, res) => {
       pipeline.push({
         $match: {
           status: status,
+        },
+      });
+    }
+
+    if (projectId) {
+      pipeline.push({
+        $match: {
+          projectId: new mongoose.Types.ObjectId(projectId),
         },
       });
     }
