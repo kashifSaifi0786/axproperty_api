@@ -139,6 +139,7 @@ const selectQuery = (extraFields = {}) => {
 };
 
 const getProjectDetails = async (req, res) => {
+  const srmanagerRole = "sr_manager";
   try {
     const pipeline = [];
     const id = req.params.id;
@@ -162,6 +163,19 @@ const getProjectDetails = async (req, res) => {
     });
 
     pipeline.push(selectQuery({ members: 1 }));
+
+    // Filter out 'sr_manager' role from existing members array
+    pipeline.push({
+      $set: {
+        members: {
+          $filter: {
+            input: "$members",
+            as: "member",
+            cond: { $ne: ["$$member.role", srmanagerRole] },
+          },
+        },
+      },
+    });
 
     const result = await Project.aggregate(pipeline);
     if (!result) return res.status(404).json("Project not found");
@@ -218,9 +232,59 @@ const leadDistribution = async (lead = {}) => {
   }
 };
 
+const deleteProjects = async (req, res) => {
+  try {
+    const ids = req.body.ids;
+
+    if (!Array.isArray(ids) || ids.length === 0)
+      return res.status(400).json("Invalid request body");
+
+    const projects = await Project.deleteMany({ _id: { $in: ids } });
+
+    if (projects.deletedCount === 0) {
+      return res.status(404).json("No projects found to delete");
+    }
+
+    let message =
+      projects.deletedCount === 1
+        ? "Project deleted successfully"
+        : "Projects deleted successfully";
+
+    res.status(200).json({ message });
+  } catch (err) {
+    console.log("delete Projects", err);
+    res.status(500).json("Internal Server Error");
+  }
+};
+
+const editProject = async (req, res) => {
+  try {
+    const id = req.params.id;
+    const { error } = projectValidation.validate(req.body);
+    if (error) return res.status(400).json(error.details[0].message);
+
+    let arr = [...req.body.members];
+    arr.push(req.body.srManager);
+    let values = { ...req.body };
+    delete values.srManager;
+    values.members = arr;
+
+    const project = await Project.findByIdAndUpdate(id, {
+      $set: values,
+    });
+
+    res.status(200).json("Project updated successfully");
+  } catch (err) {
+    console.log("edit project", err);
+    res.status(500).json("Internal Server Error");
+  }
+};
+
 module.exports = {
   addProject,
   getProjectListing,
   getProjectDetails,
   leadDistribution,
+  deleteProjects,
+  editProject,
 };
