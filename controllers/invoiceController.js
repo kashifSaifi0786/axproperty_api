@@ -114,50 +114,66 @@ const getBookingDetailsById = async (req, res) => {
   }
 };
 const getInvoices = async (req, res) => {
+  const page = parseInt(req.query.page) || 1;
+  const limit = parseInt(req.query.limit) || 10;
+
   try {
-    const { page = 1, limit = 10 } = req.query;
+    const totalInvoices = await Invoice.countDocuments();
 
     const invoices = await Invoice.find()
       .skip((page - 1) * limit)
-      .limit(Number(limit))
+      .limit(limit)
       .sort({ createdAt: -1 });
 
-    const totalInvoices = await Invoice.countDocuments();
+    const totalPages = Math.ceil(totalInvoices / limit);
+    const hasPrev = page > 1;
+    const hasNext = page < totalPages;
+    const pageCounter = (page - 1) * limit + 1;
 
     res.status(200).json({
       success: true,
       message: "Invoices retrieved successfully",
-      data: invoices,
+      data: invoices, // List of invoices
       pagination: {
-        currentPage: Number(page),
-        totalPages: Math.ceil(totalInvoices / limit),
-        totalItems: totalInvoices,
-        itemsPerPage: Number(limit),
+        totalItem: totalInvoices,
+        limit: limit,
+        currentPage: page,
+        totalPages: totalPages,
+        pageCounter: pageCounter,
+        hasPrev: hasPrev,
+        hasNext: hasNext,
+        prev: hasPrev ? page - 1 : null,
+        next: hasNext ? page + 1 : null,
       },
     });
   } catch (error) {
-    console.error("Error fetching invoices:", error);
-    res.status(500).json({ success: false, error: "Internal server error" });
+    console.error("Error fetching invoices:", error.message);
+    res.status(500).json({
+      success: false,
+      message: "Internal server error",
+      error: error.message,
+    });
   }
 };
+
 const deleteInvoice = async (req, res) => {
   try {
-    const { id } = req.params;
+    const ids = req.body.ids;
 
-    const deletedInvoice = await Invoice.findByIdAndDelete(id);
+    if (!Array.isArray(ids) || ids.length === 0)
+      return res.status(400).json("Invalid request body");
 
-    if (!deletedInvoice) {
-      return res.status(404).json({
-        success: false,
-        message: "Invoice not found",
-      });
+    const deletedInvoice = await Invoice.deleteMany({ _id: { $in: ids } });
+    if (deletedInvoice.deletedCount === 0) {
+      return res.status(404).json("No Invoice found to delete");
     }
 
-    res.status(200).json({
-      success: true,
-      message: "Invoice deleted successfully",
-      data: deletedInvoice,
-    });
+    let message =
+      deletedInvoice.deletedCount === 1
+        ? "Invoice deleted successfully"
+        : "Invoice deleted successfully";
+
+    res.status(200).json({ message });
   } catch (error) {
     console.error("Error deleting invoice:", error);
     res.status(500).json({

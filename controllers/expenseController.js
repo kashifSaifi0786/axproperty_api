@@ -1,5 +1,7 @@
 const Category = require("../model/categorySchema");
 const cloudinary = require("cloudinary").v2;
+const dataUri = require("../utils/dataUri");
+const User = require("../model/user");
 
 // Configure Cloudinary with your credentials
 cloudinary.config({
@@ -11,6 +13,7 @@ cloudinary.config({
 const Expense = require("../model/expenseSchema");
 const fs = require("fs");
 const path = require("path");
+const uploadImage = require("../utils/uploadImage");
 
 const addExpense = async (req, res) => {
   try {
@@ -19,7 +22,7 @@ const addExpense = async (req, res) => {
       expenseCategory,
       expenseSubCategory,
       expenseAmount,
-      vatPercent = 0, // Default VAT percent if not provided
+      vatPercent = 0,
       officeName,
       expenseDate,
       responsiblePerson,
@@ -27,9 +30,7 @@ const addExpense = async (req, res) => {
       remarks,
     } = payload;
     console.log("Request body:", req.body);
-
-    console.log("Raw expenseAmount:", expenseAmount);
-    console.log("Raw vatPercent:", vatPercent);
+    console.log("Request file11:", req.files.receipt);
 
     // Ensure expenseAmount is a valid number
     const parsedExpenseAmount = parseFloat(expenseAmount);
@@ -58,30 +59,35 @@ const addExpense = async (req, res) => {
         message: "Invalid expense date",
       });
     }
+    const responsibleUser = await User.findById(responsiblePerson);
+    if (!responsibleUser) {
+      return res.status(404).json({
+        success: false,
+        message: "Responsible user not found",
+      });
+    }
 
     // VAT Calculations
     const vatAmount = (parsedExpenseAmount * parsedVatPercent) / 100;
     const amountExcludedVat = parsedExpenseAmount - vatAmount;
 
-    console.log("VAT Amount:", vatAmount);
-    console.log("Amount Excluded VAT:", amountExcludedVat);
-
-    // Upload receipt if available
     let uploadedReceipts = [];
-    if (req.files && req.files.receipts) {
-      const files = Array.isArray(req.files.receipts)
-        ? req.files.receipts
-        : [req.files.receipts];
+    if (req.files && req.files.receipt) {
+      const files = Array.isArray(req.files.receipt)
+        ? req.files.receipt
+        : [req.files.receipt];
 
-      for (const file of files) {
-        const uploadResponse = await cloudinary.uploader.upload(file.path, {
-          folder: "expenses",
-        });
-        uploadedReceipts.push(uploadResponse.secure_url);
-      }
+      const uploadPromises = files.map((file) => {
+        if (!file.originalname) {
+          throw new Error("File object is missing 'originalname' field");
+        }
+
+        return uploadImage(file, { folder: "expenses" });
+      });
+
+      uploadedReceipts = await Promise.all(uploadPromises);
     }
 
-    // Create new expense
     const newExpense = new Expense({
       expenseCategory,
       expenseSubCategory,
@@ -91,11 +97,11 @@ const addExpense = async (req, res) => {
       amountExcludedVat,
       officeName,
       expenseDate: parsedExpenseDate,
-      responsiblePerson,
+      responsiblePerson: responsiblePerson.name,
       team,
       remarks,
       receipt: uploadedReceipts,
-      createdBy: req.user._id, // Assuming authentication middleware sets req.user
+      createdBy: req.user._id,
     });
 
     // Save to database
@@ -117,30 +123,93 @@ const addExpense = async (req, res) => {
 };
 
 const getExpenses = async (req, res) => {
-  const { page = 1, limit = 10 } = req.query;
+  const page = parseInt(req.query.page) || 1;
+  const limit = parseInt(req.query.limit) || 10;
+  const sortBy = req.query.sortBy || "createdAt";
+  const sortOrder = parseInt(req.query.sortOrder) || -1;
+  const search = req.query.search || "";
+
+  const pipeline = [];
 
   try {
-    const pageNumber = parseInt(page, 10);
-    const limitNumber = parseInt(limit, 10);
+    // Apply search if provided
+    if (search) {
+      const regex = { $regex: search, $options: "i" };
+      pipeline.push({
+        $match: {
+          $or: [
+            { expenseCategory: regex },
+            { expenseSubCategory: regex },
+            { officeName: regex },
+            { remarks: regex },
+          ],
+        },
+      });
+    }
 
-    const totalExpenses = await Expense.countDocuments();
+    // Sort the data
+    pipeline.push({
+      $sort: { [sortBy]: sortOrder },
+    });
 
-    const totalPages = Math.ceil(totalExpenses / limitNumber);
-    const skip = (pageNumber - 1) * limitNumber;
+    // Select only necessary fields (optional)
+    pipeline.push({
+      $project: {
+        expenseCategory: 1,
+        expenseSubCategory: 1,
+        expenseAmount: 1,
+        vatPercent: 1,
+        vatAmount: 1,
+        amountExcludedVat: 1,
+        officeName: 1,
+        expenseDate: 1,
+        responsiblePerson: 1,
+        team: 1,
+        remarks: 1,
+        receipt: 1,
+        createdBy: 1,
+        createdAt: 1,
+        updatedAt: 1,
+      },
+    });
 
-    const expenses = await Expense.find()
-      .sort({ createdAt: -1 })
-      .skip(skip)
-      .limit(limitNumber)
-      .lean();
+    // Apply pagination
+    const aggregate = Expense.aggregate(pipeline);
+
+    const paginatedData = await Expense.aggregatePaginate(aggregate, {
+      page,
+      limit,
+      customLabels: {
+        docs: "items",
+        totalDocs: "totalItem",
+        totalPages: "totalPages",
+        page: "currentPage",
+        limit: "limit",
+        hasNextPage: "hasNext",
+        hasPrevPage: "hasPrev",
+        nextPage: "next",
+        prevPage: "prev",
+      },
+    });
+
+    // Add pageCounter (manual calculation for the current page starting index)
+    const pageCounter =
+      (paginatedData.currentPage - 1) * paginatedData.limit + 1;
 
     res.status(200).json({
       success: true,
-      currentPage: pageNumber,
-      totalPages,
-      totalExpenses,
-      pageSize: limitNumber,
-      expenses,
+      data: paginatedData.items, // List of expenses
+      pagination: {
+        totalItem: paginatedData.totalItem,
+        limit: paginatedData.limit,
+        currentPage: paginatedData.currentPage,
+        totalPages: paginatedData.totalPages,
+        pageCounter: pageCounter,
+        hasPrev: paginatedData.hasPrev,
+        hasNext: paginatedData.hasNext,
+        prev: paginatedData.prev,
+        next: paginatedData.next,
+      },
     });
   } catch (error) {
     console.error("Error retrieving expenses:", error.message);
@@ -151,6 +220,7 @@ const getExpenses = async (req, res) => {
     });
   }
 };
+
 const getExpenseById = async (req, res) => {
   const { id } = req.params;
 
@@ -213,29 +283,28 @@ const updateExpenseById = async (req, res) => {
   }
 };
 const deleteExpenseById = async (req, res) => {
-  const { id } = req.params;
-
   try {
-    const deletedExpense = await Expense.findByIdAndDelete(id);
+    const ids = req.body.ids;
+    console.log("ids", ids);
 
-    if (!deletedExpense) {
-      return res.status(404).json({
-        success: false,
-        message: "Expense not found",
-      });
+    if (!Array.isArray(ids) || ids.length === 0)
+      return res.status(400).json("Invalid request body");
+
+    const expenses = await Expense.deleteMany({ _id: { $in: ids } });
+
+    if (expenses.deletedCount === 0) {
+      return res.status(404).json("No Expenses found to delete");
     }
 
-    res.status(200).json({
-      success: true,
-      message: "Expense deleted successfully",
-    });
-  } catch (error) {
-    console.error("Error deleting expense:", error.message);
-    res.status(500).json({
-      success: false,
-      message: "Internal server error",
-      error: error.message,
-    });
+    let message =
+      expenses.deletedCount === 1
+        ? "Expense deleted successfully"
+        : "Expense deleted successfully";
+
+    res.status(200).json({ message });
+  } catch (err) {
+    console.log("delete Expense", err);
+    res.status(500).json("Internal Server Error");
   }
 };
 
@@ -285,36 +354,54 @@ const addCategory = async (req, res) => {
 };
 
 const getAllCategories = async (req, res) => {
-  const { page = 1, limit = 10 } = req.query; // Get pagination parameters from query string
+  const page = parseInt(req.query.page) || 1;
+  const limit = parseInt(req.query.limit) || 10;
 
   try {
-    const options = {
-      page: parseInt(page, 10),
-      limit: parseInt(limit, 10),
-    };
-
-    // MongoDB aggregate query for fetching paginated data
-    const aggregateQuery = Category.aggregate([
+    const pipeline = [
       { $unwind: "$Category" }, // Unwind the Category array
       { $sort: { "Category.updatedAt": -1 } }, // Sort by updatedAt in descending order
-    ]);
+    ];
+
+    // MongoDB aggregate query
+    const aggregate = Category.aggregate(pipeline);
 
     // Use aggregatePaginate to paginate the query
-    const categories = await Category.aggregatePaginate(
-      aggregateQuery,
-      options
-    );
+    const paginatedData = await Category.aggregatePaginate(aggregate, {
+      page,
+      limit,
+      customLabels: {
+        docs: "items",
+        totalDocs: "totalItem",
+        totalPages: "totalPages",
+        page: "currentPage",
+        limit: "limit",
+        hasNextPage: "hasNext",
+        hasPrevPage: "hasPrev",
+        nextPage: "next",
+        prevPage: "prev",
+      },
+    });
 
-    // Return the paginated response
+    // Calculate pageCounter
+    const pageCounter =
+      (paginatedData.currentPage - 1) * paginatedData.limit + 1;
+
+    // Return the response
     res.status(200).json({
       success: true,
       message: "Categories retrieved successfully",
-      data: categories.docs, // Paginated categories
+      data: paginatedData.items, // Paginated categories
       pagination: {
-        totalDocs: categories.totalDocs,
-        totalPages: categories.totalPages,
-        page: categories.page,
-        limit: categories.limit,
+        totalItem: paginatedData.totalItem,
+        limit: paginatedData.limit,
+        currentPage: paginatedData.currentPage,
+        totalPages: paginatedData.totalPages,
+        pageCounter: pageCounter,
+        hasPrev: paginatedData.hasPrev,
+        hasNext: paginatedData.hasNext,
+        prev: paginatedData.prev,
+        next: paginatedData.next,
       },
     });
   } catch (error) {
@@ -402,42 +489,30 @@ const updateCategoryById = async (req, res) => {
   }
 };
 const deleteCategoryById = async (req, res) => {
-  const { ids } = req.body; // `ids` should be an array of subcategory IDs to delete
-  console.log("req.body", req.body);
-
-  if (!Array.isArray(ids) || ids.length === 0) {
-    return res.status(400).json({
-      success: false,
-      message: "Please provide an array of subcategory IDs to delete",
-    });
-  }
-
   try {
-    const categoryDocument = await Category.updateMany(
-      { "Category._id": { $in: ids } }, // Match subcategories with `_id` in `ids`
-      { $pull: { "Category.$[].subCategory": { _id: { $in: ids } } } }, // Use `$[]` to update all matching array elements
-      { new: true } // Ensure the updated document is returned
-    );
-    console.log("category Documents", categoryDocument);
+    const ids = req.body.ids;
+    console.log("ids", ids);
 
-    if (!categoryDocument.modifiedCount) {
-      return res.status(404).json({
-        success: false,
-        message: "No matching subcategories found",
-      });
+    if (!Array.isArray(ids) || ids.length === 0)
+      return res.status(400).json("Invalid request body");
+
+    const categories = await Category.deleteMany({
+      "Category._id": { $in: ids },
+    });
+
+    if (categories.deletedCount === 0) {
+      return res.status(404).json("No Categories found to delete");
     }
 
-    res.status(200).json({
-      success: true,
-      message: "Subcategories deleted successfully",
-    });
-  } catch (error) {
-    console.error("Error deleting subcategories:", error.message);
-    res.status(500).json({
-      success: false,
-      message: "Internal server error",
-      error: error.message,
-    });
+    let message =
+      categories.deletedCount === 1
+        ? "Category deleted successfully"
+        : "Category deleted successfully";
+
+    res.status(200).json({ message });
+  } catch (err) {
+    console.log("delete Category", err);
+    res.status(500).json("Internal Server Error");
   }
 };
 

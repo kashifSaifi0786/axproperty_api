@@ -1175,14 +1175,14 @@ router.post(
 router.get("/getExpenses", getExpenses);
 router.get("/get-expenses/:id", getExpenseById);
 router.put("/update-expenses/:id", isSupAndSubAdmin, updateExpenseById);
-router.delete("/delete-expenses/:id", isSupAndSubAdmin, deleteExpenseById);
+router.post("/delete-expenses", isSupAndSubAdmin, deleteExpenseById);
 
 // invoice api
 
 router.post("/add-invoice", isSupAndSubAdmin, addInvoice);
 router.get("/getInvoices", getInvoices);
 router.get("/bookings/:id", getBookingDetailsById);
-router.delete("/deleteInvoice/:id", isSupAndSubAdmin, deleteInvoice);
+router.post("/deleteInvoice", isSupAndSubAdmin, deleteInvoice);
 router.get("/getInvoiceById/:id", getInvoiceById);
 router.put("/updateInvoice/:id", isSupAndSubAdmin, updateInvoice);
 
