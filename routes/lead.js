@@ -2,6 +2,9 @@ const router = require("express").Router();
 const Lead = require("../model/lead");
 const Team = require("../model/team");
 const User = require("../model/user");
+const Booking = require("../model/booking");
+const upload = require("../middleware/upload");
+const { getBookingDetails } = require("../controllers/invoiceController");
 const {
   verifyToken,
   isSupAndSubAdmin,
@@ -13,6 +16,27 @@ const ObjectId = mongoose.Types.ObjectId;
 const socket = require("../socket");
 const { Expo } = require("expo-server-sdk");
 const { getTeamUsers, checkInTeam } = require("../controllers/common");
+const {
+  addCategory,
+  getAllCategories,
+  getCategoryById,
+  updateCategoryById,
+  deleteCategoryById,
+  addExpense,
+  getExpenses,
+  getExpenseById,
+  updateExpenseById,
+  deleteExpenseById,
+} = require("../controllers/expenseController");
+const {
+  addInvoice,
+  getBookingDetailsById,
+  getInvoices,
+  deleteInvoice,
+  updateInvoice,
+  getInvoiceById,
+} = require("../controllers/invoiceController");
+
 const { leadProjectQuery, lowLevelLeadPipeline } = require("../utils/common");
 const {
   paginationKeys,
@@ -1127,5 +1151,39 @@ router.get("/getLeadById/:id", async (req, res) => {
     res.status(500).json("Internal server error");
   }
 });
+
+// router.post("/add-invoice", isSupAndSubAdmin, addInvoice);
+
+// category api
+router.post("/add-category", isSupAndSubAdmin, addCategory);
+
+router.get("/get-all-category", getAllCategories);
+
+router.get("/get-category/:id", getCategoryById);
+
+router.put("/update-category/:id", isSupAndSubAdmin, updateCategoryById);
+
+router.post("/delete-category", isSupAndSubAdmin, deleteCategoryById);
+
+// expense api
+router.post(
+  "/add-expense",
+  verifyToken,
+  upload.fields([{ name: "receipt", maxCount: 10 }]),
+  addExpense
+);
+router.get("/getExpenses", getExpenses);
+router.get("/get-expenses/:id", getExpenseById);
+router.put("/update-expenses/:id", isSupAndSubAdmin, updateExpenseById);
+router.post("/delete-expenses", isSupAndSubAdmin, deleteExpenseById);
+
+// invoice api
+
+router.post("/add-invoice", isSupAndSubAdmin, addInvoice);
+router.get("/getInvoices", getInvoices);
+router.get("/bookings/:id", getBookingDetailsById);
+router.post("/deleteInvoice", isSupAndSubAdmin, deleteInvoice);
+router.get("/getInvoiceById/:id", getInvoiceById);
+router.put("/updateInvoice/:id", isSupAndSubAdmin, updateInvoice);
 
 module.exports = router;
