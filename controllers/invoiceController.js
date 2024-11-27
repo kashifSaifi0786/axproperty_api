@@ -19,6 +19,7 @@ const generateInvoiceNumber = () => {
 };
 
 const addInvoice = async (req, res) => {
+  const payload = JSON.parse(req.body.data);
   try {
     const {
       projectNo,
@@ -39,14 +40,39 @@ const addInvoice = async (req, res) => {
       invoiceStatus,
       paymentMode,
       receivedBy,
-      receiptNumber,
+      booking,
       receiptDate,
-    } = req.body;
-    console.log("body aayi kya", req.body);
+      unitNumber, // Ensure unitNumber is passed in the body
+    } = payload;
 
-    // Validation
+    console.log("Request payload:", payload);
+    console.log("Request Body:", req.body);
 
-    // Generate invoice number
+    // Validation for required fields
+    // if (
+    //   !projectNo ||
+    //   !developer ||
+    //   !clientName ||
+    //   !saleDate ||
+    //   !unitPrice ||
+    //   !companyCommission ||
+    //   !vatAmount ||
+    //   !totalExcludedVat ||
+    //   !totalIncludedVat ||
+    //   !commissionRaisedDate ||
+    //   !developerCompanyName ||
+    //   !developerTrnNumber ||
+    //   !developerAddress ||
+    //   !invoiceStatus ||
+    //   !paymentMode ||
+    //   !unitNumber
+    // ) {
+    //   return res
+    //     .status(400)
+    //     .json({ error: "All required fields must be provided." });
+    // }
+
+    // Generate invoice number if not provided
     const invoiceNumber = generateInvoiceNumber();
 
     // Handle file uploads for receipt
@@ -69,7 +95,8 @@ const addInvoice = async (req, res) => {
 
     // Create new invoice
     const newInvoice = new Invoice({
-      invoiceNumber,
+      invoiceNo: invoiceNumber, // Use provided or generated invoice number
+      unitNumber, // Ensure unitNumber is passed
       projectNo,
       developer,
       clientName,
@@ -87,8 +114,8 @@ const addInvoice = async (req, res) => {
       developerAddress,
       invoiceStatus,
       paymentMode,
+      booking,
       receivedBy,
-      receiptNumber,
       receiptDate,
       receipt: uploadedReceipts, // Save uploaded receipt URLs or data
     });

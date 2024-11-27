@@ -1179,7 +1179,12 @@ router.post("/delete-expenses", isSupAndSubAdmin, deleteExpenseById);
 
 // invoice api
 
-router.post("/add-invoice", isSupAndSubAdmin, addInvoice);
+router.post(
+  "/add-invoice",
+  isSupAndSubAdmin,
+  upload.fields([{ name: "receipt", maxCount: 10 }]),
+  addInvoice
+);
 router.get("/getInvoices", getInvoices);
 router.get("/bookings/:id", getBookingDetailsById);
 router.post("/deleteInvoice", isSupAndSubAdmin, deleteInvoice);
