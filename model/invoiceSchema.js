@@ -3,13 +3,14 @@ const aggregatePaginate = require("mongoose-aggregate-paginate-v2");
 
 const invoiceSchema = new mongoose.Schema(
   {
-    invoiceNumber: {
+    invoiceNo: {
       type: String,
-      required: true,
+      required: true, // Auto-generated
     },
     booking: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Booking",
+      required: true,
     },
     projectNo: {
       type: String,
@@ -17,10 +18,12 @@ const invoiceSchema = new mongoose.Schema(
     },
     unitNumber: {
       type: String,
+      required: true,
     },
     developer: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Developer",
+      required: true,
     },
     clientName: {
       type: String,
@@ -86,15 +89,16 @@ const invoiceSchema = new mongoose.Schema(
     receivedBy: {
       type: String,
     },
-    receiptNumber: {
-      type: String,
-    },
+
     receiptDate: {
       type: Date,
     },
+    receipt: {
+      type: [String],
+    },
   },
   {
-    timestamps: true,
+    timestamps: true, // Adds createdAt and updatedAt fields
   }
 );
 

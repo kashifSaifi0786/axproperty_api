@@ -1,5 +1,15 @@
 const Invoice = require("../model/invoiceSchema");
 const Booking = require("../model/booking");
+const cloudinary = require("cloudinary").v2;
+const dataUri = require("../utils/dataUri");
+cloudinary.config({
+  cloud_name: process.env.CLOUDINARY_CLOUD_NAME, // Replace with your cloud name
+  api_key: process.env.CLOUDINARY_API_KEY, // Replace with your API key
+  api_secret: process.env.CLOUDINARY_API_SECRET, // Replace with your API secret
+});
+const fs = require("fs");
+const path = require("path");
+const uploadImage = require("../utils/uploadImage");
 
 const generateInvoiceNumber = () => {
   const prefix = "AXP-";
@@ -32,19 +42,30 @@ const addInvoice = async (req, res) => {
       receiptNumber,
       receiptDate,
     } = req.body;
+    console.log("body aayi kya", req.body);
 
     // Validation
-    if (
-      !projectNo ||
-      !saleDate ||
-      !unitPrice ||
-      !invoiceStatus ||
-      !paymentMode
-    ) {
-      return res.status(400).json({ error: "Required fields are missing" });
-    }
 
+    // Generate invoice number
     const invoiceNumber = generateInvoiceNumber();
+
+    // Handle file uploads for receipt
+    let uploadedReceipts = [];
+    if (req.files && req.files.receipt) {
+      const files = Array.isArray(req.files.receipt)
+        ? req.files.receipt
+        : [req.files.receipt];
+
+      const uploadPromises = files.map((file) => {
+        if (!file.originalname) {
+          throw new Error("File object is missing 'originalname' field");
+        }
+
+        return uploadImage(file, { folder: "invoices" }); // Ensure receipts are uploaded to the "invoices" folder
+      });
+
+      uploadedReceipts = await Promise.all(uploadPromises);
+    }
 
     // Create new invoice
     const newInvoice = new Invoice({
@@ -69,18 +90,21 @@ const addInvoice = async (req, res) => {
       receivedBy,
       receiptNumber,
       receiptDate,
+      receipt: uploadedReceipts, // Save uploaded receipt URLs or data
     });
 
     // Save to database
     const savedInvoice = await newInvoice.save();
+
     res
       .status(201)
       .json({ message: "Invoice added successfully", data: savedInvoice });
   } catch (error) {
-    console.error("Error adding invoice:", error);
+    console.error("Error adding invoice:", error.message);
     res.status(500).json({ error: "Internal server error" });
   }
 };
+
 const getBookingDetailsById = async (req, res) => {
   try {
     const { id } = req.params;
