@@ -23,7 +23,7 @@ const invoiceSchema = new mongoose.Schema(
     developer: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Developer",
-      required: true,
+      //   required: true,
     },
     clientName: {
       type: String,
