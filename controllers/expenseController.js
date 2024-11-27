@@ -59,6 +59,7 @@ const addExpense = async (req, res) => {
         message: "Invalid expense date",
       });
     }
+    console.log("parse", payload);
     const responsibleUser = await User.findById(responsiblePerson);
     if (!responsibleUser) {
       return res.status(404).json({
@@ -66,6 +67,7 @@ const addExpense = async (req, res) => {
         message: "Responsible user not found",
       });
     }
+    console.log("responsible user", responsibleUser.name);
 
     // VAT Calculations
     const vatAmount = (parsedExpenseAmount * parsedVatPercent) / 100;
@@ -97,13 +99,16 @@ const addExpense = async (req, res) => {
       amountExcludedVat,
       officeName,
       expenseDate: parsedExpenseDate,
-      responsiblePerson: responsibleUser.name,
+      responsiblePerson: {
+        _id: responsibleUser._id, // Save the ObjectId
+        name: responsibleUser.name, // Save the name
+      },
       team,
       remarks,
       receipt: uploadedReceipts,
       createdBy: req.user._id,
     });
-
+    console.log("new Expense", newExpense);
     // Save to database
     const savedExpense = await newExpense.save();
 

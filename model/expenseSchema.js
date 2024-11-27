@@ -36,8 +36,17 @@ const expenseSchema = new mongoose.Schema(
       required: true,
     },
     responsiblePerson: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: "User",
+      type: {
+        _id: {
+          type: mongoose.Schema.Types.ObjectId,
+          ref: "User",
+          required: true,
+        },
+        name: {
+          type: String,
+          required: true,
+        },
+      },
       required: true,
     },
     // referencing to the upper rank user.
