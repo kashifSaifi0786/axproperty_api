@@ -97,7 +97,7 @@ const addExpense = async (req, res) => {
       amountExcludedVat,
       officeName,
       expenseDate: parsedExpenseDate,
-      responsiblePerson: responsiblePerson.name,
+      responsiblePerson: responsibleUser.name,
       team,
       remarks,
       receipt: uploadedReceipts,
