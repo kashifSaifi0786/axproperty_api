@@ -27,6 +27,7 @@ const {
   getExpenseById,
   updateExpenseById,
   deleteExpenseById,
+  getUserByRole,
 } = require("../controllers/expenseController");
 const {
   addInvoice,
@@ -35,6 +36,7 @@ const {
   deleteInvoice,
   updateInvoice,
   getInvoiceById,
+  downloadInvoice,
 } = require("../controllers/invoiceController");
 
 const { leadProjectQuery, lowLevelLeadPipeline } = require("../utils/common");
@@ -1174,6 +1176,8 @@ router.post(
 );
 router.get("/getExpenses", getExpenses);
 router.get("/get-expenses/:id", getExpenseById);
+router.get("/getUserByRole/", getUserByRole);
+
 router.put("/update-expenses/:id", isSupAndSubAdmin, updateExpenseById);
 router.post("/delete-expenses", isSupAndSubAdmin, deleteExpenseById);
 
@@ -1190,5 +1194,6 @@ router.get("/bookings/:id", getBookingDetailsById);
 router.post("/deleteInvoice", isSupAndSubAdmin, deleteInvoice);
 router.get("/getInvoiceById/:id", getInvoiceById);
 router.put("/updateInvoice/:id", isSupAndSubAdmin, updateInvoice);
+router.get("/download-invoice/:id", downloadInvoice);
 
 module.exports = router;

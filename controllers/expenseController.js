@@ -232,6 +232,7 @@ const getExpenseById = async (req, res) => {
   try {
     // Query the database for the expense with the given ID
     const expense = await Expense.findById(id);
+    console.log("expense ", expense);
 
     if (!expense) {
       return res.status(404).json({
@@ -521,6 +522,34 @@ const deleteCategoryById = async (req, res) => {
   }
 };
 
+const getUserByRole = async (req, res) => {
+  try {
+    const { role = [] } = req.query; // Get the role from query parameters
+
+    // Build a filter object based on role
+    const filter = role ? { role } : {}; // If role is provided, filter by it; otherwise, fetch all users
+
+    console.log(role);
+    // Fetch only `name` and `_id` based on the role
+    const users = await User.find({
+      role: {
+        $in: role,
+      },
+    }).select("name _id");
+
+    res.status(200).json({
+      success: true,
+      data: users,
+    });
+  } catch (error) {
+    console.error("Error fetching users:", error.message);
+    res.status(500).json({
+      success: false,
+      message: "Internal server error",
+    });
+  }
+};
+
 module.exports = {
   addCategory,
   getAllCategories,
@@ -532,4 +561,5 @@ module.exports = {
   getExpenseById,
   updateExpenseById,
   deleteExpenseById,
+  getUserByRole,
 };
