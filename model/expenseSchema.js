@@ -1,15 +1,16 @@
 const mongoose = require("mongoose");
 const aggregatePaginate = require("mongoose-aggregate-paginate-v2");
+const Types = mongoose.Schema.Types;
 
 const expenseSchema = new mongoose.Schema(
   {
     expenseCategory: {
-      type: String,
-      required: true,
+      _id: { type: Types.ObjectId, ref: "Category" },
+      name: { type: String },
     },
     expenseSubCategory: {
-      type: String,
-      required: true,
+      _id: { type: Types.ObjectId, ref: "Category" },
+      name: { type: String },
     },
     expenseAmount: {
       type: Number,
