@@ -415,9 +415,11 @@ const getAllCategories = async (req, res) => {
   const limit = parseInt(req.query.limit) || 10;
 
   try {
+    // Aggregation pipeline
     const pipeline = [
-      { $unwind: "$Category" }, // Unwind the Category array
-      { $sort: { "Category.updatedAt": -1 } }, // Sort by updatedAt in descending order
+      {
+        $sort: { updatedAt: -1 }, // Sort by updatedAt in descending order
+      },
     ];
 
     // MongoDB aggregate query
