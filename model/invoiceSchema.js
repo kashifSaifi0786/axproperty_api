@@ -22,9 +22,8 @@ const invoiceSchema = new mongoose.Schema(
       required: true,
     },
     developer: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: "Developer",
-      //   required: true,
+      _id: { type: Types.ObjectId, ref: "Developer" },
+      name: { type: String },
     },
     clientName: {
       type: String,
@@ -80,7 +79,6 @@ const invoiceSchema = new mongoose.Schema(
     invoiceStatus: {
       type: String,
       enum: ["Generated", "Sent", "Received"],
-      required: true,
     },
     paymentMode: String,
     receivedBy: {
