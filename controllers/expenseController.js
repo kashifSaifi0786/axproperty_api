@@ -31,6 +31,55 @@ const addExpense = async (req, res) => {
     } = payload;
     console.log("Request body:", req.body);
     console.log("Request file11:", req.files.receipt);
+    // const category = await Category.findById(expenseCategory);
+    const categoryId = expenseCategory;
+    console.log("categoryId", categoryId);
+    const expenseSubCategoryId = expenseSubCategory;
+    console.log("expenseSubCategoryId", expenseSubCategoryId);
+
+    // Fetch category and subCategory from the database based on provided IDs
+    const category = await Category.findOne({
+      _id: categoryId, // Searching for category by ID in the nested array
+    });
+    console.log("category", category);
+    // Ensure category is found
+    if (!category) {
+      return res.status(404).json({
+        success: false,
+        message: "Expense category not found",
+      });
+    }
+
+    // Find the subCategory in the category's subCategory array by the given ID
+    const subCategory = await Category.findOne(
+      { "subCategory._id": expenseSubCategoryId },
+      { "subCategory.$": 1 } // This will return only the matched subCategory
+    );
+    console.log("subcategory", subCategory);
+
+    if (
+      !subCategory ||
+      !subCategory.subCategory ||
+      subCategory.subCategory.length === 0
+    ) {
+      return res.status(404).json({
+        success: false,
+        message: "Subcategory not found",
+      });
+    }
+
+    console.log("Found Subcategory:", subCategory.subCategory[0]);
+    const matchedSubCategory = subCategory.subCategory[0];
+
+    if (!subCategory) {
+      return res.status(404).json({
+        success: false,
+        message: "Expense sub-category not found",
+      });
+    }
+
+    console.log("category", category);
+    console.log("subCategory", subCategory);
 
     // Ensure expenseAmount is a valid number
     const parsedExpenseAmount = parseFloat(expenseAmount);
@@ -91,8 +140,14 @@ const addExpense = async (req, res) => {
     }
 
     const newExpense = new Expense({
-      expenseCategory,
-      expenseSubCategory,
+      expenseCategory: {
+        _id: category._id,
+        name: category.CategoryName,
+      },
+      expenseSubCategory: {
+        _id: subCategory._id,
+        name: matchedSubCategory.subCategoryName,
+      },
       expenseAmount: parsedExpenseAmount,
       vatPercent: parsedVatPercent,
       vatAmount,
@@ -328,16 +383,12 @@ const addCategory = async (req, res) => {
   }
 
   try {
-    // Create a new document for each category
+    // Create a new Category document
     const newCategory = new Category({
-      Category: [
-        {
-          CategoryName: categoryName,
-          subCategory: subCategories.map((sub) => ({
-            subCategoryName: sub.subCategoryName,
-          })),
-        },
-      ],
+      CategoryName: categoryName,
+      subCategory: subCategories.map((sub) => ({
+        subCategoryName: sub.subCategoryName,
+      })),
       addedBy: { empId, name, role },
     });
 
@@ -424,10 +475,7 @@ const getCategoryById = async (req, res) => {
   const { id } = req.params;
 
   try {
-    const category = await Category.findOne(
-      { "Category._id": id },
-      { "Category.$": 1 }
-    );
+    const category = await Category.findOne({ _id: id });
 
     if (!category) {
       return res.status(404).json({
@@ -439,7 +487,7 @@ const getCategoryById = async (req, res) => {
     res.status(200).json({
       success: true,
       message: "Category retrieved successfully",
-      data: category.Category[0],
+      data: category,
     });
   } catch (error) {
     console.error("Error fetching category:", error.message);
@@ -451,28 +499,30 @@ const getCategoryById = async (req, res) => {
   }
 };
 const updateCategoryById = async (req, res) => {
-  const { id } = req.params;
-  console.log("update category", id);
-  // const { categoryName, subCategories } = req.body;
+  const { id } = req.params; // Category ID
   const { categoryName, subCategories = [] } = req.body;
 
-  console.log("update category", req.body);
+  console.log("Update category ID:", id);
+  console.log("Request body:", req.body);
 
   try {
-    const updatedCategory = await Category.findOneAndUpdate(
-      { "Category._id": id },
+    // Find and update the category by ID
+    const updatedCategory = await Category.findByIdAndUpdate(
+      id,
       {
         $set: {
-          "Category.$.CategoryName": categoryName,
-          "Category.$.subCategory": subCategories.map((sub) => ({
+          CategoryName: categoryName,
+          subCategory: subCategories.map((sub) => ({
             subCategoryName: sub.subCategoryName,
           })),
         },
       },
-      { new: true }
+      { new: true } // Return the updated document
     );
-    console.log("update Category", updatedCategory);
 
+    console.log("Updated Category:", updatedCategory);
+
+    // If category not found
     if (!updatedCategory) {
       return res.status(404).json({
         success: false,
@@ -480,6 +530,7 @@ const updateCategoryById = async (req, res) => {
       });
     }
 
+    // Respond with success
     res.status(200).json({
       success: true,
       message: "Category updated successfully",
@@ -494,6 +545,7 @@ const updateCategoryById = async (req, res) => {
     });
   }
 };
+
 const deleteCategoryById = async (req, res) => {
   try {
     const ids = req.body.ids;
@@ -503,7 +555,7 @@ const deleteCategoryById = async (req, res) => {
       return res.status(400).json("Invalid request body");
 
     const categories = await Category.deleteMany({
-      "Category._id": { $in: ids },
+      _id: { $in: ids },
     });
 
     if (categories.deletedCount === 0) {

@@ -8,16 +8,23 @@ const categorySchema = new mongoose.Schema(
       name: String,
       role: String,
     },
-    Category: [
+    // Category:
+    //   {
+    //     CategoryName: String,
+    //     subCategory: [
+    //       {
+    //         subCategoryName: {
+    //           type: String,
+    //         },
+    //       },
+    //     ],
+    //   },
+    CategoryName: String,
+    subCategory: [
       {
-        CategoryName: String,
-        subCategory: [
-          {
-            subCategoryName: {
-              type: String,
-            },
-          },
-        ],
+        subCategoryName: {
+          type: String,
+        },
       },
     ],
   },
