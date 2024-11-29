@@ -4,6 +4,7 @@ const cloudinary = require("cloudinary").v2;
 const PDFDocument = require("pdfkit");
 const dataUri = require("../utils/dataUri");
 const User = require("../model/user");
+const Developer = require("../model/developers");
 const mongoose = require("mongoose");
 
 cloudinary.config({
@@ -40,18 +41,24 @@ const addInvoice = async (req, res) => {
       developerCompanyName,
       developerTrnNumber,
       developerAddress,
-      invoiceStatus,
       booking,
       unitNumber,
     } = payload;
 
     const invoiceNumber = generateInvoiceNumber();
+    const user = await Developer.findById(developer);
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: "User not found",
+      });
+    }
 
     const newInvoice = new Invoice({
       invoiceNo: invoiceNumber,
       unitNumber,
       projectNo,
-      developer,
+      developer: { _id: user._id, name: user.name },
       clientName,
       saleDate,
       unitPrice,
@@ -65,7 +72,6 @@ const addInvoice = async (req, res) => {
       developerCompanyName,
       developerTrnNumber,
       developerAddress,
-      invoiceStatus,
       booking,
     });
 
