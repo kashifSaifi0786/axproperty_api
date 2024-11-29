@@ -1,5 +1,6 @@
 const mongoose = require("mongoose");
 const aggregatePaginate = require("mongoose-aggregate-paginate-v2");
+const Types = mongoose.Schema.Types;
 
 const invoiceSchema = new mongoose.Schema(
   {
@@ -81,19 +82,19 @@ const invoiceSchema = new mongoose.Schema(
       enum: ["Generated", "Sent", "Received"],
       required: true,
     },
-    paymentMode: {
-      type: String,
-      enum: ["Cash", "Card", "Bank Transfer", "Cheque"],
-      required: true,
-    },
+    paymentMode: String,
     receivedBy: {
-      type: String,
+      _id: { type: Types.ObjectId, ref: "User" },
+      name: { type: String },
     },
 
     receiptDate: {
       type: Date,
     },
     receipt: {
+      type: [String],
+    },
+    cheque: {
       type: [String],
     },
   },

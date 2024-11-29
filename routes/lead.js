@@ -37,6 +37,7 @@ const {
   updateInvoice,
   getInvoiceById,
   downloadInvoice,
+  uploadReceivedStatus,
 } = require("../controllers/invoiceController");
 
 const { leadProjectQuery, lowLevelLeadPipeline } = require("../utils/common");
@@ -1194,6 +1195,15 @@ router.get("/bookings/:id", getBookingDetailsById);
 router.post("/deleteInvoice", isSupAndSubAdmin, deleteInvoice);
 router.get("/getInvoiceById/:id", getInvoiceById);
 router.put("/updateInvoice/:id", isSupAndSubAdmin, updateInvoice);
+router.put(
+  "/uploadReceivedStatus/:id",
+  upload.fields([
+    { name: "receipt", maxCount: 10 },
+    { name: "cheque", maxCount: 10 },
+  ]),
+  uploadReceivedStatus
+);
+
 router.get("/download-invoice/:id", downloadInvoice);
 
 module.exports = router;

@@ -3,6 +3,9 @@ const Booking = require("../model/booking");
 const cloudinary = require("cloudinary").v2;
 const PDFDocument = require("pdfkit");
 const dataUri = require("../utils/dataUri");
+const User = require("../model/user");
+const mongoose = require("mongoose");
+
 cloudinary.config({
   cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
   api_key: process.env.CLOUDINARY_API_KEY,
@@ -13,10 +16,9 @@ const path = require("path");
 const uploadImage = require("../utils/uploadImage");
 
 const generateInvoiceNumber = () => {
-  const prefix = "AXP-";
-  const suffix = "-2024";
-  const randomNumber = Math.floor(100000 + Math.random() * 900000);
-  return `${prefix}${randomNumber}${suffix}`;
+  const prefix = "AXP/VAT/";
+  const randomNumber = Math.floor(1000 + Math.random() * 9000); // Generate a 4-digit random number
+  return `${prefix}${randomNumber}`;
 };
 
 const addInvoice = async (req, res) => {
@@ -39,34 +41,12 @@ const addInvoice = async (req, res) => {
       developerTrnNumber,
       developerAddress,
       invoiceStatus,
-      paymentMode,
-      receivedBy,
       booking,
-      receiptDate,
       unitNumber,
     } = payload;
 
     const invoiceNumber = generateInvoiceNumber();
 
-    // Handle file uploads for receipt
-    let uploadedReceipts = [];
-    if (req.files && req.files.receipt) {
-      const files = Array.isArray(req.files.receipt)
-        ? req.files.receipt
-        : [req.files.receipt];
-
-      const uploadPromises = files.map((file) => {
-        if (!file.originalname) {
-          throw new Error("File object is missing 'originalname' field");
-        }
-
-        return uploadImage(file, { folder: "invoices" });
-      });
-
-      uploadedReceipts = await Promise.all(uploadPromises);
-    }
-
-    // Create new invoice
     const newInvoice = new Invoice({
       invoiceNo: invoiceNumber,
       unitNumber,
@@ -86,11 +66,7 @@ const addInvoice = async (req, res) => {
       developerTrnNumber,
       developerAddress,
       invoiceStatus,
-      paymentMode,
       booking,
-      receivedBy,
-      receiptDate,
-      receipt: uploadedReceipts,
     });
 
     // Save to database
@@ -429,6 +405,100 @@ const downloadInvoice = async (req, res) => {
     res.status(500).json({ message: "Failed to generate invoice PDF" });
   }
 };
+const uploadReceivedStatus = async (req, res) => {
+  try {
+    const { id } = req.params;
+    let { data } = req.body;
+
+    let { paymentMode, receivedBy, receiptDate } = JSON.parse(data);
+
+    let uploadedReceipts = [];
+    let uploadedCheques = [];
+
+    // Validate receivedBy
+    if (!mongoose.Types.ObjectId.isValid(receivedBy)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid User ID format",
+      });
+    }
+
+    // Find user
+    const user = await User.findById(receivedBy);
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: "User not found",
+      });
+    }
+
+    console.log("User found:", user);
+
+    if (req.files && req.files.receipt) {
+      const files = Array.isArray(req.files.receipt)
+        ? req.files.receipt
+        : [req.files.receipt];
+
+      const receiptUploadPromises = files.map((file) => {
+        if (!file.originalname) {
+          throw new Error("Receipt file is missing 'originalname' field");
+        }
+        return uploadImage(file, { folder: "invoices/receipts" });
+      });
+
+      uploadedReceipts = await Promise.all(receiptUploadPromises);
+    }
+
+    if (req.files && req.files.cheque) {
+      const files = Array.isArray(req.files.cheque)
+        ? req.files.cheque
+        : [req.files.cheque];
+
+      const chequeUploadPromises = files.map((file) => {
+        if (!file.originalname) {
+          throw new Error("Cheque file is missing 'originalname' field");
+        }
+        return uploadImage(file, { folder: "invoices/cheques" });
+      });
+
+      uploadedCheques = await Promise.all(chequeUploadPromises);
+    }
+
+    // Find and update the invoice
+    const updatedInvoice = await Invoice.findByIdAndUpdate(
+      id,
+      {
+        paymentMode,
+        receivedBy: { _id: user._id, name: user.name },
+        receiptDate,
+        receipt: uploadedReceipts,
+        cheque: uploadedCheques,
+        invoiceStatus: "received",
+      },
+      { new: true }
+    );
+
+    if (!updatedInvoice) {
+      return res.status(404).json({
+        success: false,
+        message: "Invoice not found",
+      });
+    }
+
+    res.status(200).json({
+      success: true,
+      message: "Invoice received status changed successfully",
+      data: updatedInvoice,
+    });
+  } catch (error) {
+    console.error("Error updating invoice status:", error);
+    res.status(500).json({
+      success: false,
+      error: "Internal server error",
+    });
+  }
+};
+
 module.exports = {
   addInvoice,
   getBookingDetailsById,
@@ -437,4 +507,5 @@ module.exports = {
   getInvoiceById,
   updateInvoice,
   downloadInvoice,
+  uploadReceivedStatus,
 };
