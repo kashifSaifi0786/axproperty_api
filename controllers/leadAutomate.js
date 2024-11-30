@@ -318,6 +318,8 @@ const getTikTokData = async (req, res) => {
   try {
     const data = JSON.parse(req.body || "{}");
 
+    console.log("TIk Tok Lead Capture: ", data);
+
     for (const entry of data.entry) {
       const leadId = entry.id;
       const formId = entry.page_id;
