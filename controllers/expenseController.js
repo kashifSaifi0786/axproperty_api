@@ -314,9 +314,149 @@ const getExpenseById = async (req, res) => {
 
 const updateExpenseById = async (req, res) => {
   const { id } = req.params;
-  const updateData = req.body;
+
+  console.log("Request params:", req.params);
 
   try {
+    // Validate presence of `req.body.data`
+    if (!req.body.data) {
+      return res.status(400).json({
+        success: false,
+        message: "Request body data is missing",
+      });
+    }
+
+    let payload;
+    try {
+      payload = JSON.parse(req.body.data);
+      console.log("Parsed payload:", payload);
+    } catch (error) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid JSON format in request body data",
+        error: error.message,
+      });
+    }
+
+    const {
+      expenseCategory,
+      expenseSubCategory,
+      expenseAmount,
+      vatPercent = 0,
+      officeName,
+      expenseDate,
+      responsiblePerson,
+      team,
+      remarks,
+    } = payload;
+
+    // Validate and fetch the category
+    const category = await Category.findById(expenseCategory);
+    if (!category) {
+      return res.status(404).json({
+        success: false,
+        message: "Expense category not found",
+      });
+    }
+
+    // Validate and fetch the subcategory
+    const subCategory = await Category.findOne(
+      { "subCategory._id": expenseSubCategory },
+      { "subCategory.$": 1 }
+    );
+    if (
+      !subCategory ||
+      !subCategory.subCategory ||
+      subCategory.subCategory.length === 0
+    ) {
+      return res.status(404).json({
+        success: false,
+        message: "Subcategory not found",
+      });
+    }
+
+    const matchedSubCategory = subCategory.subCategory[0];
+
+    // Validate numeric fields
+    const parsedExpenseAmount = parseFloat(expenseAmount);
+    if (isNaN(parsedExpenseAmount) || parsedExpenseAmount <= 0) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid expense amount",
+      });
+    }
+
+    const parsedVatPercent = parseFloat(vatPercent);
+    if (isNaN(parsedVatPercent) || parsedVatPercent < 0) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid VAT percent",
+      });
+    }
+
+    const parsedExpenseDate = new Date(expenseDate);
+    if (isNaN(parsedExpenseDate.getTime())) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid expense date",
+      });
+    }
+
+    // Validate responsible person
+    const responsibleUser = await User.findById(responsiblePerson);
+    if (!responsibleUser) {
+      return res.status(404).json({
+        success: false,
+        message: "Responsible user not found",
+      });
+    }
+
+    // VAT calculations
+    const vatAmount = (parsedExpenseAmount * parsedVatPercent) / 100;
+    const amountExcludedVat = parsedExpenseAmount - vatAmount;
+
+    // Handle receipt file uploads
+    let uploadedReceipts = [];
+    if (req.files && req.files.receipt) {
+      const files = Array.isArray(req.files.receipt)
+        ? req.files.receipt
+        : [req.files.receipt];
+
+      const uploadPromises = files.map((file) =>
+        uploadImage(file, { folder: "expenses" })
+      );
+      uploadedReceipts = await Promise.all(uploadPromises);
+    }
+
+    // Prepare update data
+    const updateData = {
+      expenseCategory: {
+        _id: category._id,
+        name: category.CategoryName,
+      },
+      expenseSubCategory: {
+        _id: matchedSubCategory._id,
+        name: matchedSubCategory.subCategoryName,
+      },
+      expenseAmount: parsedExpenseAmount,
+      vatPercent: parsedVatPercent,
+      vatAmount,
+      amountExcludedVat,
+      officeName,
+      expenseDate: parsedExpenseDate,
+      responsiblePerson: {
+        _id: responsibleUser._id,
+        name: responsibleUser.name,
+      },
+      team,
+      remarks,
+    };
+
+    if (uploadedReceipts.length > 0) {
+      updateData.receipt = uploadedReceipts;
+    }
+
+    // Update the expense in the database
     const updatedExpense = await Expense.findByIdAndUpdate(id, updateData, {
       new: true,
       runValidators: true,
@@ -343,6 +483,7 @@ const updateExpenseById = async (req, res) => {
     });
   }
 };
+
 const deleteExpenseById = async (req, res) => {
   try {
     const ids = req.body.ids;

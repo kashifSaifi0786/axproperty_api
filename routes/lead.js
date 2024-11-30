@@ -1179,7 +1179,12 @@ router.get("/getExpenses", getExpenses);
 router.get("/get-expenses/:id", getExpenseById);
 router.get("/getUserByRole/", getUserByRole);
 
-router.put("/update-expenses/:id", isSupAndSubAdmin, updateExpenseById);
+router.put(
+  "/update-expenses/:id",
+  isSupAndSubAdmin,
+  upload.fields([{ name: "receipt", maxCount: 10 }]),
+  updateExpenseById
+);
 router.post("/delete-expenses", isSupAndSubAdmin, deleteExpenseById);
 
 // invoice api
