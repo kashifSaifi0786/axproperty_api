@@ -578,18 +578,17 @@ const deleteCategoryById = async (req, res) => {
 
 const getUserByRole = async (req, res) => {
   try {
-    const { role = [] } = req.query; // Get the role from query parameters
+    const { role = "" } = req.query; // Get the role from query parameters as a string
 
-    // Build a filter object based on role
-    const filter = role ? { role } : {}; // If role is provided, filter by it; otherwise, fetch all users
+    // Split the role query into an array if it's a comma-separated string
+    const roleArray = role.split(",").map((r) => r.trim());
 
-    console.log(role);
-    // Fetch only `name` and `_id` based on the role
-    const users = await User.find({
-      role: {
-        $in: role,
-      },
-    }).select("name _id");
+    // Build the filter object to search users with roles in the array
+    const filter = roleArray.length ? { role: { $in: roleArray } } : {};
+
+    // Fetch only `name` and `_id` of users matching the filter
+    const users = await User.find(filter).select("name _id");
+    console.log("Fetched Users:", users);
 
     res.status(200).json({
       success: true,
