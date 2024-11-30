@@ -1,21 +1,25 @@
 const Invoice = require("../model/invoiceSchema");
 const Booking = require("../model/booking");
 const cloudinary = require("cloudinary").v2;
+const PDFDocument = require("pdfkit");
 const dataUri = require("../utils/dataUri");
+const User = require("../model/user");
+const Developer = require("../model/developers");
+const mongoose = require("mongoose");
+
 cloudinary.config({
-  cloud_name: process.env.CLOUDINARY_CLOUD_NAME, // Replace with your cloud name
-  api_key: process.env.CLOUDINARY_API_KEY, // Replace with your API key
-  api_secret: process.env.CLOUDINARY_API_SECRET, // Replace with your API secret
+  cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
+  api_key: process.env.CLOUDINARY_API_KEY,
+  api_secret: process.env.CLOUDINARY_API_SECRET,
 });
 const fs = require("fs");
 const path = require("path");
 const uploadImage = require("../utils/uploadImage");
 
 const generateInvoiceNumber = () => {
-  const prefix = "AXP-";
-  const suffix = "-2024";
-  const randomNumber = Math.floor(100000 + Math.random() * 900000);
-  return `${prefix}${randomNumber}${suffix}`;
+  const prefix = "AXP/VAT/";
+  const randomNumber = Math.floor(1000 + Math.random() * 9000); // Generate a 4-digit random number
+  return `${prefix}${randomNumber}`;
 };
 
 const addInvoice = async (req, res) => {
@@ -37,68 +41,24 @@ const addInvoice = async (req, res) => {
       developerCompanyName,
       developerTrnNumber,
       developerAddress,
-      invoiceStatus,
-      paymentMode,
-      receivedBy,
       booking,
-      receiptDate,
-      unitNumber, // Ensure unitNumber is passed in the body
+      unitNumber,
     } = payload;
 
-    console.log("Request payload:", payload);
-    console.log("Request Body:", req.body);
-
-    // Validation for required fields
-    // if (
-    //   !projectNo ||
-    //   !developer ||
-    //   !clientName ||
-    //   !saleDate ||
-    //   !unitPrice ||
-    //   !companyCommission ||
-    //   !vatAmount ||
-    //   !totalExcludedVat ||
-    //   !totalIncludedVat ||
-    //   !commissionRaisedDate ||
-    //   !developerCompanyName ||
-    //   !developerTrnNumber ||
-    //   !developerAddress ||
-    //   !invoiceStatus ||
-    //   !paymentMode ||
-    //   !unitNumber
-    // ) {
-    //   return res
-    //     .status(400)
-    //     .json({ error: "All required fields must be provided." });
-    // }
-
-    // Generate invoice number if not provided
     const invoiceNumber = generateInvoiceNumber();
-
-    // Handle file uploads for receipt
-    let uploadedReceipts = [];
-    if (req.files && req.files.receipt) {
-      const files = Array.isArray(req.files.receipt)
-        ? req.files.receipt
-        : [req.files.receipt];
-
-      const uploadPromises = files.map((file) => {
-        if (!file.originalname) {
-          throw new Error("File object is missing 'originalname' field");
-        }
-
-        return uploadImage(file, { folder: "invoices" }); // Ensure receipts are uploaded to the "invoices" folder
+    const user = await Developer.findById(developer);
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: "User not found",
       });
-
-      uploadedReceipts = await Promise.all(uploadPromises);
     }
 
-    // Create new invoice
     const newInvoice = new Invoice({
-      invoiceNo: invoiceNumber, // Use provided or generated invoice number
-      unitNumber, // Ensure unitNumber is passed
+      invoiceNo: invoiceNumber,
+      unitNumber,
       projectNo,
-      developer,
+      developer: { _id: user._id, name: user.name },
       clientName,
       saleDate,
       unitPrice,
@@ -112,12 +72,7 @@ const addInvoice = async (req, res) => {
       developerCompanyName,
       developerTrnNumber,
       developerAddress,
-      invoiceStatus,
-      paymentMode,
       booking,
-      receivedBy,
-      receiptDate,
-      receipt: uploadedReceipts, // Save uploaded receipt URLs or data
     });
 
     // Save to database
@@ -323,7 +278,7 @@ const updateInvoice = async (req, res) => {
         receiptNumber,
         receiptDate,
       },
-      { new: true } // Returns the updated invoice
+      { new: true }
     );
 
     if (!updatedInvoice) {
@@ -346,6 +301,209 @@ const updateInvoice = async (req, res) => {
     });
   }
 };
+const downloadInvoice = async (req, res) => {
+  const { id } = req.params;
+
+  try {
+    // Fetch invoice data by ID
+    const invoice = await Invoice.findById(id)
+      .populate("booking")
+      .populate("developer");
+    console.log("invoice ", invoice);
+
+    if (!invoice) {
+      return res.status(404).json({ message: "Invoice not found" });
+    }
+
+    // Create a new PDF document
+    const doc = new PDFDocument({ margin: 30 });
+
+    // Set response headers
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader(
+      "Content-Disposition",
+      `attachment; filename=invoice-${invoice.invoiceNo}.pdf`
+    );
+
+    // Stream the PDF to the response
+    doc.pipe(res);
+
+    // Add content to the PDF
+    doc
+      .fontSize(25)
+      .fillColor("#007BFF")
+      .text("Invoice", 150, 20, { align: "center" });
+
+    doc
+      .fontSize(12)
+      .fillColor("gray")
+      .text(`Generated on: ${new Date().toLocaleString()}`, { align: "right" });
+
+    doc.moveDown(2);
+
+    // Add a horizontal line for separation
+    doc.moveTo(50, 80).lineTo(550, 80).stroke("#007BFF");
+
+    doc.moveDown(1.5);
+
+    // Add Invoice Details
+    doc
+      .fontSize(18)
+      .fillColor("black")
+      .text(`Invoice Details`, { underline: true });
+    doc.moveDown(0.5);
+    doc
+      .fontSize(14)
+      .fillColor("black")
+      .text(`Invoice No: `, { ...(invoice.invoiceNo && { continued: true }) })
+      .font("Helvetica-Bold")
+      .text(`${invoice.invoiceNo ? invoice.invoiceNo : ""}`, {
+        fillColor: "#007BFF",
+      });
+
+    doc.font("Helvetica").text(`Client Name: ${invoice.clientName}`);
+    doc.text(`Project Number: ${invoice.projectNo}`);
+    doc.text(`Unit Number: ${invoice.unitNumber}`);
+    doc.text(`Sale Date: ${new Date(invoice.saleDate).toLocaleDateString()}`);
+    doc.text(`Invoice Status: ${invoice.invoiceStatus}`);
+    doc.moveDown(1);
+
+    // Add Pricing and VAT Details
+    doc
+      .fontSize(18)
+      .fillColor("black")
+      .text(`Pricing and VAT Details`, { underline: true });
+    doc.moveDown(0.5);
+
+    doc
+      .fontSize(14)
+      .text(`Unit Price: ${invoice.unitPrice}`, { continued: true })
+      .text(` | Company Commission: ${invoice.companyCommission}%`);
+    doc.text(
+      `VAT Percent: ${invoice.vatPercent}% | VAT Amount: ${invoice.vatAmount}`
+    );
+    doc.text(
+      `Total Excluding VAT: ${invoice.totalExcludedVat} | Total Including VAT: ${invoice.totalIncludedVat}`
+    );
+    doc.moveDown(1);
+
+    // Add Developer Details
+    doc
+      .fontSize(18)
+      .fillColor("black")
+      .text(`Developer Details`, { underline: true });
+    doc.moveDown(0.5);
+    doc.fontSize(14).text(`Company Name: ${invoice.developerCompanyName}`);
+    doc.text(`TRN Number: ${invoice.developerTrnNumber}`);
+    doc.text(`Address: ${invoice.developerAddress}`);
+    doc.moveDown(1);
+
+    // Add Footer Section
+    doc
+      .moveTo(50, doc.page.height - 50)
+      .lineTo(550, doc.page.height - 50)
+      .stroke("#007BFF");
+
+    // Finalize the PDF and end the stream
+    doc.end();
+  } catch (error) {
+    console.error("Error generating invoice PDF:", error);
+    res.status(500).json({ message: "Failed to generate invoice PDF" });
+  }
+};
+const uploadReceivedStatus = async (req, res) => {
+  try {
+    const { id } = req.params;
+    let { data } = req.body;
+
+    let { paymentMode, receivedBy, receiptDate } = JSON.parse(data);
+
+    let uploadedReceipts = [];
+    let uploadedCheques = [];
+
+    // Validate receivedBy
+    if (!mongoose.Types.ObjectId.isValid(receivedBy)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid User ID format",
+      });
+    }
+
+    // Find user
+    const user = await User.findById(receivedBy);
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: "User not found",
+      });
+    }
+
+    console.log("User found:", user);
+
+    if (req.files && req.files.receipt) {
+      const files = Array.isArray(req.files.receipt)
+        ? req.files.receipt
+        : [req.files.receipt];
+
+      const receiptUploadPromises = files.map((file) => {
+        if (!file.originalname) {
+          throw new Error("Receipt file is missing 'originalname' field");
+        }
+        return uploadImage(file, { folder: "invoices/receipts" });
+      });
+
+      uploadedReceipts = await Promise.all(receiptUploadPromises);
+    }
+
+    if (req.files && req.files.cheque) {
+      const files = Array.isArray(req.files.cheque)
+        ? req.files.cheque
+        : [req.files.cheque];
+
+      const chequeUploadPromises = files.map((file) => {
+        if (!file.originalname) {
+          throw new Error("Cheque file is missing 'originalname' field");
+        }
+        return uploadImage(file, { folder: "invoices/cheques" });
+      });
+
+      uploadedCheques = await Promise.all(chequeUploadPromises);
+    }
+
+    // Find and update the invoice
+    const updatedInvoice = await Invoice.findByIdAndUpdate(
+      id,
+      {
+        paymentMode,
+        receivedBy: { _id: user._id, name: user.name },
+        receiptDate,
+        receipt: uploadedReceipts,
+        cheque: uploadedCheques,
+        invoiceStatus: "received",
+      },
+      { new: true }
+    );
+
+    if (!updatedInvoice) {
+      return res.status(404).json({
+        success: false,
+        message: "Invoice not found",
+      });
+    }
+
+    res.status(200).json({
+      success: true,
+      message: "Invoice received status changed successfully",
+      data: updatedInvoice,
+    });
+  } catch (error) {
+    console.error("Error updating invoice status:", error);
+    res.status(500).json({
+      success: false,
+      error: "Internal server error",
+    });
+  }
+};
 
 module.exports = {
   addInvoice,
@@ -354,4 +512,6 @@ module.exports = {
   deleteInvoice,
   getInvoiceById,
   updateInvoice,
+  downloadInvoice,
+  uploadReceivedStatus,
 };
