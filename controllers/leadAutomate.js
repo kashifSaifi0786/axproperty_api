@@ -287,7 +287,7 @@ const postWebhook = async (req, res) => {
 
     res.status(200).send("EVENT_RECEIVED");
   } catch (err) {
-    console.log("Error Lead Automation", err);
+    console.log("Error Lead Automation Meta:", err);
   }
 };
 
@@ -302,7 +302,70 @@ const getLeadData = async (leadgenId) => {
   return response.data;
 };
 
+const formatData = (arr) => {
+  let obj = {};
+
+  for (element of arr) {
+    obj[element.field] = element.value;
+  }
+
+  return obj;
+};
+// Tik Tok Automation
+
+const getTikTokData = async (req, res) => {
+  const source = "TikTok";
+  try {
+    const data = JSON.parse(req.body || "{}");
+
+    for (const entry of data.entry) {
+      const leadId = entry.id;
+      const formId = entry.page_id;
+
+      for (change of entry.changes) {
+        const formattedLead = formatData(changes);
+        const clientName = formattedLead?.name || "N/A";
+        const clientEmail = formattedLead?.email || "N/A";
+
+        // Fetch and parse the client's phone number
+        const mobile = formattedLead?.phone_number || "N/A";
+
+        const pn = parsePhoneNumber(mobile);
+
+        const countryCode = pn.countryCode;
+        const number = pn.number?.significant;
+
+        const clientMobile = `${countryCode}-${number}`;
+        const whatsapp = `${config.whatsappPrefix}${countryCode}${number}`;
+
+        // Save lead data to MongoDB
+        const data = {
+          formId: formId,
+          leadgenId: leadId,
+          type: "lead",
+          clientName,
+          clientEmail,
+          clientMobile,
+          whatsapp,
+          source,
+          status: "assign",
+        };
+
+        const newLead = new Lead(data);
+
+        await leadDistribution(newLead);
+
+        await newLead.save();
+      }
+    }
+    console.log("Lead added from Tiktok", data);
+  } catch (err) {
+    console.error("Tit Tok Lead Automation:", err);
+  }
+};
+
 module.exports = {
   getWebhook,
   postWebhook,
+  getTikTokData,
 };

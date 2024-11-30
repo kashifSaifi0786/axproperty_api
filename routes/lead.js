@@ -1152,6 +1152,33 @@ router.get("/getLeadById/:id", async (req, res) => {
   }
 });
 
+router.post("/addNotes/:id", verifyToken, async (req, res) => {
+  try {
+    const { note } = req.body;
+
+    if (!note) return res.status(404).json("Please provide a note");
+
+    const lead = await Lead.findById(req.params.id)
+      .populate("assign", "name role")
+      .populate("team");
+
+    if (!lead) return res.status(404).json("Lead not found");
+
+    lead.notes.unshift({
+      note,
+      createdBy: req.user._id,
+      createdByName: req.user.name,
+    });
+
+    await lead.save();
+
+    res.status(200).json({ data: lead, message: "Note added successfully" });
+  } catch (err) {
+    console.error("Error Add Notes:", err);
+    res.status(500).json("Internal server error");
+  }
+});
+
 // router.post("/add-invoice", isSupAndSubAdmin, addInvoice);
 
 // category api
