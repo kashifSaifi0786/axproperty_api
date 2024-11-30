@@ -867,13 +867,63 @@ router.post(
 
 router.get("/getBookingDetailsById/:id", verifyToken, async (req, res) => {
   try {
-    const booking = await Booking.findById(req.params.id)
-      .populate("meeting")
-      .populate("lead");
+    const bookingId = new mongoose.Types.ObjectId(req.params.id);
+
+    const booking = await Booking.aggregate([
+      { $match: { _id: bookingId } },
+
+      {
+        $lookup: {
+          from: "meetings",
+          localField: "meeting",
+          foreignField: "_id",
+          as: "meeting",
+        },
+      },
+
+      { $unwind: { path: "$meeting", preserveNullAndEmptyArrays: true } },
+
+      {
+        $lookup: {
+          from: "leads",
+          localField: "lead",
+          foreignField: "_id",
+          as: "lead",
+        },
+      },
+
+      { $unwind: { path: "$lead", preserveNullAndEmptyArrays: true } },
+
+      {
+        $lookup: {
+          from: "developers",
+          let: { developerId: { $toObjectId: "$developer" } },
+          pipeline: [
+            {
+              $match: {
+                $expr: {
+                  $eq: ["$_id", "$$developerId"],
+                },
+              },
+            },
+            {
+              $project: {
+                name: 1,
+              },
+            },
+          ],
+          as: "developer",
+        },
+      },
+
+      { $unwind: { path: "$developer", preserveNullAndEmptyArrays: true } },
+    ]);
+
     if (!booking) return res.status(404).json("Booking not found");
-    res.status(200).json(booking);
+    res.status(200).json(booking[0]);
   } catch (err) {
     console.log("booking details", err);
+    res.status(500).json("Internal server error");
   }
 });
 
