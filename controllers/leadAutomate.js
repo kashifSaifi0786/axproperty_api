@@ -316,7 +316,9 @@ const formatData = (arr) => {
 const getTikTokData = async (req, res) => {
   const source = "TikTok";
   try {
-    const data = JSON.parse(req.body || "{}");
+    console.log("body", req.body);
+    // const data = JSON.parse(req.body || "{}");
+    const data = req.body;
 
     console.log("TIk Tok Lead Capture: ", data);
 
