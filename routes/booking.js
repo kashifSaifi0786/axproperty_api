@@ -1734,7 +1734,7 @@ router.get("/getCommissionData", verifyToken, async (req, res) => {
         Booking.aggregate(monthlyPipeline),
         Booking.aggregate(yearlyPipeline),
       ]);
-    console.log(weeklyPipeline);
+    // console.log("weekly", weeklyPipeline);
     res
       .status(200)
       .json({ weeklyCommission, monthlyCommission, yearlyCommission });
