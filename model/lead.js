@@ -12,6 +12,14 @@ const leadSchema = new mongoose.Schema(
     status: { type: "string", default: "new" },
     statusInfo: { type: "string" },
     comments: { type: "string" },
+    notes: [
+      {
+        note: String,
+        createdAt: { type: "date", default: Date.now },
+        createdBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+        createdByName: String,
+      },
+    ],
     type: String,
     leadgenId: String,
     formId: String,

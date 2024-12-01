@@ -10,6 +10,42 @@ const config = require("../utils/config");
 // Parse incoming request bodies as JSON
 
 const VERIFY_TOKEN = "my_verify_token"; // Token to verify the webhook
+const APP_ID = "497657243241828"; // Your App ID
+const APP_SECRET = "6f6668bec23b20a09790e34f2d142f64"; // Your App Secret
+const PIXEL_ID = "500781749465576"; // Replace with your Pixel ID
+let USER_ACCESS_TOKEN =
+  "EAAHEnds0DWQBO5081rvol3YOETWgDiNZBEEVIJJgoE0Ino5Uz8Nh5qTAvStTZAiBMxBFKf3TZCrsMZAACk5bquQuysjCcpEKnA3rAzRPHWXfxzqusJ5wbN6gDv1upRrJK0ZBgoVkjgjlZBhRZA9K71j6ktVn9LTZBH82TDP5mZCdDJBg2qkiMISX2zl8e"; // Replace with a valid token
+
+// Utility to hash data
+const hashValue = (value) =>
+  value ? crypto.createHash("sha256").update(value).digest("hex") : null;
+
+// Refresh User Access Token
+const refreshAccessToken = async () => {
+  console.log("Refreshing User Access Token...");
+  try {
+    const response = await axios.get(
+      `https://graph.facebook.com/v17.0/oauth/access_token`,
+      {
+        params: {
+          grant_type: "client_credentials",
+          client_id: APP_ID,
+          client_secret: APP_SECRET,
+        },
+      }
+    );
+
+    USER_ACCESS_TOKEN = response.data.access_token;
+    console.log("New App Access Token retrieved successfully.");
+    return true;
+  } catch (error) {
+    console.error(
+      "Failed to refresh User Access Token:",
+      error.response?.data || error.message
+    );
+    return false;
+  }
+};
 
 // MongoDB Schema for Lead Storage
 
@@ -30,107 +66,228 @@ const getWebhook = (req, res) => {
 };
 
 // 2. Listen for POST requests from Meta
+// const postWebhook = async (req, res) => {
+//   console.log("POST request received for webhook");
+//   const source = "Meta";
+
+//   // Log the entire body of the request
+//   const body = req.body;
+//   console.log("Full body received:", JSON.stringify(body, null, 2));
+
+//   // Handle "page" object for leadgen data
+//   if (body.object === "page") {
+//     body.entry.forEach(async (entry) => {
+//       console.log("Entry received:", JSON.stringify(entry, null, 2));
+
+//       entry.changes.forEach(async (change) => {
+//         console.log("Change detected:", JSON.stringify(change, null, 2));
+
+//         if (change.field === "leadgen") {
+//           const formId = change.value.form_id;
+//           const leadgenId = change.value.leadgen_id;
+//           console.log(`Form ID: ${formId}, Leadgen ID: ${leadgenId}`);
+
+//           // Fetch lead data using the Meta API
+//           try {
+//             const leadData = await getLeadData(leadgenId);
+//             console.log(
+//               "Lead data fetched from Meta:",
+//               JSON.stringify(leadData, null, 2)
+//             );
+
+//             const clientName =
+//               leadData.field_data.find((field) => field.name === "full_name")
+//                 ?.values[0] || "N/A";
+//             const clientEmail =
+//               leadData.field_data.find((field) => field.name === "email")
+//                 ?.values[0] || "N/A";
+
+//             // Fetch and parse the client's phone number
+//             const mobile =
+//               leadData.field_data.find((field) => field.name === "phone_number")
+//                 ?.values[0] || "N/A";
+
+//             const pn = parsePhoneNumber(mobile);
+
+//             const countryCode = pn.countryCode;
+//             const number = pn.number?.significant;
+
+//             const clientMobile = `${countryCode}-${number}`;
+//             const whatsapp = `${config.whatsappPrefix}${countryCode}${number}`;
+
+//             // Save lead data to MongoDB
+//             const data = {
+//               formId: formId,
+//               leadgenId: leadgenId,
+//               type: "lead",
+//               clientName,
+//               clientEmail,
+//               clientMobile,
+//               whatsapp,
+//               source,
+//               status: "assign",
+//             };
+
+//             const newLead = new Lead(data);
+
+//             await leadDistribution(newLead);
+
+//             await newLead.save();
+
+//             console.log(
+//               "New lead added to MongoDB:",
+//               JSON.stringify(newLead, null, 2)
+//             );
+//           } catch (error) {
+//             console.error(
+//               "Error fetching lead data:",
+//               error.response ? error.response.data : error.message
+//             );
+//           }
+//         }
+//       });
+//     });
+
+//     res.status(200).send("EVENT_RECEIVED");
+
+//     // Handle "permissions" object type
+//   } else if (body.object === "permissions") {
+//     body.entry.forEach((entry) => {
+//       console.log(
+//         "Permissions entry received:",
+//         JSON.stringify(entry, null, 2)
+//       );
+//       // Handle permission-related changes, e.g., log changes in leads_retrieval permission
+//       entry.changed_fields.forEach((field) => {
+//         console.log(`Changed permission field: ${field}`);
+//       });
+//     });
+
+//     res.status(200).send("PERMISSION_EVENT_RECEIVED");
+//   } else {
+//     console.log("Request received, but no recognized object was found.");
+//     res.status(404).send("Nothing Found");
+//   }
+// };
+
+// Fetch Page Name
+const getPageName = async (pageId) => {
+  try {
+    const response = await axios.get(
+      `https://graph.facebook.com/v17.0/${pageId}`,
+      {
+        params: { access_token: USER_ACCESS_TOKEN, fields: "name" },
+      }
+    );
+    return response.data.name || "Unknown Page";
+  } catch (error) {
+    console.error(
+      "Error fetching page name:",
+      error.response?.data || error.message
+    );
+    return "Unknown Page";
+  }
+};
+
+const fetchLeadById = async (leadId, pageAccessToken) => {
+  try {
+    const response = await axios.get(
+      `https://graph.facebook.com/v17.0/${leadId}`,
+      {
+        params: { access_token: pageAccessToken, fields: "field_data" },
+      }
+    );
+
+    return response.data || null;
+  } catch (error) {
+    console.error(
+      "Error fetching lead by ID:",
+      error.response?.data || error.message
+    );
+    return null;
+  }
+};
+
+// Handle Webhook Events
 const postWebhook = async (req, res) => {
-  console.log("POST request received for webhook");
+  const body = req.body;
   const source = "Meta";
 
-  // Log the entire body of the request
-  const body = req.body;
-  console.log("Full body received:", JSON.stringify(body, null, 2));
+  try {
+    if (body.object === "page") {
+      for (const entry of body.entry) {
+        const pageId = entry.id;
 
-  // Handle "page" object for leadgen data
-  if (body.object === "page") {
-    body.entry.forEach(async (entry) => {
-      console.log("Entry received:", JSON.stringify(entry, null, 2));
+        const pageName = entry.name || (await getPageName(pageId));
 
-      entry.changes.forEach(async (change) => {
-        console.log("Change detected:", JSON.stringify(change, null, 2));
+        if (entry.changes) {
+          for (const change of entry.changes) {
+            if (change.field === "leadgen") {
+              const leadId = change.value.leadgen_id;
+              const formId = change.value.form_id;
+              // const leadgenId = change.value.leadgen_id;
 
-        if (change.field === "leadgen") {
-          const formId = change.value.form_id;
-          const leadgenId = change.value.leadgen_id;
-          console.log(`Form ID: ${formId}, Leadgen ID: ${leadgenId}`);
+              console.log(
+                `New lead generated on Page: ${pageName}, Lead ID: ${leadId}`
+              );
 
-          // Fetch lead data using the Meta API
-          try {
-            const leadData = await getLeadData(leadgenId);
-            console.log(
-              "Lead data fetched from Meta:",
-              JSON.stringify(leadData, null, 2)
-            );
+              const leadData = await fetchLeadById(leadId, USER_ACCESS_TOKEN);
+              if (leadData) {
+                // await processLead(
+                //   leadData,
+                //   pageName,
+                //   change.value.form_name || "Unknown Form"
+                // );
+                const clientName =
+                  leadData.field_data.find(
+                    (field) => field.name === "full_name"
+                  )?.values[0] || "N/A";
+                const clientEmail =
+                  leadData.field_data.find((field) => field.name === "email")
+                    ?.values[0] || "N/A";
 
-            const clientName =
-              leadData.field_data.find((field) => field.name === "full_name")
-                ?.values[0] || "N/A";
-            const clientEmail =
-              leadData.field_data.find((field) => field.name === "email")
-                ?.values[0] || "N/A";
+                // Fetch and parse the client's phone number
+                const mobile =
+                  leadData.field_data.find(
+                    (field) => field.name === "phone_number"
+                  )?.values[0] || "N/A";
 
-            // Fetch and parse the client's phone number
-            const mobile =
-              leadData.field_data.find((field) => field.name === "phone_number")
-                ?.values[0] || "N/A";
+                const pn = parsePhoneNumber(mobile);
 
-            const pn = parsePhoneNumber(mobile);
+                const countryCode = pn.countryCode;
+                const number = pn.number?.significant;
 
-            const countryCode = pn.countryCode;
-            const number = pn.number?.significant;
+                const clientMobile = `${countryCode}-${number}`;
+                const whatsapp = `${config.whatsappPrefix}${countryCode}${number}`;
 
-            const clientMobile = `${countryCode}-${number}`;
-            const whatsapp = `${config.whatsappPrefix}${countryCode}${number}`;
+                // Save lead data to MongoDB
+                const data = {
+                  formId: formId,
+                  leadgenId: leadId,
+                  type: "lead",
+                  clientName,
+                  clientEmail,
+                  clientMobile,
+                  whatsapp,
+                  source,
+                  status: "assign",
+                };
 
-            // Save lead data to MongoDB
-            const data = {
-              formId: formId,
-              leadgenId: leadgenId,
-              type: "lead",
-              clientName,
-              clientEmail,
-              clientMobile,
-              whatsapp,
-              source,
-              status: "assign",
-            };
+                const newLead = new Lead(data);
 
-            const newLead = new Lead(data);
+                await leadDistribution(newLead);
 
-            await leadDistribution(newLead);
-
-            await newLead.save();
-
-            console.log(
-              "New lead added to MongoDB:",
-              JSON.stringify(newLead, null, 2)
-            );
-          } catch (error) {
-            console.error(
-              "Error fetching lead data:",
-              error.response ? error.response.data : error.message
-            );
+                await newLead.save();
+              }
+            }
           }
         }
-      });
-    });
+      }
+    }
 
     res.status(200).send("EVENT_RECEIVED");
-
-    // Handle "permissions" object type
-  } else if (body.object === "permissions") {
-    body.entry.forEach((entry) => {
-      console.log(
-        "Permissions entry received:",
-        JSON.stringify(entry, null, 2)
-      );
-      // Handle permission-related changes, e.g., log changes in leads_retrieval permission
-      entry.changed_fields.forEach((field) => {
-        console.log(`Changed permission field: ${field}`);
-      });
-    });
-
-    res.status(200).send("PERMISSION_EVENT_RECEIVED");
-  } else {
-    console.log("Request received, but no recognized object was found.");
-    res.status(404).send("Nothing Found");
+  } catch (err) {
+    console.log("Error Lead Automation Meta:", err);
   }
 };
 
@@ -145,7 +302,72 @@ const getLeadData = async (leadgenId) => {
   return response.data;
 };
 
+const formatData = (arr) => {
+  let obj = {};
+
+  for (element of arr) {
+    obj[element.field] = element.value;
+  }
+
+  return obj;
+};
+// Tik Tok Automation
+
+const getTikTokData = async (req, res) => {
+  const source = "TikTok";
+  try {
+    const data = JSON.parse(req.body || "{}");
+
+    console.log("TIk Tok Lead Capture: ", data);
+
+    for (const entry of data.entry) {
+      const leadId = entry.id;
+      const formId = entry.page_id;
+
+      for (change of entry.changes) {
+        const formattedLead = formatData(changes);
+        const clientName = formattedLead?.name || "N/A";
+        const clientEmail = formattedLead?.email || "N/A";
+
+        // Fetch and parse the client's phone number
+        const mobile = formattedLead?.phone_number || "N/A";
+
+        const pn = parsePhoneNumber(mobile);
+
+        const countryCode = pn.countryCode;
+        const number = pn.number?.significant;
+
+        const clientMobile = `${countryCode}-${number}`;
+        const whatsapp = `${config.whatsappPrefix}${countryCode}${number}`;
+
+        // Save lead data to MongoDB
+        const data = {
+          formId: formId,
+          leadgenId: leadId,
+          type: "lead",
+          clientName,
+          clientEmail,
+          clientMobile,
+          whatsapp,
+          source,
+          status: "assign",
+        };
+
+        const newLead = new Lead(data);
+
+        await leadDistribution(newLead);
+
+        await newLead.save();
+      }
+    }
+    console.log("Lead added from Tiktok", data);
+  } catch (err) {
+    console.error("Tit Tok Lead Automation:", err);
+  }
+};
+
 module.exports = {
   getWebhook,
   postWebhook,
+  getTikTokData,
 };

@@ -2,6 +2,9 @@ const router = require("express").Router();
 const Lead = require("../model/lead");
 const Team = require("../model/team");
 const User = require("../model/user");
+const Booking = require("../model/booking");
+const upload = require("../middleware/upload");
+const { getBookingDetails } = require("../controllers/invoiceController");
 const {
   verifyToken,
   isSupAndSubAdmin,
@@ -13,6 +16,30 @@ const ObjectId = mongoose.Types.ObjectId;
 const socket = require("../socket");
 const { Expo } = require("expo-server-sdk");
 const { getTeamUsers, checkInTeam } = require("../controllers/common");
+const {
+  addCategory,
+  getAllCategories,
+  getCategoryById,
+  updateCategoryById,
+  deleteCategoryById,
+  addExpense,
+  getExpenses,
+  getExpenseById,
+  updateExpenseById,
+  deleteExpenseById,
+  getUserByRole,
+} = require("../controllers/expenseController");
+const {
+  addInvoice,
+  getBookingDetailsById,
+  getInvoices,
+  deleteInvoice,
+  updateInvoice,
+  getInvoiceById,
+  downloadInvoice,
+  uploadReceivedStatus,
+} = require("../controllers/invoiceController");
+
 const { leadProjectQuery, lowLevelLeadPipeline } = require("../utils/common");
 const {
   paginationKeys,
@@ -1127,5 +1154,88 @@ router.get("/getLeadById/:id", async (req, res) => {
     res.status(500).json("Internal server error");
   }
 });
+
+router.post("/addNotes/:id", verifyToken, async (req, res) => {
+  try {
+    const { note } = req.body;
+
+    if (!note) return res.status(404).json("Please provide a note");
+
+    const lead = await Lead.findById(req.params.id)
+      .populate("assign", "name role")
+      .populate("team");
+
+    if (!lead) return res.status(404).json("Lead not found");
+
+    lead.notes.unshift({
+      note,
+      createdBy: req.user._id,
+      createdByName: req.user.name,
+    });
+
+    await lead.save();
+
+    res.status(200).json({ data: lead, message: "Note added successfully" });
+  } catch (err) {
+    console.error("Error Add Notes:", err);
+    res.status(500).json("Internal server error");
+  }
+});
+
+// router.post("/add-invoice", isSupAndSubAdmin, addInvoice);
+
+// category api
+router.post("/add-category", isSupAndSubAdmin, addCategory);
+
+router.get("/get-all-category", getAllCategories);
+
+router.get("/get-category/:id", getCategoryById);
+
+router.put("/update-category/:id", isSupAndSubAdmin, updateCategoryById);
+
+router.post("/delete-category", isSupAndSubAdmin, deleteCategoryById);
+
+// expense api
+router.post(
+  "/add-expense",
+  verifyToken,
+  upload.fields([{ name: "receipt", maxCount: 10 }]),
+  addExpense
+);
+router.get("/getExpenses", getExpenses);
+router.get("/get-expenses/:id", getExpenseById);
+router.get("/getUserByRole/", getUserByRole);
+
+router.put(
+  "/update-expenses/:id",
+  isSupAndSubAdmin,
+  upload.fields([{ name: "receipt", maxCount: 10 }]),
+  updateExpenseById
+);
+router.post("/delete-expenses", isSupAndSubAdmin, deleteExpenseById);
+
+// invoice api
+
+router.post(
+  "/add-invoice",
+  isSupAndSubAdmin,
+  upload.fields([{ name: "receipt", maxCount: 10 }]),
+  addInvoice
+);
+router.get("/getInvoices", getInvoices);
+router.get("/bookings/:id", getBookingDetailsById);
+router.post("/deleteInvoice", isSupAndSubAdmin, deleteInvoice);
+router.get("/getInvoiceById/:id", getInvoiceById);
+router.put("/updateInvoice/:id", isSupAndSubAdmin, updateInvoice);
+router.put(
+  "/uploadReceivedStatus/:id",
+  upload.fields([
+    { name: "receipt", maxCount: 10 },
+    { name: "cheque", maxCount: 10 },
+  ]),
+  uploadReceivedStatus
+);
+
+router.get("/download-invoice/:id", downloadInvoice);
 
 module.exports = router;
