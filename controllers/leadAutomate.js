@@ -213,6 +213,8 @@ const postWebhook = async (req, res) => {
   const body = req.body;
   const source = "Meta";
 
+  console.log("meta body:", req.body);
+
   try {
     if (body.object === "page") {
       for (const entry of body.entry) {
@@ -232,6 +234,7 @@ const postWebhook = async (req, res) => {
               );
 
               const leadData = await fetchLeadById(leadId, USER_ACCESS_TOKEN);
+              console.log("lead data", leadData);
               if (leadData) {
                 // await processLead(
                 //   leadData,
@@ -276,6 +279,8 @@ const postWebhook = async (req, res) => {
                 const newLead = new Lead(data);
 
                 await leadDistribution(newLead);
+
+                console.log("saving data", newLead);
 
                 await newLead.save();
               }

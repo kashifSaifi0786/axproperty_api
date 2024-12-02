@@ -198,6 +198,7 @@ const leadDistribution = async (lead = {}) => {
       throw new Error("Project not found");
     }
 
+    console.log("project", project);
     const members = project.members;
     if (!members || members.length === 0) {
       throw new Error("No members found in the project");
