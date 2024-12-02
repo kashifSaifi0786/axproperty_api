@@ -200,7 +200,7 @@ const leadDistribution = async (lead = {}) => {
       console.log("Adding Meta Lead Without Project");
 
       lead.name = "Anonymous";
-      lead.status = "New";
+      lead.status = "new";
 
       const assigningUser = await User.findOne({ role: assigningRole });
 
