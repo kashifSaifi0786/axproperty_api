@@ -3,6 +3,7 @@ const Project = require("../model/projects");
 const { supSubAdminArr } = require("../utils/common");
 const { paginationKeys } = require("../utils/commonMethod");
 const { projectValidation } = require("../utils/validations");
+const User = require("../model/user");
 
 const addProject = async (req, res) => {
   try {
@@ -189,45 +190,55 @@ const getProjectDetails = async (req, res) => {
 };
 
 const leadDistribution = async (lead = {}) => {
+  const assigningRole = "sr_manager";
   // Logic to calculate lead distribution based on project status and sr manager
   try {
     // Retrieve the project by ID
     const project = await Project.findOne({ formId: lead.formId });
 
     if (!project) {
-      throw new Error("Project not found");
+      console.log("Adding Meta Lead Without Project");
+
+      lead.name = "Anonymous";
+      lead.status = "New";
+
+      const assigningUser = await User.findOne({ role: assigningRole });
+
+      lead.assign = assigningUser;
+    } else {
+      console.log("project", project);
+      const members = project.members;
+      if (!members || members.length === 0) {
+        throw new Error("No members found in the project");
+      }
+
+      // Retrieve the last assigned member index, or initialize it
+      if (
+        !project.lastAssignedIndex ||
+        project.lastAssignedIndex >= members.length
+      ) {
+        project.lastAssignedIndex = 0;
+      }
+
+      // Get the member to assign the lead to
+      const assignedMember = members[project.lastAssignedIndex];
+
+      // Update the lead document to set the assigned member
+      lead.assign = assignedMember;
+      lead.projectId = project._id;
+      lead.name = project.projectName;
+
+      project.leads.push(lead._id);
+
+      // Update the last assigned  to the next member in a cyclic manner
+      project.lastAssignedIndex =
+        (project.lastAssignedIndex + 1) % members.length;
+      await project.save();
+
+      console.log(
+        `Lead ${lead.leadgenId} assigned to member ${assignedMember}`
+      );
     }
-
-    console.log("project", project);
-    const members = project.members;
-    if (!members || members.length === 0) {
-      throw new Error("No members found in the project");
-    }
-
-    // Retrieve the last assigned member index, or initialize it
-    if (
-      !project.lastAssignedIndex ||
-      project.lastAssignedIndex >= members.length
-    ) {
-      project.lastAssignedIndex = 0;
-    }
-
-    // Get the member to assign the lead to
-    const assignedMember = members[project.lastAssignedIndex];
-
-    // Update the lead document to set the assigned member
-    lead.assign = assignedMember;
-    lead.projectId = project._id;
-    lead.name = project.projectName;
-
-    project.leads.push(lead._id);
-
-    // Update the last assigned  to the next member in a cyclic manner
-    project.lastAssignedIndex =
-      (project.lastAssignedIndex + 1) % members.length;
-    await project.save();
-
-    console.log(`Lead ${lead.leadgenId} assigned to member ${assignedMember}`);
   } catch (error) {
     console.error("Error in assigning lead:", error);
   }
