@@ -867,7 +867,12 @@ router.post(
 
 router.get("/getBookingDetailsById/:id", verifyToken, async (req, res) => {
   try {
-    const bookingId = new mongoose.Types.ObjectId(req.params.id);
+    const id = req.params.id;
+    if (!id) return res.status(400).json("Booking ID is required");
+
+    const bookingId = new mongoose.Types.ObjectId(id);
+
+    console.log("booking Id", bookingId);
 
     const booking = await Booking.aggregate([
       { $match: { _id: bookingId } },

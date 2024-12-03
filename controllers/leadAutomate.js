@@ -320,14 +320,14 @@ const getTikTokData = async (req, res) => {
     // const data = JSON.parse(req.body || "{}");
     const data = req.body;
 
-    console.log("TIk Tok Lead Capture: ", data);
+    console.log("TIk Tok Lead Capture: ", JSON.stringify(data, null, 2));
 
     for (const entry of data.entry) {
       const leadId = entry.id;
       const formId = entry.page_id;
 
       for (change of entry.changes) {
-        const formattedLead = formatData(changes);
+        const formattedLead = formatData(change);
         const clientName = formattedLead?.name || "N/A";
         const clientEmail = formattedLead?.email || "N/A";
 
@@ -360,6 +360,7 @@ const getTikTokData = async (req, res) => {
         await leadDistribution(newLead);
 
         await newLead.save();
+        console.log("Lead added from tiktok", newLead);
       }
     }
     console.log("Lead added from Tiktok", data);

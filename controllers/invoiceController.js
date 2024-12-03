@@ -23,7 +23,7 @@ const generateInvoiceNumber = () => {
 };
 
 const addInvoice = async (req, res) => {
-  const payload = JSON.parse(req.body.data);
+  const payload = req.body;
   try {
     const {
       projectNo,
@@ -253,6 +253,9 @@ const updateInvoice = async (req, res) => {
       receiptDate,
     } = req.body;
 
+    console.log("id", id);
+    console.log("body", req.body);
+
     // Find and update the invoice
     const updatedInvoice = await Invoice.findByIdAndUpdate(
       id,
@@ -280,6 +283,8 @@ const updateInvoice = async (req, res) => {
       },
       { new: true }
     );
+
+    console.log("invoice", updatedInvoice);
 
     if (!updatedInvoice) {
       return res.status(404).json({
