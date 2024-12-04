@@ -924,13 +924,13 @@ router.get("/getBookingDetailsById/:id", verifyToken, async (req, res) => {
     //   // { $unwind: { path: "$developer", preserveNullAndEmptyArrays: true } },
     // ]);
 
-    const booking = await Booking.find(id)
+    const booking = await Booking.findById(id)
       .populate("lead")
       .populate("meeting")
-      .populate("developer");
+      .populate("developer", "name");
 
     if (!booking) return res.status(404).json("Booking not found");
-    res.status(200).json(booking[0]);
+    res.status(200).json(booking);
   } catch (err) {
     console.log("booking details", err);
     res.status(500).json("Internal server error");
