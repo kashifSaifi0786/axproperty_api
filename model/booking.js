@@ -11,6 +11,11 @@ const bookingSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: "Lead",
     },
+    developer: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Developer",
+    },
+
     projectName: String,
     unit: Number,
     areaSQFT: Number,
@@ -59,7 +64,6 @@ const bookingSchema = new mongoose.Schema(
       default: "pending",
     },
 
-    developer: String,
     relationshipManager: String,
 
     paymentProof: String,
