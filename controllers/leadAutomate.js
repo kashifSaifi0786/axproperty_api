@@ -326,44 +326,43 @@ const getTikTokData = async (req, res) => {
       const leadId = entry.id;
       const formId = entry.page_id;
 
-      for (change of entry.changes) {
-        const formattedLead = formatData(change);
-        const clientName = formattedLead?.name || "N/A";
-        const clientEmail = formattedLead?.email || "N/A";
+      // for (change of entry.changes) {
+      const formattedLead = formatData(entry.changes);
+      const clientName = formattedLead?.name || "N/A";
+      const clientEmail = formattedLead?.email || "N/A";
 
-        // Fetch and parse the client's phone number
-        const mobile = formattedLead?.phone_number || "N/A";
+      // Fetch and parse the client's phone number
+      const mobile = formattedLead?.phone_number || "N/A";
 
-        const pn = parsePhoneNumber(mobile);
+      const pn = parsePhoneNumber(mobile);
 
-        const countryCode = pn.countryCode;
-        const number = pn.number?.significant;
+      const countryCode = pn.countryCode;
+      const number = pn.number?.significant;
 
-        const clientMobile = `${countryCode}-${number}`;
-        const whatsapp = `${config.whatsappPrefix}${countryCode}${number}`;
+      const clientMobile = `${countryCode}-${number}`;
+      const whatsapp = `${config.whatsappPrefix}${countryCode}${number}`;
 
-        // Save lead data to MongoDB
-        const data = {
-          formId: formId,
-          leadgenId: leadId,
-          type: "lead",
-          clientName,
-          clientEmail,
-          clientMobile,
-          whatsapp,
-          source,
-          status: "assign",
-        };
+      // Save lead data to MongoDB
+      const data = {
+        formId: formId,
+        leadgenId: leadId,
+        type: "lead",
+        clientName,
+        clientEmail,
+        clientMobile,
+        whatsapp,
+        source,
+        status: "assign",
+      };
 
-        const newLead = new Lead(data);
+      const newLead = new Lead(data);
 
-        await leadDistribution(newLead);
+      await leadDistribution(newLead);
 
-        await newLead.save();
-        console.log("Lead added from tiktok", newLead);
-      }
+      await newLead.save();
+      console.log("Lead added from tiktok", newLead);
+      // }
     }
-    console.log("Lead added from Tiktok", data);
   } catch (err) {
     console.error("Tit Tok Lead Automation:", err);
   }

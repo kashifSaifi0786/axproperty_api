@@ -899,29 +899,29 @@ router.get("/getBookingDetailsById/:id", verifyToken, async (req, res) => {
 
       { $unwind: { path: "$lead", preserveNullAndEmptyArrays: true } },
 
-      {
-        $lookup: {
-          from: "developers",
-          let: { developerId: { $toObjectId: "$developer" } },
-          pipeline: [
-            {
-              $match: {
-                $expr: {
-                  $eq: ["$_id", "$$developerId"],
-                },
-              },
-            },
-            {
-              $project: {
-                name: 1,
-              },
-            },
-          ],
-          as: "developer",
-        },
-      },
+      // {
+      //   $lookup: {
+      //     from: "developers",
+      //     let: { developerId: { $toObjectId: "$developer" } },
+      //     pipeline: [
+      //       {
+      //         $match: {
+      //           $expr: {
+      //             $eq: ["$_id", "$$developerId"],
+      //           },
+      //         },
+      //       },
+      //       {
+      //         $project: {
+      //           name: 1,
+      //         },
+      //       },
+      //     ],
+      //     as: "developer",
+      //   },
+      // },
 
-      { $unwind: { path: "$developer", preserveNullAndEmptyArrays: true } },
+      // { $unwind: { path: "$developer", preserveNullAndEmptyArrays: true } },
     ]);
 
     if (!booking) return res.status(404).json("Booking not found");
