@@ -870,62 +870,67 @@ router.get("/getBookingDetailsById/:id", verifyToken, async (req, res) => {
     const id = req.params.id;
     if (!id) return res.status(400).json("Booking ID is required");
 
-    const bookingId = new mongoose.Types.ObjectId(id);
+    // const bookingId = new mongoose.Types.ObjectId(id);
 
-    console.log("booking Id", bookingId);
+    // console.log("booking Id", bookingId);
 
-    const booking = await Booking.aggregate([
-      { $match: { _id: bookingId } },
+    // const booking = await Booking.aggregate([
+    //   { $match: { _id: bookingId } },
 
-      {
-        $lookup: {
-          from: "meetings",
-          localField: "meeting",
-          foreignField: "_id",
-          as: "meeting",
-        },
-      },
+    //   {
+    //     $lookup: {
+    //       from: "meetings",
+    //       localField: "meeting",
+    //       foreignField: "_id",
+    //       as: "meeting",
+    //     },
+    //   },
 
-      { $unwind: { path: "$meeting", preserveNullAndEmptyArrays: true } },
+    //   { $unwind: { path: "$meeting", preserveNullAndEmptyArrays: true } },
 
-      {
-        $lookup: {
-          from: "leads",
-          localField: "lead",
-          foreignField: "_id",
-          as: "lead",
-        },
-      },
+    //   {
+    //     $lookup: {
+    //       from: "leads",
+    //       localField: "lead",
+    //       foreignField: "_id",
+    //       as: "lead",
+    //     },
+    //   },
 
-      { $unwind: { path: "$lead", preserveNullAndEmptyArrays: true } },
+    //   { $unwind: { path: "$lead", preserveNullAndEmptyArrays: true } },
 
-      // {
-      //   $lookup: {
-      //     from: "developers",
-      //     let: { developerId: { $toObjectId: "$developer" } },
-      //     pipeline: [
-      //       {
-      //         $match: {
-      //           $expr: {
-      //             $eq: ["$_id", "$$developerId"],
-      //           },
-      //         },
-      //       },
-      //       {
-      //         $project: {
-      //           name: 1,
-      //         },
-      //       },
-      //     ],
-      //     as: "developer",
-      //   },
-      // },
+    //   // {
+    //   //   $lookup: {
+    //   //     from: "developers",
+    //   //     let: { developerId: { $toObjectId: "$developer" } },
+    //   //     pipeline: [
+    //   //       {
+    //   //         $match: {
+    //   //           $expr: {
+    //   //             $eq: ["$_id", "$$developerId"],
+    //   //           },
+    //   //         },
+    //   //       },
+    //   //       {
+    //   //         $project: {
+    //   //           name: 1,
+    //   //         },
+    //   //       },
+    //   //     ],
+    //   //     as: "developer",
+    //   //   },
+    //   // },
 
-      // { $unwind: { path: "$developer", preserveNullAndEmptyArrays: true } },
-    ]);
+    //   // { $unwind: { path: "$developer", preserveNullAndEmptyArrays: true } },
+    // ]);
+
+    const booking = await Booking.findById(id)
+      .populate("lead")
+      .populate("meeting")
+      .populate("developer", "name");
 
     if (!booking) return res.status(404).json("Booking not found");
-    res.status(200).json(booking[0]);
+    res.status(200).json(booking);
   } catch (err) {
     console.log("booking details", err);
     res.status(500).json("Internal server error");
