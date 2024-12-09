@@ -14,7 +14,7 @@ const APP_ID = "497657243241828"; // Your App ID
 const APP_SECRET = "6f6668bec23b20a09790e34f2d142f64"; // Your App Secret
 const PIXEL_ID = "500781749465576"; // Replace with your Pixel ID
 let USER_ACCESS_TOKEN =
-  "EAAHEnds0DWQBO82ARZCE0tBnvOyYlHPGWnP4cFkPgzeZB66KMzprPDns49gSqmdHbZCTvNJ5jyZBpfOlQaSdzDMmC8DFpmqDlTcWAgZAaXjWYHZCtdxxmp1ZBwzMW0CpxuC1ZBdgkdZBCoseAQFIZCriecXfiTmGIHjhmi0rvt6vZAgbFkHM8NPZCuvWVtIn"; // Replace with a valid token
+  "EAALiJwzf9ZA0BOymkvabU85m5danLCyKSdKCh1jPyEdWzJ4ZBB2q1uWidNI4qPfqHzQNZCzYshZALGEyPMxX1CVqpKqbZAPMmFZB18mI2FE1ujrcrshX2NTRxELJOwD0GgqVAbIZBYDuo8X57L89MOYS9B3gnpGwTVRT2lQM8vwA1CeUoaXPUnrZAEqK"; // Replace with a valid token
 
 // Utility to hash data
 const hashValue = (value) =>
