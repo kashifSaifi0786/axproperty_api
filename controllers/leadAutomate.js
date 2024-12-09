@@ -8,29 +8,21 @@ const { leadDistribution } = require("./project");
 const { parsePhoneNumber } = require("awesome-phonenumber");
 const config = require("../utils/config");
 
-const app = express();
-app.use(bodyParser.json());
-
-// Configuration Constants
+// Constants
 const VERIFY_TOKEN = "my_verify_token"; // Token to verify the webhook
 const APP_ID = "497657243241828"; // Your App ID
 const APP_SECRET = "6f6668bec23b20a09790e34f2d142f64"; // Your App Secret
-let USER_ACCESS_TOKEN = "YOUR_USER_ACCESS_TOKEN_HERE"; // Replace with a valid user token
-let PAGE_ACCESS_TOKENS = {}; // Map to store page access tokens for multiple pages
+let USER_ACCESS_TOKEN =
+  "EAAHEnds0DWQBOZBSO61N0TVL0ZAZCznuOR0pA3ZB3T1KrnV6ZASNOZBMSExoBntuTot1skkF0cJoiOZA86wx6trFZBnH8irY74iVZCvN6MEUeAk8JMfDqqPoWurYzG53vMHuz4pyeoC8V4CefyACuwum6o91vPZCPm4FUbIY5zyRzrHeC1cc4VzLZAiZC0cs";
 
-// MongoDB Connection
-mongoose.connect("mongodb://localhost:27017/leads", {
-  useNewUrlParser: true,
-  useUnifiedTopology: true,
-});
-mongoose.connection.once("open", () => {
-  console.log("Connected to MongoDB successfully.");
-});
+// Utility to hash data
+const hashValue = (value) =>
+  value ? crypto.createHash("sha256").update(value).digest("hex") : null;
 
 // Refresh User Access Token
-const refreshUserAccessToken = async () => {
+const refreshAccessToken = async () => {
+  console.log("Refreshing User Access Token...");
   try {
-    console.log("Refreshing User Access Token...");
     const response = await axios.get(
       `https://graph.facebook.com/v17.0/oauth/access_token`,
       {
@@ -46,31 +38,76 @@ const refreshUserAccessToken = async () => {
     console.log("New User Access Token retrieved successfully.");
     return true;
   } catch (error) {
-    console.error("Failed to refresh User Access Token:", error.response?.data || error.message);
+    console.error(
+      "Failed to refresh User Access Token:",
+      error.response?.data || error.message
+    );
     return false;
   }
 };
 
-// Fetch and Store Page Access Tokens
-const fetchPageAccessTokens = async () => {
+// Fetch Page Access Token
+const getPageAccessToken = async (pageId) => {
   try {
-    console.log("Fetching Page Access Tokens...");
-    const response = await axios.get("https://graph.facebook.com/v17.0/me/accounts", {
-      params: { access_token: USER_ACCESS_TOKEN },
-    });
-
-    response.data.data.forEach((page) => {
-      PAGE_ACCESS_TOKENS[page.id] = page.access_token;
-    });
-
-    console.log("Page Access Tokens fetched successfully:", PAGE_ACCESS_TOKENS);
+    const response = await axios.get(
+      `https://graph.facebook.com/v17.0/${pageId}`,
+      {
+        params: {
+          fields: "access_token",
+          access_token: USER_ACCESS_TOKEN,
+        },
+      }
+    );
+    return response.data.access_token;
   } catch (error) {
-    console.error("Error fetching Page Access Tokens:", error.response?.data || error.message);
+    console.error(
+      "Error fetching Page Access Token:",
+      error.response?.data || error.message
+    );
+    return null;
   }
 };
 
-// Verify the Webhook
-app.get("/webhook", (req, res) => {
+// Fetch Lead Data by ID
+const fetchLeadById = async (leadId, pageAccessToken) => {
+  try {
+    const response = await axios.get(
+      `https://graph.facebook.com/v17.0/${leadId}`,
+      {
+        params: { access_token: pageAccessToken, fields: "field_data" },
+      }
+    );
+    return response.data || null;
+  } catch (error) {
+    console.error(
+      "Error fetching lead by ID:",
+      error.response?.data || error.message
+    );
+    return null;
+  }
+};
+
+// Fetch Page Name
+const getPageName = async (pageId) => {
+  try {
+    const response = await axios.get(
+      `https://graph.facebook.com/v17.0/${pageId}`,
+      {
+        params: { access_token: USER_ACCESS_TOKEN, fields: "name" },
+      }
+    );
+    return response.data.name || "Unknown Page";
+  } catch (error) {
+    console.error(
+      "Error fetching page name:",
+      error.response?.data || error.message
+    );
+    return "Unknown Page";
+  }
+};
+
+// Handle Webhook Verification
+const getWebhook = (req, res) => {
   console.log("GET request received for webhook verification");
   const mode = req.query["hub.mode"];
   const token = req.query["hub.verify_token"];
@@ -83,38 +120,27 @@ app.get("/webhook", (req, res) => {
     console.log("Webhook verification failed.");
     res.status(403).send("Verification failed");
   }
-});
-
-// Fetch Lead Data by Lead ID
-const fetchLeadById = async (leadId, pageId) => {
-  try {
-    const pageAccessToken = PAGE_ACCESS_TOKENS[pageId];
-    if (!pageAccessToken) {
-      throw new Error(`Page Access Token not found for Page ID: ${pageId}`);
-    }
-
-    const response = await axios.get(`https://graph.facebook.com/v17.0/${leadId}`, {
-      params: { access_token: pageAccessToken, fields: "field_data" },
-    });
-
-    return response.data || null;
-  } catch (error) {
-    console.error("Error fetching lead by ID:", error.response?.data || error.message);
-    return null;
-  }
 };
 
 // Handle Webhook Events
-app.post("/webhook", async (req, res) => {
+const postWebhook = async (req, res) => {
   const body = req.body;
   const source = "Meta";
 
-  console.log("Meta Webhook Body:", JSON.stringify(body, null, 2));
+  console.log("Meta body received:", JSON.stringify(body, null, 2));
 
   try {
     if (body.object === "page") {
       for (const entry of body.entry) {
         const pageId = entry.id;
+        const pageAccessToken = await getPageAccessToken(pageId);
+
+        if (!pageAccessToken) {
+          console.error(`Failed to retrieve Page Access Token for Page ID: ${pageId}`);
+          continue;
+        }
+
+        const pageName = entry.name || (await getPageName(pageId));
 
         if (entry.changes) {
           for (const change of entry.changes) {
@@ -122,26 +148,27 @@ app.post("/webhook", async (req, res) => {
               const leadId = change.value.leadgen_id;
               const formId = change.value.form_id;
 
-              console.log(`New lead generated on Page ID: ${pageId}, Lead ID: ${leadId}`);
+              console.log(
+                `New lead generated on Page: ${pageName}, Lead ID: ${leadId}`
+              );
 
-              const leadData = await fetchLeadById(leadId, pageId);
-              console.log("Lead Data:", leadData);
-
+              const leadData = await fetchLeadById(leadId, pageAccessToken);
               if (leadData) {
                 const clientName =
-                  leadData.field_data.find((field) => field.name === "full_name")?.values[0] ||
-                  "N/A";
+                  leadData.field_data.find(
+                    (field) => field.name === "full_name"
+                  )?.values[0] || "N/A";
                 const clientEmail =
-                  leadData.field_data.find((field) => field.name === "email")?.values[0] || "N/A";
-
+                  leadData.field_data.find((field) => field.name === "email")
+                    ?.values[0] || "N/A";
                 const mobile =
-                  leadData.field_data.find((field) => field.name === "phone_number")?.values[0] ||
-                  "N/A";
+                  leadData.field_data.find(
+                    (field) => field.name === "phone_number"
+                  )?.values[0] || "N/A";
 
                 const pn = parsePhoneNumber(mobile);
-
-                const countryCode = pn.countryCode;
-                const number = pn.number?.significant;
+                const countryCode = pn.countryCode || "N/A";
+                const number = pn.number?.significant || "N/A";
 
                 const clientMobile = `${countryCode}-${number}`;
                 const whatsapp = `${config.whatsappPrefix}${countryCode}${number}`;
@@ -159,11 +186,10 @@ app.post("/webhook", async (req, res) => {
                 };
 
                 const newLead = new Lead(data);
-
                 await leadDistribution(newLead);
                 await newLead.save();
 
-                console.log("New Lead Saved to MongoDB:", JSON.stringify(newLead, null, 2));
+                console.log("New lead saved to MongoDB:", newLead);
               }
             }
           }
@@ -173,32 +199,38 @@ app.post("/webhook", async (req, res) => {
 
     res.status(200).send("EVENT_RECEIVED");
   } catch (err) {
-    console.error("Error Handling Webhook Events:", err);
-    res.status(500).send("Internal Server Error");
+    console.error("Error handling Meta Webhook:", err);
+    res.status(500).send("Error processing webhook");
   }
-});
+};
 
-// TikTok Lead Handling
+// Function to Format Data (for TikTok)
+const formatData = (arr) => {
+  const obj = {};
+  for (const element of arr) {
+    obj[element.field] = element.value;
+  }
+  return obj;
+};
+
+// TikTok Automation
 const getTikTokData = async (req, res) => {
   const source = "TikTok";
   try {
-    console.log("TikTok Webhook Body:", JSON.stringify(req.body, null, 2));
+    console.log("TikTok body received:", JSON.stringify(req.body, null, 2));
 
-    const data = req.body;
-    for (const entry of data.entry) {
+    for (const entry of req.body.entry) {
       const leadId = entry.id;
       const formId = entry.page_id;
 
       const formattedLead = formatData(entry.changes);
       const clientName = formattedLead?.name || "N/A";
       const clientEmail = formattedLead?.email || "N/A";
-
       const mobile = formattedLead?.phone_number || "N/A";
 
       const pn = parsePhoneNumber(mobile);
-
-      const countryCode = pn.countryCode;
-      const number = pn.number?.significant;
+      const countryCode = pn.countryCode || "N/A";
+      const number = pn.number?.significant || "N/A";
 
       const clientMobile = `${countryCode}-${number}`;
       const whatsapp = `${config.whatsappPrefix}${countryCode}${number}`;
@@ -216,38 +248,18 @@ const getTikTokData = async (req, res) => {
       };
 
       const newLead = new Lead(data);
-
       await leadDistribution(newLead);
       await newLead.save();
 
-      console.log("New Lead Saved to MongoDB (TikTok):", JSON.stringify(newLead, null, 2));
+      console.log("New TikTok lead saved to MongoDB:", newLead);
     }
 
-    res.status(200).send("EVENT_RECEIVED");
+    res.status(200).send("TikTok data processed");
   } catch (err) {
-    console.error("Error Handling TikTok Data:", err);
-    res.status(500).send("Internal Server Error");
+    console.error("Error processing TikTok data:", err);
+    res.status(500).send("Error processing TikTok data");
   }
 };
-
-// Utility to Format Data
-const formatData = (arr) => {
-  let obj = {};
-  arr.forEach((element) => {
-    obj[element.field] = element.value;
-  });
-  return obj;
-};
-
-// Start the server
-const PORT = process.env.PORT || 3000;
-app.listen(PORT, async () => {
-  console.log(`Server is running on port ${PORT}`);
-
-  // Refresh User Access Token and Fetch Page Access Tokens on startup
-  await refreshUserAccessToken();
-  await fetchPageAccessTokens();
-});
 
 module.exports = {
   getWebhook,
