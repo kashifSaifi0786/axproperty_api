@@ -8,7 +8,7 @@ const { parsePhoneNumber } = require("awesome-phonenumber");
 const config = require("../utils/config");
 
 const VERIFY_TOKEN = "my_verify_token"; // Token to verify the webhook
-const USER_ACCESS_TOKEN = "EAAHEnds0DWQBOZBSO61N0TVL0ZAZCznuOR0pA3ZB3T1KrnV6ZASNOZBMSExoBntuTot1skkF0cJoiOZA86wx6trFZBnH8irY74iVZCvN6MEUeAk8JMfDqqPoWurYzG53vMHuz4pyeoC8V4CefyACuwum6o91vPZCPm4FUbIY5zyRzrHeC1cc4VzLZAiZC0cs";
+const USER_ACCESS_TOKEN = "EAAHEnds0DWQBOx6PZCEJ2GyBbbvSBwR1SS3bX4vZCPOFiB4zoQDyfSQvuZA7glIMvZAMK0snrkKZArBzNfFkmVNyxwbSRMdSV2akzvC8NDtfizBs5CXeNoejpiqXd9iVsyDWPulMYUnkZChCyknQZB6kcjeYEzu3jKO7wPW81HAdxWljNJKFKR3b0uc";
 
 // Function to fetch Page Name
 const getPageName = async (pageId) => {
