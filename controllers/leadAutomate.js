@@ -73,11 +73,10 @@ const postWebhook = async (req, res) => {
   try {
     if (body.object === "page") {
       for (const entry of body.entry) {
-        const pageId = entry.id;
-        const pageName = await getPageName(pageId);
-
         for (const change of entry.changes) {
           if (change.field === "leadgen") {
+            const pageId = change.value.page_id; // Correctly fetch page_id from change.value
+            const pageName = await getPageName(pageId);
             const leadId = change.value.leadgen_id;
             const formId = change.value.form_id;
             const formName = await getFormName(formId);
@@ -144,6 +143,7 @@ const postWebhook = async (req, res) => {
     res.status(500).send("Internal Server Error");
   }
 };
+
 
 // TikTok Lead Handler
 const getTikTokData = async (req, res) => {
