@@ -11,9 +11,9 @@ const addProject = async (req, res) => {
     if (error) return res.status(400).json(error.details[0].message);
 
     let arr = [...req.body.members];
-    arr.push(req.body.srManager);
+    // arr.push(req.body.srManager);
     let values = { ...req.body };
-    delete values.srManager;
+    // delete values.srManager;
     values.members = arr;
 
     const project = new Project(values);
