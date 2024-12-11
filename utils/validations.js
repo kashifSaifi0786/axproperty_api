@@ -21,6 +21,8 @@ const projectValidation = Joi.object({
   srManager: Joi.string().required().label("Sr Manager"),
   members: Joi.array().items(Joi.string()).required().label("Members"),
   formId: Joi.string().required().label("Form Id"),
+  pageName: Joi.string().allow("").label("Page Name"),
+  source: Joi.string().required().label("Source"),
 });
 
 module.exports = {
