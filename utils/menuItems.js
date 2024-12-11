@@ -24,6 +24,18 @@ const selfObj = {
   false: "No",
 };
 
+//constant
+const userRoles = {
+  sup_admin: "sup_admin",
+  sub_admin: "sub_admin",
+  sr_manager: "sr_manager",
+  manager: "manager",
+  assistant_manager: "assistant_manager",
+  team_lead: "team_lead",
+  agent: "agent",
+};
+
+//for messages and more
 const userTypes = {
   sup_admin: "Super Admin",
   sub_admin: "Sub Admin",
@@ -98,4 +110,5 @@ module.exports = {
   leaveTypes,
   userStatus,
   leavePayTypes,
+  userRoles,
 };
