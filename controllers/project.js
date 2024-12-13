@@ -4,6 +4,7 @@ const { supSubAdminArr } = require("../utils/common");
 const { paginationKeys } = require("../utils/commonMethod");
 const { projectValidation } = require("../utils/validations");
 const User = require("../model/user");
+const { userRoles } = require("../utils/menuItems");
 
 const addProject = async (req, res) => {
   try {
@@ -11,9 +12,9 @@ const addProject = async (req, res) => {
     if (error) return res.status(400).json(error.details[0].message);
 
     let arr = [...req.body.members];
-    arr.push(req.body.srManager);
+    // arr.push(req.body.srManager);
     let values = { ...req.body };
-    delete values.srManager;
+    // delete values.srManager;
     values.members = arr;
 
     const project = new Project(values);
@@ -36,16 +37,48 @@ const getProjectListing = async (req, res) => {
   const pipeline = [];
   try {
     if (!supSubAdminArr.includes(req.user.role)) {
-      pipeline.push({
-        $match: {
-          members: { $in: [req.user._id] },
-        },
-      });
+      if (req.user.role === userRoles.sr_manager) {
+        pipeline.push({
+          $match: {
+            $or: [
+              { srManager: new mongoose.Types.ObjectId(req.user._id) },
+              { members: { $in: [new mongoose.Types.ObjectId(req.user._id)] } },
+            ],
+          },
+        });
+      } else {
+        pipeline.push({
+          $match: {
+            members: { $in: [new mongoose.Types.ObjectId(req.user._id)] },
+          },
+        });
+      }
     }
 
+    //populating srmanager
     pipeline.push(
-      ...lookUpQuery({ from: "users", key: "members", as: "srManager" })
+      {
+        $lookup: {
+          from: "users", // Name of the User collection
+          localField: "srManager",
+          foreignField: "_id",
+          as: "srManager",
+          pipeline: [
+            { $project: { name: 1, role: 1, lastName: 1 } }, // Select only required fields
+          ],
+        },
+      },
+      {
+        $unwind: {
+          path: "$srManager",
+          preserveNullAndEmptyArrays: true, // Keeps documents without a match
+        },
+      }
     );
+
+    // pipeline.push(
+    //   ...lookUpQuery({ from: "users", key: "members", as: "srManager" })
+    // );
 
     if (search) {
       const regex = { $regex: search, $options: "i" };
@@ -134,6 +167,8 @@ const selectQuery = (extraFields = {}) => {
       status: 1,
       formId: 1,
       srManager: 1,
+      source: 1,
+      pageName: 1,
       ...extraFields,
     },
   };
@@ -147,10 +182,32 @@ const getProjectDetails = async (req, res) => {
 
     pipeline.push({ $match: { _id: new mongoose.Types.ObjectId(id) } });
 
+    // pipeline.push(
+    //   ...lookUpQuery({ from: "users", key: "members", as: "srManager" })
+    // );
+
+    //populating srmanager
     pipeline.push(
-      ...lookUpQuery({ from: "users", key: "members", as: "srManager" })
+      {
+        $lookup: {
+          from: "users", // Name of the User collection
+          localField: "srManager",
+          foreignField: "_id",
+          as: "srManager",
+          pipeline: [
+            { $project: { name: 1, role: 1, lastName: 1 } }, // Select only required fields
+          ],
+        },
+      },
+      {
+        $unwind: {
+          path: "$srManager",
+          preserveNullAndEmptyArrays: true, // Keeps documents without a match
+        },
+      }
     );
 
+    //populating members
     pipeline.push({
       $lookup: {
         from: "users", // Name of the User collection
@@ -166,17 +223,17 @@ const getProjectDetails = async (req, res) => {
     pipeline.push(selectQuery({ members: 1 }));
 
     // Filter out 'sr_manager' role from existing members array
-    pipeline.push({
-      $set: {
-        members: {
-          $filter: {
-            input: "$members",
-            as: "member",
-            cond: { $ne: ["$$member.role", srmanagerRole] },
-          },
-        },
-      },
-    });
+    // pipeline.push({
+    //   $set: {
+    //     members: {
+    //       $filter: {
+    //         input: "$members",
+    //         as: "member",
+    //         cond: { $ne: ["$$member.role", srmanagerRole] },
+    //       },
+    //     },
+    //   },
+    // });
 
     const result = await Project.aggregate(pipeline);
     if (!result) return res.status(404).json("Project not found");
@@ -276,9 +333,9 @@ const editProject = async (req, res) => {
     if (error) return res.status(400).json(error.details[0].message);
 
     let arr = [...req.body.members];
-    arr.push(req.body.srManager);
+    // arr.push(req.body.srManager);
     let values = { ...req.body };
-    delete values.srManager;
+    // delete values.srManager;
     values.members = arr;
 
     const project = await Project.findByIdAndUpdate(id, {
