@@ -254,14 +254,12 @@ const leadDistribution = async (lead = {}) => {
     const project = await Project.findOne({ formId: lead.formId });
 
     if (!project) {
-      console.log("Adding Meta Lead Without Project");
-
-      lead.name = "Anonymous";
-      lead.status = "new";
-
-      const assigningUser = await User.findOne({ role: assigningRole });
-
-      lead.assign = assigningUser;
+      //commented due to client wants to disable this functionality for some time
+      // console.log("Adding Meta Lead Without Project");
+      // lead.name = "Anonymous";
+      // lead.status = "new";
+      // const assigningUser = await User.findOne({ role: assigningRole });
+      // lead.assign = assigningUser;
     } else {
       console.log("project", project);
       const members = project.members;
