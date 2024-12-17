@@ -260,8 +260,11 @@ const postWebhook = async (req, res) => {
                 const countryCode = pn.countryCode;
                 const number = pn.number?.significant;
 
-                const clientMobile = `${countryCode}-${number}`;
-                const whatsapp = `${config.whatsappPrefix}${countryCode}${number}`;
+                const clientMobile = `${countryCode || ""}-${number ?? mobile}`;
+                // const clientMobile = `${countryCode}-${number}`;
+                const whatsapp = `${config.whatsappPrefix}${countryCode || ""}${
+                  number ?? mobile
+                }`;
 
                 // Save lead data to MongoDB
                 const data = {
