@@ -40,6 +40,15 @@ const leadSchema = new mongoose.Schema(
       type: mongoose.Types.ObjectId,
       ref: "User",
     },
+    assignedUsers: [
+      {
+        userId: {
+          type: mongoose.Types.ObjectId,
+          ref: "User",
+        },
+        assignedAt: { type: "date", default: Date.now },
+      },
+    ],
   },
   { timestamps: true }
 );
