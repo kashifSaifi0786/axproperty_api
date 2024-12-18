@@ -12,6 +12,7 @@ const leadSchema = new mongoose.Schema(
     status: { type: "string", default: "new" },
     statusInfo: { type: "string" },
     comments: { type: "string" },
+    additionalQuestions: String,
     notes: [
       {
         note: String,
