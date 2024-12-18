@@ -208,6 +208,14 @@ const fetchLeadById = async (leadId, pageAccessToken) => {
   }
 };
 
+// parse facebook data
+function formatFBData(fieldData) {
+  return fieldData.reduce((acc, field) => {
+    acc[field.name] = field.values?.[0] || "N/A";
+    return acc;
+  }, {});
+}
+
 // Handle Webhook Events
 const postWebhook = async (req, res) => {
   const body = req.body;
@@ -241,19 +249,32 @@ const postWebhook = async (req, res) => {
                 //   pageName,
                 //   change.value.form_name || "Unknown Form"
                 // );
-                const clientName =
-                  leadData.field_data.find(
-                    (field) => field.name === "full_name"
-                  )?.values[0] || "N/A";
-                const clientEmail =
-                  leadData.field_data.find((field) => field.name === "email")
-                    ?.values[0] || "N/A";
 
-                // Fetch and parse the client's phone number
-                const mobile =
-                  leadData.field_data.find(
-                    (field) => field.name === "phone_number"
-                  )?.values[0] || "N/A";
+                const {
+                  full_name: clientName,
+                  email: clientEmail,
+                  phone_number: mobile,
+                  ...rest
+                } = formatFBData(leadData.field_data);
+                // const clientName =
+                //   leadData.field_data.find(
+                //     (field) => field.name === "full_name"
+                //   )?.values[0] || "N/A";
+                // const clientEmail =
+                //   leadData.field_data.find((field) => field.name === "email")
+                //     ?.values[0] || "N/A";
+
+                // // Fetch and parse the client's phone number
+                // const mobile =
+                //   leadData.field_data.find(
+                //     (field) => field.name === "phone_number"
+                //   )?.values[0] || "N/A";
+
+                const comments = rest[`you're_interested_in?`];
+
+                delete rest[`you're_interested_in?`];
+
+                const additionalQuestions = JSON.stringify(rest);
 
                 const pn = parsePhoneNumber(mobile);
 
@@ -274,6 +295,8 @@ const postWebhook = async (req, res) => {
                   clientName,
                   clientEmail,
                   clientMobile,
+                  comments,
+                  additionalQuestions,
                   whatsapp,
                   source,
                   status: "assign",
@@ -295,7 +318,7 @@ const postWebhook = async (req, res) => {
 
     res.status(200).send("EVENT_RECEIVED");
   } catch (err) {
-    console.log("Error Lead Automation Meta:", err);
+    console.error("Error Lead Automation Meta:", err);
   }
 };
 
