@@ -9,6 +9,7 @@ const {
   verifyToken,
   isSupAndSubAdmin,
   isSupAdmin,
+  isAdminAndSrManager,
 } = require("../middleware/access");
 const mailService = require("../mailService");
 const mongoose = require("mongoose");
@@ -143,12 +144,16 @@ router.post("/", verifyToken, async (req, res) => {
       if (data instanceof Array) {
         return res.status(403).json("You are not allowed to do that.");
       } else {
-        lead = await Lead.create({
+        let leadData = {
           ...data,
           status: "new",
           assign: req.user._id,
           self: true,
-        });
+        };
+        leadData.assignedUsers = [];
+        leadData.assignedUsers.push(req.user._id);
+
+        lead = await Lead.create(leadData);
       }
     }
 
@@ -612,7 +617,19 @@ async function assignLeads(assign, leads) {
 
   await Lead.updateMany(
     { _id: { $in: leads } },
-    { $set: { team, assign, status: "assign", statusInfo: "" } }
+    {
+      $set: {
+        team,
+        assign,
+        status: "assign",
+        statusInfo: "",
+      },
+      $push: {
+        assignedUsers: {
+          userId: assign,
+        },
+      },
+    }
   );
 
   const lds = await Lead.find({ _id: { $in: leads } });
@@ -1176,6 +1193,41 @@ router.post("/addNotes/:id", verifyToken, async (req, res) => {
     await lead.save();
 
     res.status(200).json({ data: lead, message: "Note added successfully" });
+  } catch (err) {
+    console.error("Error Add Notes:", err);
+    res.status(500).json("Internal server error");
+  }
+});
+
+router.get("/getAssignedHistory/:id", isAdminAndSrManager, async (req, res) => {
+  try {
+    const id = req.params.id;
+    const assignedUsersHistory = await Lead.aggregate([
+      { $match: { _id: new mongoose.Types.ObjectId(id) } }, // Match the specific lead
+      { $unwind: "$assignedUsers" }, // Unwind the assignedUsers array
+      {
+        $lookup: {
+          from: "users", // Name of the User collection
+          localField: "assignedUsers.userId", // Match userId in assignedUsers
+          foreignField: "_id", // Match the _id field in User collection
+          as: "userDetails", // Output array containing matched user details
+        },
+      },
+      { $unwind: "$userDetails" }, // Unwind userDetails to simplify the structure
+      {
+        $project: {
+          name: "$userDetails.name", // Include user name
+          role: "$userDetails.role", // Include user role
+          assignedAt: "$assignedUsers.assignedAt", // Include assignedAt
+        },
+      },
+      { $sort: { assignedAt: -1 } }, // Sort by assignedAt in ascending order (use -1 for descending)
+    ]);
+
+    res.status(200).json({
+      success: true,
+      data: assignedUsersHistory,
+    });
   } catch (err) {
     console.error("Error Add Notes:", err);
     res.status(500).json("Internal server error");

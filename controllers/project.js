@@ -282,6 +282,7 @@ const leadDistribution = async (lead = {}) => {
       lead.assign = assignedMember;
       lead.projectId = project._id;
       lead.name = project.projectName;
+      lead.assignedUsers?.push({ userId: assignedMember });
 
       project.leads.push(lead._id);
 
