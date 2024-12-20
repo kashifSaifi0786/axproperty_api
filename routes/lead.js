@@ -126,6 +126,7 @@ router.post("/", verifyToken, async (req, res) => {
             team: team._id,
             assign,
             status: "new",
+            assignedUsers: [{ userId: assign }],
           }))
         );
       } else {
@@ -134,6 +135,7 @@ router.post("/", verifyToken, async (req, res) => {
           team: team._id,
           assign,
           status: "new",
+          assignedUsers: [{ userId: assign }],
         });
       }
     }
@@ -151,7 +153,7 @@ router.post("/", verifyToken, async (req, res) => {
           self: true,
         };
         leadData.assignedUsers = [];
-        leadData.assignedUsers.push(req.user._id);
+        leadData.assignedUsers.push({ userId: req.user._id });
 
         lead = await Lead.create(leadData);
       }
