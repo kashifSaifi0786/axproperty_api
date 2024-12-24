@@ -270,9 +270,9 @@ const postWebhook = async (req, res) => {
                 //     (field) => field.name === "phone_number"
                 //   )?.values[0] || "N/A";
 
-                const comments = rest[`you're_interested_in?`];
+                // const comments = rest[`you're_interested_in?`];
 
-                delete rest[`you're_interested_in?`];
+                // delete rest[`you're_interested_in?`];
 
                 const additionalQuestions = JSON.stringify(rest);
 
