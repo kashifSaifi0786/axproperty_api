@@ -7,7 +7,11 @@ const developerSchema = new mongoose.Schema(
       lat: { type: "string", default: null },
       lng: { type: "string", default: null },
     },
-    location: String
+    location: String,
+    invoiceTemplate: {
+      data: Buffer,
+      contentType: String,
+    },
   },
   { timestamps: true }
 );

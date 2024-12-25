@@ -306,6 +306,7 @@ const updateInvoice = async (req, res) => {
     });
   }
 };
+
 const downloadInvoice = async (req, res) => {
   const { id } = req.params;
 
@@ -318,137 +319,228 @@ const downloadInvoice = async (req, res) => {
       return res.status(404).json({ message: "Invoice not found" });
     }
 
-    // Create a new PDF document
-    const doc = new PDFDocument({ margin: 30 });
+    const doc = new PDFDocument({ size: "A4", margin: 50 });
 
-    // Set response headers
     res.setHeader("Content-Type", "application/pdf");
-    res.setHeader(
-      "Content-Disposition",
-      `attachment; filename=invoice-${invoice.invoiceNo}.pdf`
-    );
+    res.setHeader("Content-Disposition", `attachment; filename="invoice.pdf"`);
 
-    // Stream the PDF to the response
     doc.pipe(res);
 
-    // ===========================
-    // HEADER SECTION
-    // ===========================
-    // doc
-    //   .image("path/to/logo.png", 50, 30, { width: 80 }) // Add logo here
-    //   .font("Helvetica-Bold")
-    //   .fontSize(18)
-    //   .text("AX Premium Properties", 140, 35)
-    //   .moveDown(1);
-
+    // Header
     doc
+      .fontSize(16)
       .font("Helvetica-Bold")
-      .fontSize(12)
       .text("TAX INVOICE", { align: "center" })
-      .moveDown(1);
+      .moveDown();
 
-    // Invoice and company details
-    const headerTop = 90;
+    // Company Information
     doc
-      .font("Helvetica")
       .fontSize(10)
-      .text("Company Name: AX PREMIUM PROPERTIES L.L.C", 50, headerTop)
-      .text("TRN: 10055500460003", 50, headerTop + 15)
+      .text(`Company Name: AX PREMIUM PROPERTIES L.L.C`, 50, 80)
       .text(
-        "Contact Details: 108 Real Estate International Building, Sheikh Zayed Road, Dubai, UAE",
-        50,
-        headerTop + 30
-      )
-      .text(`Invoice Date: ${new Date(invoice.invoiceDate)}`, 400, headerTop)
-      .text(
-        "Invoice To: Danube Properties Development LLC",
+        `Invoice Date: ${new Date(invoice.createdAt).toLocaleDateString()}`,
         400,
-        headerTop + 15
+        80,
+        { align: "left" }
       )
-      .text("TRN: 10012346789003", 400, headerTop + 30)
-      .text(
-        "Address: PO BOX 113896 Dubai, United Arab Emirates",
-        400,
-        headerTop + 45
+      .moveDown()
+      .text(`Invoice No: ${invoice.invoiceNo}`, 50, 100)
+      .text(`Invoice To: ${invoice.developer}`, 400, 100, {
+        align: "left",
+      })
+      .moveDown()
+      .text(`TRN: 100580055000003`, 50, 120)
+      .text(`TRN: ${invoice.developerTrnNumber}`, 400, 120, { align: "left" })
+      .moveDown()
+      .text(`Contact Details: 108 Real Estate International Building,`, 50, 140)
+      .text(`Sheikh Zayed Road, Dubai, UAE`, 50, 155)
+      .text(`Address: ${invoice.developerAddress}`, 400, 140, {
+        align: "left",
+      })
+      .moveDown();
+
+    // Table Header
+    const columnWidths = [30, 70, 80, 80, 80, 70, 40, 100];
+    const startX = 40;
+    const startY = 200;
+
+    // Draw the table header
+    doc
+      .lineWidth(1)
+      .rect(
+        startX,
+        startY,
+        columnWidths.reduce((a, b) => a + b, 0),
+        20
       )
-      .moveDown(2);
-
-    // ===========================
-    // TABLE SECTION
-    // ===========================
-    const tableTop = 150;
-    const columnGap = 80;
+      .stroke();
 
     doc
+      .fontSize(9)
       .font("Helvetica-Bold")
-      .text("Unit #", 50, tableTop)
-      .text("Project #", 100, tableTop)
-      .text("Project's Name", 160, tableTop)
-      .text("Client Name", 250, tableTop)
-      .text("Unit Price (AED)", 350, tableTop)
-      .text("Commission %", 450, tableTop)
-      .text("VAT Amount", 520, tableTop);
-
-    doc
-      .font("Helvetica")
-      .text(invoice.unitNumber || "N/A", 50, tableTop + 20)
-      .text(invoice.projectNo || "N/A", 100, tableTop + 20)
-      .text(invoice.projectName || "N/A", 160, tableTop + 20)
-      .text(invoice.clientName || "N/A", 250, tableTop + 20)
-      .text(invoice.unitPrice, 350, tableTop + 20)
-      .text(`${invoice.companyCommission}%`, 450, tableTop + 20)
-      .text(invoice.vatAmount, 520, tableTop + 20)
-      .moveDown(1);
-
-    // Commission details
-    doc
-      .text("Commission Excl. VAT", 450, tableTop + 40)
-      .text(invoice.commissionAmount, 450, tableTop + 60);
-
-    // Total including VAT
-    doc
-      .font("Helvetica-Bold")
-      .text("Total Incl. VAT (AED):", 400, tableTop + 90)
-      .font("Helvetica")
-      .text(invoice.totalInclVAT, 520, tableTop + 90)
-      .moveDown(2);
-
-    // ===========================
-    // FOOTER SECTION
-    // ===========================
-    doc.moveTo(50, 700).lineTo(550, 700).stroke();
-
-    doc
-      .font("Helvetica")
-      .fontSize(10)
-      .text("Broker Bank Details:", 50, 710)
-      .text("Account Name: AX PREMIUM PROPERTIES L.L.C", 50, 725)
-      .text("Bank Name: MASHREQ BANK", 50, 740)
-      .text("Account Number: 0-19120054160", 50, 755)
-      .text("IBAN: AE98033000019120054160", 50, 770)
-      .text("Branch: ISLAMIC BANKING (091)", 50, 785);
-
-    doc
-      .fontSize(10)
+      .text("Unit#", startX, startY + 5, {
+        width: columnWidths[0],
+        align: "center",
+      })
+      .text("Project No.", startX + columnWidths[0], startY + 5, {
+        width: columnWidths[1],
+        align: "center",
+      })
       .text(
-        "AX PREMIUM PROPERTIES L.L.C | 108 Dubai International Real Estate Building, Sheikh Zayed Road, Dubai, UAE",
-        50,
-        810,
-        { align: "center" }
+        "Project's Name",
+        startX + columnWidths.slice(0, 2).reduce((a, b) => a + b, 0),
+        startY + 5,
+        {
+          width: columnWidths[2],
+          align: "center",
+        }
+      )
+      .text(
+        "Client Name",
+        startX + columnWidths.slice(0, 3).reduce((a, b) => a + b, 0),
+        startY + 5,
+        {
+          width: columnWidths[3],
+          align: "center",
+        }
+      )
+      .text(
+        "Unit Price (AED)",
+        startX + columnWidths.slice(0, 4).reduce((a, b) => a + b, 0),
+        startY + 5,
+        {
+          width: columnWidths[4],
+          align: "center",
+        }
+      )
+      .text(
+        "Commission %",
+        startX + columnWidths.slice(0, 5).reduce((a, b) => a + b, 0),
+        startY + 5,
+        {
+          width: columnWidths[5],
+          align: "center",
+        }
+      )
+      .text(
+        "VAT %",
+        startX + columnWidths.slice(0, 6).reduce((a, b) => a + b, 0),
+        startY + 5,
+        {
+          width: columnWidths[6],
+          align: "center",
+        }
+      )
+      .text(
+        "Total (AED)",
+        startX + columnWidths.slice(0, 7).reduce((a, b) => a + b, 0),
+        startY + 5,
+        {
+          width: columnWidths[7],
+          align: "center",
+        }
       );
 
-    // Stamp and Signature (Optional, Replace with images)
-    // doc
-    //   .image("path/to/stamp.png", 400, 730, { width: 80 })
-    //   .image("path/to/signature.png", 500, 730, { width: 80 });
+    // Table Content
+    let currentY = startY + 20;
 
-    // Finalize the PDF and end the stream
+    doc
+      .lineWidth(0.5)
+      .rect(
+        startX,
+        currentY,
+        columnWidths.reduce((a, b) => a + b, 0),
+        20
+      )
+      .stroke();
+
+    doc
+      .fontSize(9)
+      .font("Helvetica")
+      .text(invoice.unitNumber, startX, currentY + 5, {
+        width: columnWidths[0],
+        align: "center",
+      })
+      .text(invoice.projectNo, startX + columnWidths[0], currentY + 5, {
+        width: columnWidths[1],
+        align: "center",
+      })
+      .text(
+        invoice.booking.projectName,
+        startX + columnWidths.slice(0, 2).reduce((a, b) => a + b, 0),
+        currentY + 5,
+        {
+          width: columnWidths[2],
+          align: "center",
+        }
+      )
+      .text(
+        invoice.clientName,
+        startX + columnWidths.slice(0, 3).reduce((a, b) => a + b, 0),
+        currentY + 5,
+        {
+          width: columnWidths[3],
+          align: "center",
+        }
+      )
+      .text(
+        invoice.unitPrice,
+        startX + columnWidths.slice(0, 4).reduce((a, b) => a + b, 0),
+        currentY + 5,
+        {
+          width: columnWidths[4],
+          align: "center",
+        }
+      )
+      .text(
+        invoice.commissionRate,
+        startX + columnWidths.slice(0, 5).reduce((a, b) => a + b, 0),
+        currentY + 5,
+        {
+          width: columnWidths[5],
+          align: "center",
+        }
+      )
+      .text(
+        "5%",
+        startX + columnWidths.slice(0, 6).reduce((a, b) => a + b, 0),
+        currentY + 5,
+        {
+          width: columnWidths[6],
+          align: "center",
+        }
+      )
+      .text(
+        invoice.totalIncludedVat,
+        startX + columnWidths.slice(0, 7).reduce((a, b) => a + b, 0),
+        currentY + 5,
+        {
+          width: columnWidths[7],
+          align: "center",
+        }
+      );
+
+    currentY += 20;
+
+    // Bank Details
+    doc
+      .fontSize(10)
+      .font("Helvetica-Bold")
+      .text("Broker bank details:", 50, currentY + 30)
+      .font("Helvetica")
+      .text("Account Name: AX PREMIUM PROPERTIES L.L.C", 50, currentY + 45)
+      .text("Bank Name: MASHREQ BANK", 50, currentY + 60)
+      .text("Account Number: 0-19120054160", 50, currentY + 75)
+      .text("IBAN: AE980330000019120054160", 50, currentY + 90)
+      .text("Branch: ISLAMIC BANKING (091)", 50, currentY + 105);
+
     doc.end();
   } catch (error) {
     console.error("Error generating invoice PDF:", error);
-    res.status(500).json({ message: "Failed to generate invoice PDF" });
+    res.status(500).json({ message: "Internal Server Error" });
   }
 };
+
 const uploadReceivedStatus = async (req, res) => {
   try {
     const { id } = req.params;
