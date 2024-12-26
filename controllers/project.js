@@ -246,7 +246,7 @@ const getProjectDetails = async (req, res) => {
   }
 };
 
-const leadDistribution = async (lead = {}) => {
+const leadDistribution = async (lead = {}, additionalMessage) => {
   const assigningRole = "sr_manager";
   // Logic to calculate lead distribution based on project status and sr manager
   try {
@@ -282,7 +282,10 @@ const leadDistribution = async (lead = {}) => {
       lead.assign = assignedMember;
       lead.projectId = project._id;
       lead.name = project.projectName;
-      lead.assignedUsers?.push({ userId: assignedMember });
+      lead.assignedUsers?.push({
+        userId: assignedMember,
+        additional: additionalMessage,
+      });
 
       project.leads.push(lead._id);
 
