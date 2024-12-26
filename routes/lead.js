@@ -55,6 +55,7 @@ const {
   selfObj,
   userTypes,
 } = require("../utils/menuItems");
+const { getStatusHistory } = require("../controllers/lead");
 
 const commonGetLeadQuery = [
   { $sort: { updatedAt: -1 } },
@@ -784,7 +785,14 @@ router.post("/statusUpdateById/:id", verifyToken, async (req, res) => {
     });
 
     if (req.body.status) {
-      lead.status = req.body.status;
+      let from = lead.status;
+      let to = req.body.status;
+
+      lead.statusHistory = [
+        ...lead.statusHistory,
+        { from, to, userId: req.user._id },
+      ];
+      lead.status = to;
     }
     lead.statusInfo = req.body.statusInfo;
     lead.comments = req.body.comments;
@@ -1235,6 +1243,8 @@ router.get("/getAssignedHistory/:id", isAdminAndSrManager, async (req, res) => {
     res.status(500).json("Internal server error");
   }
 });
+
+router.get("/getStatusHistory/:id", isAdminAndSrManager, getStatusHistory);
 
 // router.post("/add-invoice", isSupAndSubAdmin, addInvoice);
 
