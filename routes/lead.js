@@ -760,7 +760,7 @@ router.put("/leadUpdateById/:id", isSupAndSubAdmin, async (req, res) => {
 router.post("/statusUpdateById/:id", verifyToken, async (req, res) => {
   const connection = socket.connection();
   const participents = [];
-  let { status } = req.body;
+  let { status, comments } = req.body;
 
   try {
     const lead = await Lead.findById(req.params.id);
@@ -796,7 +796,16 @@ router.post("/statusUpdateById/:id", verifyToken, async (req, res) => {
       lead.status = to;
     }
     lead.statusInfo = req.body.statusInfo;
-    lead.comments = req.body.comments;
+
+    if (comments && lead.comments !== comments) {
+      let commentFrom = lead.comments;
+
+      lead.statusHistory = [
+        ...lead.statusHistory,
+        { commentFrom, commentTo: comments, userId: req.user._id },
+      ];
+      lead.comments = comments;
+    }
 
     await lead.save();
 
@@ -1230,6 +1239,7 @@ router.get("/getAssignedHistory/:id", isAdminAndSrManager, async (req, res) => {
           name: "$userDetails.name", // Include user name
           role: "$userDetails.role", // Include user role
           assignedAt: "$assignedUsers.assignedAt", // Include assignedAt
+          additional: "$assignedUsers.additional",
         },
       },
       { $sort: { assignedAt: -1 } }, // Sort by assignedAt in ascending order (use -1 for descending)

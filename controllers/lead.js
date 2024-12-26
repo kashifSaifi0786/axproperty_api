@@ -24,6 +24,8 @@ const getStatusHistory = async (req, res) => {
           createdAt: "$statusHistory.createdAt", // Include assignedAt
           from: "$statusHistory.from",
           to: "$statusHistory.to",
+          commentFrom: "$statusHistory.commentFrom",
+          commentTo: "$statusHistory.commentTo",
         },
       },
       { $sort: { createdAt: -1 } },
