@@ -49,6 +49,15 @@ const leadSchema = new mongoose.Schema(
         assignedAt: { type: "date", default: Date.now },
       },
     ],
+    statusHistory: [
+      {
+        userId: mongoose.Schema.Types.ObjectId,
+        from: String,
+        to: String,
+        additional: String,
+        createdAt: { type: Date, default: Date.now },
+      },
+    ],
   },
   { timestamps: true }
 );
