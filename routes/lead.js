@@ -760,6 +760,7 @@ router.put("/leadUpdateById/:id", isSupAndSubAdmin, async (req, res) => {
 router.post("/statusUpdateById/:id", verifyToken, async (req, res) => {
   const connection = socket.connection();
   const participents = [];
+  let { status } = req.body;
 
   try {
     const lead = await Lead.findById(req.params.id);
@@ -784,9 +785,9 @@ router.post("/statusUpdateById/:id", verifyToken, async (req, res) => {
       ],
     });
 
-    if (req.body.status) {
+    if (status && status !== lead.status) {
       let from = lead.status;
-      let to = req.body.status;
+      let to = status;
 
       lead.statusHistory = [
         ...lead.statusHistory,
