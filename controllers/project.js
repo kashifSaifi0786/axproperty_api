@@ -282,6 +282,7 @@ const leadDistribution = async (lead = {}, additionalMessage) => {
       lead.assign = assignedMember;
       lead.projectId = project._id;
       lead.name = project.projectName;
+      lead.isSocial = true;
       lead.assignedUsers?.push({
         userId: assignedMember,
         additional: additionalMessage,
@@ -351,6 +352,42 @@ const editProject = async (req, res) => {
   }
 };
 
+const getAllProjectMemberIdsForUser = async (userId) => {
+  try {
+    // Use aggregation to directly fetch unique member IDs
+    const result = await Project.aggregate([
+      { $match: { members: new mongoose.Types.ObjectId(userId) } }, // Match projects with the user as a member
+      { $unwind: "$members" }, // Unwind the members array to process each member separately
+      { $group: { _id: null, uniqueMembers: { $addToSet: "$members" } } }, // Group and collect unique members
+      { $project: { _id: 0, uniqueMembers: 1 } }, // Project only the unique members
+    ]);
+
+    // Extract and return the unique members array
+    return result.length ? result[0].uniqueMembers : [];
+  } catch (error) {
+    console.error("Error fetching project member IDs for user:", error);
+    throw error;
+  }
+};
+
+const getAllProjectMemberIdsForSrManager = async (userId) => {
+  try {
+    // Use aggregation to directly fetch unique member IDs
+    const result = await Project.aggregate([
+      { $match: { srManager: new mongoose.Types.ObjectId(userId) } }, // Match projects with the user as a member
+      { $unwind: "$members" }, // Unwind the members array to process each member separately
+      { $group: { _id: null, uniqueMembers: { $addToSet: "$members" } } }, // Group and collect unique members
+      { $project: { _id: 0, uniqueMembers: 1 } }, // Project only the unique members
+    ]);
+
+    // Extract and return the unique members array
+    return result.length ? result[0].uniqueMembers : [];
+  } catch (error) {
+    console.error("Error fetching project member IDs for user:", error);
+    throw error;
+  }
+};
+
 module.exports = {
   addProject,
   getProjectListing,
@@ -358,4 +395,6 @@ module.exports = {
   leadDistribution,
   deleteProjects,
   editProject,
+  getAllProjectMemberIdsForUser,
+  getAllProjectMemberIdsForSrManager,
 };
