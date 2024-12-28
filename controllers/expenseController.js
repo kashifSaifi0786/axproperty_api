@@ -117,6 +117,14 @@ const addExpense = async (req, res) => {
       });
     }
     console.log("responsible user", responsibleUser.name);
+    const teamData = await User.findById(team);
+    if (!teamData) {
+      return res.status(404).json({
+        success: false,
+        message: "teamData user not found",
+      });
+    }
+    console.log("teamData", teamData);
 
     // VAT Calculations
     const vatAmount = (parsedExpenseAmount * parsedVatPercent) / 100;
@@ -158,7 +166,10 @@ const addExpense = async (req, res) => {
         _id: responsibleUser._id, // Save the ObjectId
         name: responsibleUser.name, // Save the name
       },
-      team,
+      team: {
+        _id: teamData._id,
+        name: teamData.name,
+      },
       remarks,
       receipt: uploadedReceipts,
       createdBy: req.user._id,

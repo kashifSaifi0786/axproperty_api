@@ -295,7 +295,6 @@ const postWebhook = async (req, res) => {
                   clientName,
                   clientEmail,
                   clientMobile,
-                  comments,
                   additionalQuestions,
                   whatsapp,
                   source,
