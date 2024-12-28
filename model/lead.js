@@ -40,6 +40,8 @@ const leadSchema = new mongoose.Schema(
       type: mongoose.Types.ObjectId,
       ref: "User",
     },
+    isSocial: { type: Boolean, default: false },
+    statusChangedAt: Date,
     assignedUsers: [
       {
         userId: {
