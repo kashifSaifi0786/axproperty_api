@@ -1,0 +1,173 @@
+const { default: mongoose } = require("mongoose");
+const Lead = require("../model/lead");
+const {
+  getAllProjectMemberIdsForUser,
+  getAllProjectMemberIdsForSrManager,
+} = require("./project");
+const { dayjs, paginationKeys } = require("../utils/commonMethod");
+const { commonGetLeadQuery } = require("../utils/commonQueries");
+const User = require("../model/user");
+const { supSubAdminArr } = require("../utils/common");
+const { userRoles, leadStatus } = require("../utils/menuItems");
+
+const getStatusHistory = async (req, res) => {
+  try {
+    let id = req.params.id;
+
+    const statusHistory = await Lead.aggregate([
+      { $match: { _id: new mongoose.Types.ObjectId(id) } }, // Match the specific lead
+      { $unwind: "$statusHistory" }, // Unwind the assignedUsers array
+      {
+        $lookup: {
+          from: "users", // Name of the User collection
+          localField: "statusHistory.userId", // Match userId in assignedUsers
+          foreignField: "_id", // Match the _id field in User collection
+          as: "userDetails", // Output array containing matched user details
+        },
+      },
+      { $unwind: "$userDetails" }, // Unwind userDetails to simplify the structure
+      {
+        $project: {
+          name: "$userDetails.name", // Include user name
+          role: "$userDetails.role", // Include user role
+          createdAt: "$statusHistory.createdAt", // Include assignedAt
+          from: "$statusHistory.from",
+          to: "$statusHistory.to",
+          commentFrom: "$statusHistory.commentFrom",
+          commentTo: "$statusHistory.commentTo",
+        },
+      },
+      { $sort: { createdAt: -1 } },
+    ]);
+
+    res.status(200).json({
+      success: true,
+      data: statusHistory,
+    });
+  } catch (err) {
+    console.error("get Notes History: ", err);
+    res.status(500).json("Internal server error");
+  }
+};
+
+const leadPoolList = async (req, res) => {
+  const page = parseInt(req.query.page) || 1;
+  const limit = parseInt(req.query.limit) || 10;
+  const pipeline = [];
+
+  const changedTimePeriod = dayjs().subtract(3, "day");
+  try {
+    if (![...supSubAdminArr, userRoles.sr_manager].includes(req.user.role)) {
+      const members = await getAllProjectMemberIdsForUser(req.user._id);
+      pipeline.push({
+        $match: {
+          assign: {
+            $in: members,
+          },
+        },
+      });
+    }
+
+    if (req.user.role === userRoles.sr_manager) {
+      const members = await getAllProjectMemberIdsForSrManager(req.user._id);
+
+      pipeline.push({
+        $match: {
+          assign: {
+            $in: members,
+          },
+        },
+      });
+    }
+
+    pipeline.push({
+      $match: {
+        status: leadStatus.assign,
+        $or: [{ leadgenId: { $exists: true } }, { isSocial: true }],
+      },
+    });
+
+    pipeline.push({
+      $match: {
+        updatedAt: {
+          $lt: changedTimePeriod.toDate(),
+        },
+      },
+    });
+
+    pipeline.push(...commonGetLeadQuery);
+
+    pipeline.push({
+      $project: {
+        name: 1,
+        source: 1,
+        clientName: 1,
+        self: 1,
+        status: 1,
+        type: 1,
+        createdAt: 1,
+        updatedAt: 1,
+        isSocial: 1,
+        assign: 1,
+      },
+    });
+
+    const aggregate = Lead.aggregate(pipeline);
+
+    const paginatedData = await Lead.aggregatePaginate(aggregate, {
+      page,
+      limit,
+      customLabels: paginationKeys(),
+    });
+    res.status(200).json(paginatedData);
+  } catch (err) {
+    console.error("get Lead Pool: ", err);
+    res.status(500).json("Internal server error");
+  }
+};
+
+const claimLead = async (req, res) => {
+  const message = "Claimed by Lead pool";
+  const dailyLimit = 2;
+
+  try {
+    const { id } = req.params;
+
+    const lead = await Lead.findById(id);
+
+    if (!lead) return res.status(404).json({ message: "Lead not found" });
+
+    const user = await User.findById(req.user._id).select(
+      "name email role dailyClaim"
+    );
+
+    if (!user) return res.status(404).json({ message: "User not found" });
+
+    const changedTimePeriod = dayjs().subtract(3, "day");
+    const lastUpdatedAt = dayjs(lead.updatedAt);
+
+    if (
+      lastUpdatedAt.isAfter(changedTimePeriod) ||
+      user.dailyClaim >= dailyLimit
+    )
+      return res.status(403).json("You are not allowed to claim this lead.");
+
+    user.dailyClaim++;
+
+    lead.assign = user._id;
+    lead.assignedUsers.push({
+      userId: user._id,
+      additional: message,
+    });
+
+    const result = await lead.save();
+    await user.save();
+
+    res.status(200).json({ data: lead, message: "Lead Claimed successfully" });
+  } catch (err) {
+    console.error("get Lead Pool: ", err);
+    res.status(500).json("Internal server error");
+  }
+};
+
+module.exports = { getStatusHistory, leadPoolList, claimLead };

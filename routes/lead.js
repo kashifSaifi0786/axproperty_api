@@ -54,37 +54,14 @@ const {
   statusObj,
   selfObj,
   userTypes,
+  leadStatus,
 } = require("../utils/menuItems");
-
-const commonGetLeadQuery = [
-  { $sort: { updatedAt: -1 } },
-  {
-    $lookup: {
-      from: "teams",
-      localField: "team",
-      foreignField: "_id",
-      as: "team",
-    },
-  },
-  {
-    $lookup: {
-      from: "users",
-      let: { assignId: "$assign" },
-      pipeline: [
-        { $match: { $expr: { $eq: ["$_id", "$$assignId"] } } },
-        { $project: { name: 1, role: 1 } },
-      ],
-      as: "assign",
-    },
-  },
-  { $unwind: { path: "$assign", preserveNullAndEmptyArrays: true } },
-  { $unwind: { path: "$team", preserveNullAndEmptyArrays: true } },
-  {
-    $project: {
-      callLogs: 0,
-    },
-  },
-];
+const {
+  getStatusHistory,
+  leadPoolList,
+  claimLead,
+} = require("../controllers/lead");
+const { commonGetLeadQuery } = require("../utils/commonQueries");
 
 router.post("/", verifyToken, async (req, res) => {
   let lead;
@@ -469,7 +446,7 @@ router.get("/", verifyToken, async (req, res) => {
         { header: "Whatsapp Link", key: "whatsapp", width: 30 },
         { header: "Status", key: "status", width: 30 },
         { header: "Self", key: "self", width: 30 },
-        { header: "Assigned", key: "assign", width: 30 },
+        { header: "Assigned", key: leadStatus.assign, width: 30 },
         { header: "Created At", key: "createdAt", width: 30 },
         { header: "Last Update", key: "updatedAt", width: 30 },
         // { header: "Team", key: "team", width: 30 },
@@ -623,7 +600,7 @@ async function assignLeads(assign, leads) {
       $set: {
         team,
         assign,
-        status: "assign",
+        status: leadStatus.assign,
         statusInfo: "",
       },
       $push: {
@@ -759,6 +736,7 @@ router.put("/leadUpdateById/:id", isSupAndSubAdmin, async (req, res) => {
 router.post("/statusUpdateById/:id", verifyToken, async (req, res) => {
   const connection = socket.connection();
   const participents = [];
+  let { status, comments } = req.body;
 
   try {
     const lead = await Lead.findById(req.params.id);
@@ -783,11 +761,28 @@ router.post("/statusUpdateById/:id", verifyToken, async (req, res) => {
       ],
     });
 
-    if (req.body.status) {
-      lead.status = req.body.status;
+    if (status && status !== lead.status) {
+      let from = lead.status;
+      let to = status;
+
+      lead.statusHistory = [
+        ...lead.statusHistory,
+        { from, to, userId: req.user._id },
+      ];
+      lead.status = to;
+      lead.statusChangedAt = dayjs().toDate();
     }
     lead.statusInfo = req.body.statusInfo;
-    lead.comments = req.body.comments;
+
+    if (comments && lead.comments !== comments) {
+      let commentFrom = lead.comments;
+
+      lead.statusHistory = [
+        ...lead.statusHistory,
+        { commentFrom, commentTo: comments, userId: req.user._id },
+      ];
+      lead.comments = comments;
+    }
 
     await lead.save();
 
@@ -899,7 +894,7 @@ router.post("/filterLeads", verifyToken, async (req, res) => {
       lead = await Lead.find({
         $and: match,
       })
-        .populate("assign", "name role")
+        .populate(leadStatus.assign, "name role")
         .populate("team")
         .sort({ updatedAt: -1 });
     } else if (req.user.role === "sr_manager") {
@@ -964,7 +959,7 @@ router.post("/filterLeads", verifyToken, async (req, res) => {
         $and: match,
       })
         .populate("team")
-        .populate("assign", "name role")
+        .populate(leadStatus.assign, "name role")
         .sort({ updatedAt: -1 });
     } else if (req.user.role === "manager") {
       let ids = [];
@@ -1000,7 +995,7 @@ router.post("/filterLeads", verifyToken, async (req, res) => {
         selfLeads = await Lead.find({
           $and: [{ self: true }, { assign: req.user._id }],
         })
-          .populate("assign", "name role")
+          .populate(leadStatus.assign, "name role")
           .sort({ updatedAt: -1 });
       }
 
@@ -1014,7 +1009,7 @@ router.post("/filterLeads", verifyToken, async (req, res) => {
         $and: [...match, { self: false }],
       })
         .populate("team")
-        .populate("assign", "name role")
+        .populate(leadStatus.assign, "name role")
         .sort({ updatedAt: -1 });
 
       const modified = nonSelfLeads.map((lead) => {
@@ -1052,7 +1047,7 @@ router.post("/filterLeads", verifyToken, async (req, res) => {
         selfLeads = await Lead.find({
           $and: [{ self: true }, { assign: req.user._id }],
         })
-          .populate("assign", "name role")
+          .populate(leadStatus.assign, "name role")
           .sort({ createdAt: -1 });
       }
 
@@ -1066,7 +1061,7 @@ router.post("/filterLeads", verifyToken, async (req, res) => {
         $and: [...match, { self: false }],
       })
         .populate("team")
-        .populate("assign", "name role")
+        .populate(leadStatus.assign, "name role")
         .sort({ createdAt: -1 });
 
       const modified = nonSelfLeads.map((lead) => {
@@ -1096,7 +1091,7 @@ router.post("/filterLeads", verifyToken, async (req, res) => {
         selfLeads = await Lead.find({
           $and: [...match, { self: true }, { assign: req.user._id }],
         })
-          .populate("assign", "name role")
+          .populate(leadStatus.assign, "name role")
           .sort({ updatedAt: -1 });
       }
 
@@ -1110,7 +1105,7 @@ router.post("/filterLeads", verifyToken, async (req, res) => {
         $and: [...match, { self: false }],
       })
         .populate("team")
-        .populate("assign", "name role")
+        .populate(leadStatus.assign, "name role")
         .sort({ updatedAt: -1 });
 
       const modified = nonSelfLeads.map((lead) => {
@@ -1128,7 +1123,7 @@ router.post("/filterLeads", verifyToken, async (req, res) => {
         $and: [...match, { assign: req.user._id }],
       })
         .populate("team")
-        .populate("assign", "name role")
+        .populate(leadStatus.assign, "name role")
         .sort({ createdAt: -1 });
     }
 
@@ -1161,7 +1156,7 @@ router.post("/updateCallLogById/:id", verifyToken, async (req, res) => {
 router.get("/getLeadById/:id", async (req, res) => {
   try {
     const lead = await Lead.findById(req.params.id)
-      .populate("assign", "name role")
+      .populate(leadStatus.assign, "name role")
       .populate("team");
 
     console.log(req.params);
@@ -1181,7 +1176,7 @@ router.post("/addNotes/:id", verifyToken, async (req, res) => {
     if (!note) return res.status(404).json("Please provide a note");
 
     const lead = await Lead.findById(req.params.id)
-      .populate("assign", "name role")
+      .populate(leadStatus.assign, "name role")
       .populate("team");
 
     if (!lead) return res.status(404).json("Lead not found");
@@ -1221,6 +1216,7 @@ router.get("/getAssignedHistory/:id", isAdminAndSrManager, async (req, res) => {
           name: "$userDetails.name", // Include user name
           role: "$userDetails.role", // Include user role
           assignedAt: "$assignedUsers.assignedAt", // Include assignedAt
+          additional: "$assignedUsers.additional",
         },
       },
       { $sort: { assignedAt: -1 } }, // Sort by assignedAt in ascending order (use -1 for descending)
@@ -1235,6 +1231,11 @@ router.get("/getAssignedHistory/:id", isAdminAndSrManager, async (req, res) => {
     res.status(500).json("Internal server error");
   }
 });
+
+router.get("/getStatusHistory/:id", isAdminAndSrManager, getStatusHistory);
+
+router.get("/leadPoolList", verifyToken, leadPoolList);
+router.post("/claimLead/:id", verifyToken, claimLead);
 
 // router.post("/add-invoice", isSupAndSubAdmin, addInvoice);
 

@@ -298,12 +298,15 @@ const postWebhook = async (req, res) => {
                   additionalQuestions,
                   whatsapp,
                   source,
-                  status: "assign",
+                  status: leadStatus.assign,
                 };
 
                 const newLead = new Lead(data);
 
-                await leadDistribution(newLead);
+                await leadDistribution(
+                  newLead,
+                  "Automatic Lead assigned by Meta."
+                );
 
                 console.log("saving data", newLead);
 
@@ -382,13 +385,12 @@ const getTikTokData = async (req, res) => {
         clientMobile,
         whatsapp,
         source,
-        status: "assign",
+        status: leadStatus.assign,
       };
 
       const newLead = new Lead(data);
 
-      await leadDistribution(newLead);
-
+      await leadDistribution(newLead, "Automatic Lead assigned by Tik Tok.");
       await newLead.save();
       console.log("Lead added from tiktok", newLead);
       // }

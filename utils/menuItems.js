@@ -19,6 +19,25 @@ const statusObj = {
   deal_cancelled: "Deal Cancelled",
 };
 
+const leadStatus = {
+  new: "new",
+  assign: "assign",
+  contacted: "contacted",
+  no_response: "no_response",
+  active_cold: "active_cold",
+  active_hot: "active_hot",
+  meeting_scheduled: "meeting_scheduled",
+  wrong_details: "wrong_details",
+  broker: "broker",
+  not_interested_buy_later: "not_interested_buy_later",
+  not_able_to_connect: "not_able_to_connect",
+  followUp_required: "followUp_required",
+  disqualified: "disqualified",
+  not_interested: "not_interested",
+  deal_booked: "deal_booked",
+  deal_cancelled: "deal_cancelled",
+};
+
 const selfObj = {
   true: "Yes",
   false: "No",
@@ -111,4 +130,5 @@ module.exports = {
   userStatus,
   leavePayTypes,
   userRoles,
+  leadStatus,
 };

@@ -40,13 +40,28 @@ const leadSchema = new mongoose.Schema(
       type: mongoose.Types.ObjectId,
       ref: "User",
     },
+    isSocial: { type: Boolean, default: false },
+    statusChangedAt: Date,
     assignedUsers: [
       {
         userId: {
           type: mongoose.Types.ObjectId,
           ref: "User",
         },
+        //additional message like, Assigned by meta
+        additional: String,
         assignedAt: { type: "date", default: Date.now },
+      },
+    ],
+    statusHistory: [
+      {
+        userId: mongoose.Schema.Types.ObjectId,
+        from: String,
+        to: String,
+        commentFrom: String,
+        commentTo: String,
+        additional: String,
+        createdAt: { type: Date, default: Date.now },
       },
     ],
   },
