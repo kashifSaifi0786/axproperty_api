@@ -6,6 +6,9 @@ const Lead = require("../model/lead");
 const { leadDistribution } = require("./project");
 const { parsePhoneNumber } = require("awesome-phonenumber");
 const config = require("../utils/config");
+const { default: Expo } = require("expo-server-sdk");
+const User = require("../model/user");
+const { leadStatus } = require("../utils/menuItems");
 
 // Parse incoming request bodies as JSON
 
@@ -220,6 +223,7 @@ function formatFBData(fieldData) {
 const postWebhook = async (req, res) => {
   const body = req.body;
   const source = "Meta";
+  const notificationTitle = "Lead from Meta";
 
   console.log("meta body:", req.body);
 
@@ -295,7 +299,6 @@ const postWebhook = async (req, res) => {
                   clientName,
                   clientEmail,
                   clientMobile,
-                  comments,
                   additionalQuestions,
                   whatsapp,
                   source,
@@ -309,9 +312,27 @@ const postWebhook = async (req, res) => {
                   "Automatic Lead assigned by Meta."
                 );
 
+                const message = `New Lead (${clientName}) assigned to you`;
+
                 console.log("saving data", newLead);
 
                 await newLead.save();
+
+                const user = await User.findById(newLead.assign).select(
+                  "name email deviceId"
+                );
+
+                //Notification
+                const expo = new Expo();
+                if (user.deviceId && Expo.isExpoPushToken(user.deviceId)) {
+                  expo.sendPushNotificationsAsync([
+                    {
+                      to: user.deviceId,
+                      title: notificationTitle,
+                      body: message,
+                    },
+                  ]);
+                }
               }
             }
           }
@@ -349,6 +370,8 @@ const formatData = (arr) => {
 
 const getTikTokData = async (req, res) => {
   const source = "TikTok";
+  const notificationTitle = "Lead from Tik Tok";
+
   try {
     console.log("body", req.body);
     // const data = JSON.parse(req.body || "{}");
@@ -393,6 +416,24 @@ const getTikTokData = async (req, res) => {
 
       await leadDistribution(newLead, "Automatic Lead assigned by Tik Tok.");
       await newLead.save();
+
+      const message = `New Lead (${clientName}) assigned to you`;
+
+      const user = await User.findById(newLead.assign).select(
+        "name email deviceId"
+      );
+
+      //Notification
+      const expo = new Expo();
+      if (user.deviceId && Expo.isExpoPushToken(user.deviceId)) {
+        expo.sendPushNotificationsAsync([
+          {
+            to: user.deviceId,
+            title: notificationTitle,
+            body: message,
+          },
+        ]);
+      }
       console.log("Lead added from tiktok", newLead);
       // }
     }
