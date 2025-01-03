@@ -53,7 +53,14 @@ const getStatusHistory = async (req, res) => {
 const leadPoolList = async (req, res) => {
   const page = parseInt(req.query.page) || 1;
   const limit = parseInt(req.query.limit) || 10;
+  const search = req.query.search;
   const pipeline = [];
+  const leadPoolStatuses = [
+    leadStatus.assign,
+    leadStatus.new,
+    leadStatus.no_response,
+    leadStatus.not_able_to_connect,
+  ];
 
   const changedTimePeriod = dayjs().subtract(3, "day");
   try {
@@ -82,7 +89,9 @@ const leadPoolList = async (req, res) => {
 
     pipeline.push({
       $match: {
-        status: leadStatus.assign,
+        status: {
+          $in: leadPoolStatuses,
+        },
         $or: [{ leadgenId: { $exists: true } }, { isSocial: true }],
       },
     });
@@ -94,6 +103,20 @@ const leadPoolList = async (req, res) => {
         },
       },
     });
+
+    if (search) {
+      const regex = { $regex: search, $options: "i" };
+      pipeline.push({
+        $match: {
+          $or: [
+            { name: regex },
+            { email: regex },
+            { source: regex },
+            { clientName: regex },
+          ],
+        },
+      });
+    }
 
     pipeline.push(...commonGetLeadQuery);
 

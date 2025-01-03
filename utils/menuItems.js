@@ -87,6 +87,12 @@ const paymentStatusObj = {
   not_received: "Not Received",
 };
 
+const paymentStatusKeys = {
+  pending: "pending",
+  received: "received",
+  not_received: "not_received",
+};
+
 const paymentModeObj = {
   cash: "Cash",
   cheque: "Cheque",
@@ -131,4 +137,5 @@ module.exports = {
   leavePayTypes,
   userRoles,
   leadStatus,
+  paymentStatusKeys,
 };
