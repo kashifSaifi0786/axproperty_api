@@ -56,6 +56,7 @@ const bookingSchema = new mongoose.Schema(
     commission: Number,
     commissionPerc: Number,
     netCommission: Number,
+    // Booking date
     date: Date,
     inputStatus: String,
     paymentStatus: String,
