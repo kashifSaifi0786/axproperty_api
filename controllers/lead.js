@@ -92,7 +92,7 @@ const leadPoolList = async (req, res) => {
         status: {
           $in: leadPoolStatuses,
         },
-        $or: [{ leadgenId: { $exists: true } }, { isSocial: true }],
+        // $or: [{ leadgenId: { $exists: true } }, { isSocial: true }],
       },
     });
 
