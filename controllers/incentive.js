@@ -84,8 +84,13 @@ const incentiveMoveToBooking = async (booking = null) => {
             movedBooking.revenue = agent.commission;
             bookings.push(movedBooking);
 
-            existingIncentive.isCalculated = false;
+            const totalRevenue = bookings.reduce(
+              (sum, booking) => sum + (booking.revenue || 0),
+              0
+            );
 
+            existingIncentive.isCalculated = false;
+            existingIncentive.total = totalRevenue;
             existingIncentive.bookings = bookings;
             existingIncentive.pendingBookings = pendingBookings;
           }
@@ -100,4 +105,28 @@ const incentiveMoveToBooking = async (booking = null) => {
   }
 };
 
-module.exports = { initialIncentive, incentiveMoveToBooking };
+const payIncentive = async (req, res) => {
+  try {
+    const id = req.params.id;
+
+    const incentive = await Incentive.findById(id);
+    if (!incentive) return res.status(404).json("Incentive not found");
+
+    const { total } = incentive;
+
+    const distribution = {};
+    distribution.userId = req.user._id;
+    distribution.amount = total;
+
+    incentive.distributions?.push(distribution);
+
+    await incentive.save();
+
+    res.status(200).json("Incentive payout successfully processed");
+  } catch (err) {
+    console.error("Pay Incentive:", err);
+    res.status(500).json("Internal server error");
+  }
+};
+
+module.exports = { initialIncentive, incentiveMoveToBooking, payIncentive };

@@ -18,6 +18,7 @@ const hrmsAttRouter = require("./routes/hrms/attendance");
 const hrmsDashboardRouter = require("./routes/hrms/dashboard");
 const projectRouter = require("./routes/project");
 const leadGen = require("./routes/leadAutomate");
+const incentiveRouter = require("./routes/incentive");
 const dailyUpdate = require("./dailyUpdate");
 const socket = require("./socket");
 
@@ -53,6 +54,7 @@ app.use("/api/developer", developerRouter);
 app.use("/api/dashboard", dashboardRouter);
 app.use("/api/project", projectRouter);
 app.use("/api/leadgen", leadGen);
+app.use("/api/incentive", incentiveRouter);
 app.use("/api/hrms/user", hrmsUserRouter);
 app.use("/api/hrms/leave", hrmsLeaveRouter);
 app.use("/api/hrms/att", hrmsAttRouter);
