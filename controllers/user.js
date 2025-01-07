@@ -38,9 +38,9 @@ async function getUsersForLeadPool(userId) {
         $project: {
           memberIds: {
             $setUnion: [
-              {
-                $cond: [{ $ifNull: ["$srManager", false] }, ["$srManager"], []],
-              },
+              // {
+              //   $cond: [{ $ifNull: ["$srManager", false] }, ["$srManager"], []],
+              // },
               { $cond: [{ $ifNull: ["$manager", false] }, ["$manager"], []] },
               {
                 $cond: [
