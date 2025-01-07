@@ -9,6 +9,8 @@ const { commonGetLeadQuery } = require("../utils/commonQueries");
 const User = require("../model/user");
 const { supSubAdminArr } = require("../utils/common");
 const { userRoles, leadStatus } = require("../utils/menuItems");
+const { getUsersForLeadPool } = require("./user");
+const { getTeamUsers } = require("./common");
 
 const getStatusHistory = async (req, res) => {
   try {
@@ -62,10 +64,13 @@ const leadPoolList = async (req, res) => {
     leadStatus.not_able_to_connect,
   ];
 
+  const self = false;
+
   const changedTimePeriod = dayjs().subtract(3, "day");
   try {
     if (![...supSubAdminArr, userRoles.sr_manager].includes(req.user.role)) {
-      const members = await getAllProjectMemberIdsForUser(req.user._id);
+      const members = await getUsersForLeadPool(req.user._id);
+      console.log(members);
       pipeline.push({
         $match: {
           assign: {
@@ -76,7 +81,7 @@ const leadPoolList = async (req, res) => {
     }
 
     if (req.user.role === userRoles.sr_manager) {
-      const members = await getAllProjectMemberIdsForSrManager(req.user._id);
+      const members = await getTeamUsers(req.user);
 
       pipeline.push({
         $match: {
@@ -92,6 +97,8 @@ const leadPoolList = async (req, res) => {
         status: {
           $in: leadPoolStatuses,
         },
+
+        self,
         // $or: [{ leadgenId: { $exists: true } }, { isSocial: true }],
       },
     });
