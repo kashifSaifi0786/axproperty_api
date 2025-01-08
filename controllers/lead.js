@@ -56,6 +56,7 @@ const leadPoolList = async (req, res) => {
   const page = parseInt(req.query.page) || 1;
   const limit = parseInt(req.query.limit) || 10;
   const search = req.query.search;
+  const type = "lead";
   const pipeline = [];
   const leadPoolStatuses = [
     leadStatus.assign,
@@ -99,6 +100,7 @@ const leadPoolList = async (req, res) => {
         },
 
         self,
+        type,
         // $or: [{ leadgenId: { $exists: true } }, { isSocial: true }],
       },
     });
