@@ -6,7 +6,8 @@ const Types = mongoose.Schema.Types;
 const incentiveSchema = new mongoose.Schema(
   {
     userId: { type: Types.ObjectId, required: true },
-    total: { type: Number, default: 0 },
+    totalRevenue: { type: Number, default: 0 },
+    totalIncentive: { type: Number, default: 0 },
     status: { type: String, default: "unpaid" },
     month: Number,
     year: Number,

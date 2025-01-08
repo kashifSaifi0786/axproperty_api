@@ -1,5 +1,6 @@
 const { dayjs } = require("../utils/commonMethod");
 const Incentive = require("../model/incentive");
+const { monthlyIncentiveSlab } = require("../utils/incentiveSlabs");
 
 const initialIncentive = async (booking = null) => {
   try {
@@ -62,8 +63,9 @@ const incentiveMoveToBooking = async (booking = null) => {
 
     await Promise.all(
       agents?.map(async (agent) => {
+        const userId = agent._id;
         const existingIncentive = await Incentive.findOne({
-          userId: agent._id,
+          userId,
           month,
           year,
         });
@@ -84,15 +86,33 @@ const incentiveMoveToBooking = async (booking = null) => {
             movedBooking.revenue = agent.commission;
             bookings.push(movedBooking);
 
-            const totalRevenue = bookings.reduce(
-              (sum, booking) => sum + (booking.revenue || 0),
-              0
-            );
+            // let totalRevenue = bookings.reduce(
+            //   (sum, booking) => sum + (booking.revenue || 0),
+            //   0
+            // );
 
-            existingIncentive.isCalculated = false;
-            existingIncentive.total = totalRevenue;
+            let totalRevenue = 0;
+
+            bookings = bookings.map((bk) => {
+              totalRevenue += bk.revenue;
+
+              return { ...bk, isCalculated: true };
+            });
+
+            //incentive calculation
+            const totalIncentive = await calculateMonthlyIncentive({
+              total: totalRevenue,
+              month,
+              year,
+              userId,
+            });
+
+            existingIncentive.totalRevenue = totalRevenue;
+            existingIncentive.totalIncentive = totalIncentive;
             existingIncentive.bookings = bookings;
             existingIncentive.pendingBookings = pendingBookings;
+            existingIncentive.isCalculated = true;
+            existingIncentive.status = "unpaid";
           }
 
           console.log("saving", existingIncentive);
@@ -129,4 +149,62 @@ const payIncentive = async (req, res) => {
   }
 };
 
-module.exports = { initialIncentive, incentiveMoveToBooking, payIncentive };
+const calculateMonthlyIncentive = async ({
+  total = 0,
+  userId,
+  month,
+  year,
+}) => {
+  if (!total) return 0;
+  let incentivePerc = 0;
+  let calculatedValue = 0;
+  let slabCount = 1;
+  let quat = 3;
+  let consistantForMonths = true;
+
+  const condition = (total, from, to) => total >= from && (!to || total < to);
+
+  const slab = monthlyIncentiveSlab.find((value) =>
+    condition(total, value.from, value.to)
+  );
+
+  if (!slab) return calculatedValue;
+  incentivePerc = slab.incentive;
+
+  const incentives = await Incentive.find({
+    userId,
+    month: { $lt: month },
+    year: { $lte: year },
+  })
+    .limit(11)
+    .sort({ year: -1, month: -1 });
+
+  for (const ict of incentives) {
+    if (condition(ict.totalRevenue, slab.from, slab.to)) {
+      slabCount++;
+    } else if (slabCount < quat) {
+      consistantForMonths = false;
+    }
+  }
+
+  if (slabCount === 12) {
+    incentivePerc += slab.annual;
+  }
+
+  if (consistantForMonths && slabCount === 3) {
+    incentivePerc += slab.quat;
+  }
+
+  calculatedValue = (total * incentivePerc) / 100;
+
+  //   console.log(incentives);
+
+  return calculatedValue;
+};
+
+module.exports = {
+  initialIncentive,
+  incentiveMoveToBooking,
+  payIncentive,
+  calculateMonthlyIncentive,
+};
