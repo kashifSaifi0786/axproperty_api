@@ -178,11 +178,11 @@ const claimLead = async (req, res) => {
     const changedTimePeriod = dayjs().subtract(3, "day");
     const lastUpdatedAt = dayjs(lead.updatedAt);
 
-    if (
-      lastUpdatedAt.isAfter(changedTimePeriod) ||
-      user.dailyClaim >= dailyLimit
-    )
+    if (lastUpdatedAt.isAfter(changedTimePeriod))
       return res.status(403).json("You are not allowed to claim this lead.");
+
+    if (user.dailyClaim >= dailyLimit)
+      return res.status(403).json("Your claim limit of 2 leads exceeds.");
 
     user.dailyClaim++;
 
