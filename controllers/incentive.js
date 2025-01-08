@@ -132,13 +132,18 @@ const payIncentive = async (req, res) => {
     const incentive = await Incentive.findById(id);
     if (!incentive) return res.status(404).json("Incentive not found");
 
-    const { total } = incentive;
+    const { totalIncentive, paidIncentive } = incentive;
+
+    let payingAmount = totalIncentive - paidIncentive;
 
     const distribution = {};
     distribution.userId = req.user._id;
-    distribution.amount = total;
+    distribution.amount = payingAmount;
 
     incentive.distributions?.push(distribution);
+    incentive.totalIncentive = totalIncentive;
+    incentive.paidIncentive = totalIncentive;
+    incentive.status = "paid";
 
     await incentive.save();
 
