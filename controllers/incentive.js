@@ -1,6 +1,7 @@
 const { dayjs, paginationKeys } = require("../utils/commonMethod");
 const Incentive = require("../model/incentive");
 const { monthlyIncentiveSlab } = require("../utils/incentiveSlabs");
+const { default: mongoose } = require("mongoose");
 
 const initialIncentive = async (booking = null) => {
   try {
@@ -226,7 +227,7 @@ const getIncentiveList = async (req, res) => {
           as: "user",
         },
       },
-      { $unwind: { path: "$assign", preserveNullAndEmptyArrays: true } }
+      { $unwind: { path: "$user", preserveNullAndEmptyArrays: true } }
     );
 
     pipeline.push({
@@ -264,8 +265,19 @@ const getIncentiveList = async (req, res) => {
 
 const getIncentiveDetails = async (req, res) => {
   try {
-    const id = req.params.id;
-    const incentive = await Incentive.find(id);
+    const id = new mongoose.Types.ObjectId(req.params.id);
+
+    const incentive = await Incentive.findById(id)
+      .populate("userId", "name email role")
+      .populate(
+        "bookings.bookingId",
+        "lead clientName clientEmail clientMobile"
+      )
+      .populate(
+        "pendingBookings.bookingId",
+        "lead clientName clientEmail clientMobile"
+      );
+
     if (!incentive) return res.status(404).json("Incentive not found");
 
     res.status(200).json(incentive);
