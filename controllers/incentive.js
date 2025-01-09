@@ -262,10 +262,24 @@ const getIncentiveList = async (req, res) => {
   }
 };
 
+const getIncentiveDetails = async (req, res) => {
+  try {
+    const id = req.params.id;
+    const incentive = await Incentive.find(id);
+    if (!incentive) return res.status(404).json("Incentive not found");
+
+    res.status(200).json(incentive);
+  } catch (err) {
+    console.error("Incentive Details:", err);
+    res.status(500).json("Internal server error");
+  }
+};
+
 module.exports = {
   initialIncentive,
   incentiveMoveToBooking,
   payIncentive,
   calculateMonthlyIncentive,
   getIncentiveList,
+  getIncentiveDetails,
 };
