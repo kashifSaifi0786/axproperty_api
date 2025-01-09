@@ -1246,16 +1246,8 @@ router.post(
 
       booking.agents = await populateAgentInfo(booking.agents, agentIds);
 
-      if (
-        paymentStatus !== booking.paymentStatus &&
-        booking.paymentStatus === paymentStatusKeys.received
-      ) {
-        console.log("move incentive");
-        await incentiveMoveToBooking(booking);
-      }
-
-      return;
-      await booking.save();
+      // return;
+      const result = await booking.save();
 
       if (connection) {
         connection.emit("Update Booking", {
