@@ -391,41 +391,6 @@ router.get("/", verifyToken, async (req, res) => {
       });
     }
 
-    // else {
-    //   const ids = await getTeamUsers(req.user);
-    //   ids.push(new mongoose.Types.ObjectId(req.user._id));
-
-    //   query = {
-    //     ...query,
-    //     ...{
-    //       $or: [
-    //         {
-    //           $and: [
-    //             { self: true },
-    //             { assign: new mongoose.Types.ObjectId(req.user._id) },
-    //           ],
-    //         },
-    //         {
-    //           $and: [{ self: false }, { assign: { $in: ids } }],
-    //         },
-    //       ],
-    //     },
-    //   };
-
-    //   lead = await Lead.aggregate([
-    //     { $match: query },
-    //     ...commonGetLeadQuery,
-    //     leadProjectQuery(req.user._id),
-    //   ]);
-    // }
-
-    // let aggregate = Lead.aggregate(pipeline);
-    // const data = await Lead.aggregatePaginate(aggregate, {
-    //   page,
-    //   limit,
-    //   pagination,
-    //   customLabels: paginationKeys(),
-    // });
     if (downloadExcel === "true") {
       let aggregate = Lead.aggregate(pipeline);
       const data = await Lead.aggregatePaginate(aggregate, {
@@ -438,7 +403,8 @@ router.get("/", verifyToken, async (req, res) => {
       const workbook = new exceljs.Workbook();
       const worksheet = workbook.addWorksheet("Leads");
       worksheet.columns = [
-        { header: "Source", key: "name", width: 30 },
+        { header: "Source", key: "source", width: 30 },
+        { header: "Project", key: "name", width: 30 },
         { header: "Client Name", key: "clientName", width: 30 },
         { header: "Client Mobile", key: "clientMobile", width: 30 },
         { header: "Client Email", key: "clientEmail", width: 30 },
@@ -483,6 +449,7 @@ router.get("/", verifyToken, async (req, res) => {
           // }`;
 
           worksheet.addRow({
+            source: doc.source,
             name: doc.name,
             clientName: doc.clientName,
             clientMobile: doc.clientMobile,
