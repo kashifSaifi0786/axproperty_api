@@ -271,11 +271,11 @@ const getIncentiveDetails = async (req, res) => {
       .populate("userId", "name email role")
       .populate(
         "bookings.bookingId",
-        "lead clientName clientEmail clientMobile"
+        "lead clientName clientEmail clientMobile projectName"
       )
       .populate(
         "pendingBookings.bookingId",
-        "lead clientName clientEmail clientMobile"
+        "lead clientName clientEmail clientMobile projectName"
       );
 
     if (!incentive) return res.status(404).json("Incentive not found");
