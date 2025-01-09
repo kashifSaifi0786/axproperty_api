@@ -1249,14 +1249,6 @@ router.post(
       // return;
       const result = await booking.save();
 
-      if (
-        paymentStatus !== booking.paymentStatus &&
-        booking.paymentStatus === paymentStatusKeys.received
-      ) {
-        console.log("move incentive");
-        await incentiveMoveToBooking(result);
-      }
-
       if (connection) {
         connection.emit("Update Booking", {
           actionBy: req.user._id,

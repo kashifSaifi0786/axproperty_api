@@ -1,4 +1,4 @@
-const { dayjs } = require("../utils/commonMethod");
+const { dayjs, paginationKeys } = require("../utils/commonMethod");
 const Incentive = require("../model/incentive");
 const { monthlyIncentiveSlab } = require("../utils/incentiveSlabs");
 
@@ -207,9 +207,65 @@ const calculateMonthlyIncentive = async ({
   return calculatedValue;
 };
 
+const getIncentiveList = async (req, res) => {
+  try {
+    const page = parseInt(req.query.page) || 1;
+    const limit = parseInt(req.query.limit) || 10;
+    const search = req.query.search;
+    const pipeline = [];
+
+    pipeline.push(
+      {
+        $lookup: {
+          from: "users",
+          let: { user: "$userId" },
+          pipeline: [
+            { $match: { $expr: { $eq: ["$_id", "$$user"] } } },
+            { $project: { name: 1, role: 1, lastName: 1 } },
+          ],
+          as: "user",
+        },
+      },
+      { $unwind: { path: "$assign", preserveNullAndEmptyArrays: true } }
+    );
+
+    pipeline.push({
+      $project: {
+        totalRevenue: 1,
+        totalIncentive: 1,
+        paidIncentive: 1,
+        status: 1,
+        month: 1,
+        year: 1,
+        createdAt: 1,
+        updatedAt: 1,
+        user: 1,
+      },
+    });
+    pipeline.push({
+      $sort: {
+        createdAt: -1,
+      },
+    });
+
+    const aggregate = Incentive.aggregate(pipeline);
+
+    const paginatedData = await Incentive.aggregatePaginate(aggregate, {
+      page,
+      limit,
+      customLabels: paginationKeys(),
+    });
+    res.status(200).json(paginatedData);
+  } catch (err) {
+    console.error("Incentive List:", err);
+    res.status(500).json("Internal server error");
+  }
+};
+
 module.exports = {
   initialIncentive,
   incentiveMoveToBooking,
   payIncentive,
   calculateMonthlyIncentive,
+  getIncentiveList,
 };
