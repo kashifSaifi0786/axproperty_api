@@ -1246,16 +1246,16 @@ router.post(
 
       booking.agents = await populateAgentInfo(booking.agents, agentIds);
 
+      // return;
+      const result = await booking.save();
+
       if (
         paymentStatus !== booking.paymentStatus &&
         booking.paymentStatus === paymentStatusKeys.received
       ) {
         console.log("move incentive");
-        await incentiveMoveToBooking(booking);
+        await incentiveMoveToBooking(result);
       }
-
-      return;
-      await booking.save();
 
       if (connection) {
         connection.emit("Update Booking", {
