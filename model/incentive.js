@@ -5,7 +5,7 @@ const Types = mongoose.Schema.Types;
 
 const incentiveSchema = new mongoose.Schema(
   {
-    userId: { type: Types.ObjectId, required: true },
+    userId: { type: Types.ObjectId, required: true, ref: "User" },
     totalRevenue: { type: Number, default: 0 },
     totalIncentive: { type: Number, default: 0 },
     paidIncentive: { type: Number, default: 0 },
@@ -14,13 +14,13 @@ const incentiveSchema = new mongoose.Schema(
     year: Number,
     pendingBookings: [
       {
-        bookingId: { type: Types.ObjectId },
+        bookingId: { type: Types.ObjectId, ref: "Booking" },
         revenue: Number,
       },
     ],
     bookings: [
       {
-        bookingId: { type: Types.ObjectId },
+        bookingId: { type: Types.ObjectId, ref: "Booking" },
         revenue: Number,
         // status: String,
         isCalculated: { type: Boolean, default: false },
