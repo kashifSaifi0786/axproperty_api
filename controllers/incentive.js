@@ -269,6 +269,7 @@ const getIncentiveDetails = async (req, res) => {
 
     const incentive = await Incentive.findById(id)
       .populate("userId", "name email role")
+      .populate("distributions.userId", "name email role")
       .populate(
         "bookings.bookingId",
         "lead clientName clientEmail clientMobile projectName"
