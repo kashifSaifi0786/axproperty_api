@@ -28,7 +28,7 @@ const incentiveSchema = new mongoose.Schema(
     ],
     distributions: [
       {
-        userId: { type: Types.ObjectId },
+        userId: { type: Types.ObjectId, ref: "User" },
         createdAt: { type: Date, default: Date.now },
         amount: Number,
       },
