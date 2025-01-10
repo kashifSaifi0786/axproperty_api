@@ -65,6 +65,7 @@ const leadPoolList = async (req, res) => {
     leadStatus.not_able_to_connect,
   ];
 
+  const leadPoolStartDate = dayjs.tz("2025-01-01");
   const self = false;
 
   const changedTimePeriod = dayjs().subtract(3, "day");
@@ -109,6 +110,9 @@ const leadPoolList = async (req, res) => {
       $match: {
         updatedAt: {
           $lt: changedTimePeriod.toDate(),
+        },
+        createdAt: {
+          $gte: leadPoolStartDate.toDate(),
         },
       },
     });
