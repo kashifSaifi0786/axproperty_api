@@ -10,6 +10,7 @@ const {
   verifyToken,
   isAdminAndSrManager,
   isSupAdmin,
+  isSupAndSubAdmin,
 } = require("../middleware/access");
 const cloudinary = require("cloudinary").v2;
 const mailService = require("../mailService");
@@ -50,6 +51,7 @@ const {
   initialIncentive,
   incentiveMoveToBooking,
 } = require("../controllers/incentive");
+const { updateBookingPayment } = require("../controllers/booking");
 
 router.post(
   "/",
@@ -2718,5 +2720,7 @@ router.post("/filterBookings", verifyToken, async (req, res) => {
     res.status(500).json("Internal server error");
   }
 });
+
+router.post("/updatePayment/:id", isSupAndSubAdmin, updateBookingPayment);
 
 module.exports = router;
