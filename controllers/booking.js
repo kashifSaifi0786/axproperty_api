@@ -39,4 +39,4 @@ const updateBookingPayment = async (req, res) => {
   }
 };
 
-module.exports = {};
+module.exports = { updateBookingPayment };
