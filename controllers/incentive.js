@@ -73,7 +73,7 @@ const incentiveMoveToBooking = async (booking = null) => {
 
         console.log("exists", existingIncentive);
         if (existingIncentive) {
-          const { pendingBookings, bookings } = existingIncentive;
+          let { pendingBookings, bookings } = existingIncentive;
 
           const index = pendingBookings.findIndex(
             (bk) => bk.bookingId?.toString() === booking?._id?.toString()
