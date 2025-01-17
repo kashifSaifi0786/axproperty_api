@@ -4,6 +4,7 @@ const { supSubAdminArr } = require("../utils/common");
 const { paginationKeys } = require("../utils/commonMethod");
 const { projectValidation } = require("../utils/validations");
 const User = require("../model/user");
+const Lead = require("../model/lead");
 const { userRoles } = require("../utils/menuItems");
 
 const addProject = async (req, res) => {
@@ -275,8 +276,29 @@ const leadDistribution = async (lead = {}, additionalMessage) => {
         project.lastAssignedIndex = 0;
       }
 
+      const existingLead = await Lead.findOne({ email: lead.email });
+
+      let assignedMember;
+      let additional = additionalMessage;
+      if (existingLead) {
+        const hr = await User.findOne({ email: "hr@axproperty.com" });
+        if (hr) {
+          assignedMember = hr._id;
+        } else {
+          assignedMember = members[project.lastAssignedIndex];
+
+          project.lastAssignedIndex =
+            (project.lastAssignedIndex + 1) % members.length;
+        }
+        additional = additional + "(Duplicate)";
+      } else {
+        assignedMember = members[project.lastAssignedIndex];
+
+        project.lastAssignedIndex =
+          (project.lastAssignedIndex + 1) % members.length;
+      }
+
       // Get the member to assign the lead to
-      const assignedMember = members[project.lastAssignedIndex];
 
       // Update the lead document to set the assigned member
       lead.assign = assignedMember;
@@ -285,14 +307,14 @@ const leadDistribution = async (lead = {}, additionalMessage) => {
       lead.isSocial = true;
       lead.assignedUsers?.push({
         userId: assignedMember,
-        additional: additionalMessage,
+        additional: additional,
       });
 
       project.leads.push(lead._id);
 
       // Update the last assigned  to the next member in a cyclic manner
-      project.lastAssignedIndex =
-        (project.lastAssignedIndex + 1) % members.length;
+      // project.lastAssignedIndex =
+      //   (project.lastAssignedIndex + 1) % members.length;
       await project.save();
 
       console.log(
