@@ -277,7 +277,7 @@ const leadDistribution = async (lead = {}, additionalMessage) => {
       }
 
       const existingLead = await Lead.findOne({
-        clientEmail: lead.clientEmail,
+        clientMobile: lead.clientMobile,
       });
 
       let assignedMember;
