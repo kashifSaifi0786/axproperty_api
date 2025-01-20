@@ -21,7 +21,7 @@ const bookingSchema = new mongoose.Schema(
     },
 
     projectName: String,
-    unit: Number,
+    unit: String,
     areaSQFT: Number,
     total: Number,
     propertyDetails: String,

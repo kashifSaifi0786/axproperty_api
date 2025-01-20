@@ -22,16 +22,27 @@ async function getUsersForLeadPool(userId) {
   try {
     const user = new mongoose.Types.ObjectId(userId); // Convert userId to ObjectId
 
+    const usersTeam = await team.findOne({
+      $or: [
+        { srManager: user },
+        { manager: user },
+        { assistantManager: user },
+        { teamLead: user },
+        { agents: { $in: [user] } },
+      ],
+    });
+
     const pipeline = [
       {
         $match: {
-          $or: [
-            { srManager: user },
-            { manager: user },
-            { assistantManager: user },
-            { teamLead: user },
-            { agents: { $in: [user] } },
-          ],
+          // $or: [
+          //   { srManager: user },
+          //   { manager: user },
+          //   { assistantManager: user },
+          //   { teamLead: user },
+          //   { agents: { $in: [user] } },
+          // ],
+          manager: team ? team.manager : user,
         },
       },
       {
