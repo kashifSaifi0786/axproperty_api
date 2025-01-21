@@ -49,6 +49,10 @@ const leadSchema = new mongoose.Schema(
           ref: "User",
         },
         //additional message like, Assigned by meta
+        assignBy: {
+          type: mongoose.Types.ObjectId,
+          ref: "User",
+        },
         additional: String,
         assignedAt: { type: "date", default: Date.now },
       },
