@@ -531,7 +531,7 @@ router.put("/leadAssignById", verifyToken, async (req, res) => {
     if (!user) return res.status(404).json("User not found");
 
     if (req.user.role === "sup_admin" || req.user.role === "sub_admin") {
-      await assignLeads(user._id, leads);
+      await assignLeads(user._id, leads, req.user._id);
     } else {
       const canAssignData = await checkInTeam(req.user, user._id);
       if (!canAssignData.length > 0) {
@@ -539,7 +539,7 @@ router.put("/leadAssignById", verifyToken, async (req, res) => {
           .status(401)
           .json("You can only assign leads to users in the same team.");
       }
-      await assignLeads(user._id, leads);
+      await assignLeads(user._id, leads, req.user._id);
     }
 
     res.status(200).json("Leads assigned successfully");
@@ -549,7 +549,7 @@ router.put("/leadAssignById", verifyToken, async (req, res) => {
   }
 });
 
-async function assignLeads(assign, leads) {
+async function assignLeads(assign, leads, assignBy) {
   const team = await Team.findOne({
     $or: [
       { srManager: assign },
@@ -573,6 +573,7 @@ async function assignLeads(assign, leads) {
       $push: {
         assignedUsers: {
           userId: assign,
+          assignBy,
         },
       },
     }
@@ -1177,13 +1178,26 @@ router.get("/getAssignedHistory/:id", isAdminAndSrManager, async (req, res) => {
           as: "userDetails", // Output array containing matched user details
         },
       },
+      {
+        $lookup: {
+          from: "users", // Name of the User collection
+          localField: "assignedUsers.assignBy", // Match userId in assignedUsers
+          foreignField: "_id", // Match the _id field in User collection
+          as: "assignByDetails", // Output array containing matched user details
+        },
+      },
       { $unwind: "$userDetails" }, // Unwind userDetails to simplify the structure
+      {
+        $unwind: { path: "$assignByDetails", preserveNullAndEmptyArrays: true },
+      },
       {
         $project: {
           name: "$userDetails.name", // Include user name
           role: "$userDetails.role", // Include user role
           assignedAt: "$assignedUsers.assignedAt", // Include assignedAt
           additional: "$assignedUsers.additional",
+          assignByName: "$assignByDetails.name",
+          assignByRole: "$assignByDetails.role",
         },
       },
       { $sort: { assignedAt: -1 } }, // Sort by assignedAt in ascending order (use -1 for descending)
