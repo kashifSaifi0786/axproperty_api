@@ -1,4 +1,5 @@
-const team = require("../model/team");
+// const team = require("../model/team");
+const Team = require("../model/team");
 const User = require("../model/user");
 const mongoose = require("mongoose");
 const resetLeadClaimLimit = async () => {
@@ -22,7 +23,7 @@ async function getUsersForLeadPool(userId) {
   try {
     const user = new mongoose.Types.ObjectId(userId); // Convert userId to ObjectId
 
-    const usersTeam = await team.findOne({
+    const usersTeam = await Team.findOne({
       $or: [
         { srManager: user },
         { manager: user },
@@ -32,6 +33,7 @@ async function getUsersForLeadPool(userId) {
       ],
     });
 
+    console.log(usersTeam);
     const pipeline = [
       {
         $match: {
@@ -42,7 +44,7 @@ async function getUsersForLeadPool(userId) {
           //   { teamLead: user },
           //   { agents: { $in: [user] } },
           // ],
-          manager: team ? team.manager : user,
+          manager: usersTeam ? usersTeam.manager : user,
         },
       },
       {
@@ -83,7 +85,7 @@ async function getUsersForLeadPool(userId) {
       },
     ];
 
-    const result = await team.aggregate(pipeline).exec();
+    const result = await Team.aggregate(pipeline).exec();
 
     if (result.length > 0) {
       const resultIds = result[0].uniqueIds;
