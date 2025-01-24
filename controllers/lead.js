@@ -72,7 +72,7 @@ const leadPoolList = async (req, res) => {
   try {
     if (![...supSubAdminArr, userRoles.sr_manager].includes(req.user.role)) {
       const members = await getUsersForLeadPool(req.user._id);
-      console.log(members);
+      console.log("lead pool members", members);
       pipeline.push({
         $match: {
           assign: {
