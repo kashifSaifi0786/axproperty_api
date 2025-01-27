@@ -392,7 +392,8 @@ router.get("/", verifyToken, async (req, res) => {
     }
 
     if (downloadExcel === "true") {
-      let aggregate = Lead.aggregate(pipeline);
+      let aggregate = Lead.aggregate(pipeline).allowDiskUse(true);
+
       const data = await Lead.aggregatePaginate(aggregate, {
         page,
         limit,
@@ -480,13 +481,14 @@ router.get("/", verifyToken, async (req, res) => {
         res.end();
       });
     } else {
-      let aggregate = Lead.aggregate(pipeline);
+      let aggregate = Lead.aggregate(pipeline).allowDiskUse(true);
 
       const paginatedData = await Lead.aggregatePaginate(aggregate, {
         page,
         limit,
         pagination,
         customLabels: paginationKeys(),
+        allowDiskUse: true,
       });
       res.status(200).json(paginatedData);
     }

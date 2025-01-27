@@ -72,6 +72,7 @@ const leadSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+leadSchema.index({ updatedAt: -1 });
 leadSchema.plugin(aggregatePaginate);
 
 module.exports = mongoose.model("Lead", leadSchema);
