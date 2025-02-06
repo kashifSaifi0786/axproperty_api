@@ -71,6 +71,15 @@ const meetingStatus = {
   reschedule: "Meeting Rescheduled",
 };
 
+// const bookingEntryStatusObj = {
+//   reject_timeout: "Rejected Time Out",
+//   awaiting_documents: "Awaiting Deposit Documents",
+//   executed: "Executed",
+//   awaiting_token_payment: "Awaiting token Payment",
+//   buyer_confirmation: "Buyer Confirmation",
+//   spa_signed: "SPA signed by both parties",
+//   rejected: "Rejected",
+// };
 const bookingEntryStatusObj = {
   reject_timeout: "Rejected Time Out",
   awaiting_documents: "Awaiting Deposit Documents",
@@ -79,8 +88,11 @@ const bookingEntryStatusObj = {
   buyer_confirmation: "Buyer Confirmation",
   spa_signed: "SPA signed by both parties",
   rejected: "Rejected",
+  deal_cancelled: "Deal Cancelled",
+  eoi_picked: "EOI Picked",
+  partial_dp_complete: "Partial DP Completeted",
+  "204complete_spa_pending": "20% + 4% Complete SPA Pending",
 };
-
 const paymentStatusObj = {
   pending: "Pending",
   received: "Received",
