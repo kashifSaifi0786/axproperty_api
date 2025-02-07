@@ -38,7 +38,38 @@ const bookingQuery = (user, ids) => {
   };
 };
 
+const commonGetLeadQuery = [
+  { $sort: { updatedAt: -1 } },
+  {
+    $lookup: {
+      from: "teams",
+      localField: "team",
+      foreignField: "_id",
+      as: "team",
+    },
+  },
+  {
+    $lookup: {
+      from: "users",
+      let: { assignId: "$assign" },
+      pipeline: [
+        { $match: { $expr: { $eq: ["$_id", "$$assignId"] } } },
+        { $project: { name: 1, role: 1 } },
+      ],
+      as: "assign",
+    },
+  },
+  { $unwind: { path: "$assign", preserveNullAndEmptyArrays: true } },
+  { $unwind: { path: "$team", preserveNullAndEmptyArrays: true } },
+  {
+    $project: {
+      callLogs: 0,
+    },
+  },
+];
+
 module.exports = {
   meetingsQuery,
   bookingQuery,
+  commonGetLeadQuery,
 };

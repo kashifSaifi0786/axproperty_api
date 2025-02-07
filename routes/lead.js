@@ -9,6 +9,7 @@ const {
   verifyToken,
   isSupAndSubAdmin,
   isSupAdmin,
+  isAdminAndSrManager,
 } = require("../middleware/access");
 const mailService = require("../mailService");
 const mongoose = require("mongoose");
@@ -53,37 +54,14 @@ const {
   statusObj,
   selfObj,
   userTypes,
+  leadStatus,
 } = require("../utils/menuItems");
-
-const commonGetLeadQuery = [
-  { $sort: { updatedAt: -1 } },
-  {
-    $lookup: {
-      from: "teams",
-      localField: "team",
-      foreignField: "_id",
-      as: "team",
-    },
-  },
-  {
-    $lookup: {
-      from: "users",
-      let: { assignId: "$assign" },
-      pipeline: [
-        { $match: { $expr: { $eq: ["$_id", "$$assignId"] } } },
-        { $project: { name: 1, role: 1 } },
-      ],
-      as: "assign",
-    },
-  },
-  { $unwind: { path: "$assign", preserveNullAndEmptyArrays: true } },
-  { $unwind: { path: "$team", preserveNullAndEmptyArrays: true } },
-  {
-    $project: {
-      callLogs: 0,
-    },
-  },
-];
+const {
+  getStatusHistory,
+  leadPoolList,
+  claimLead,
+} = require("../controllers/lead");
+const { commonGetLeadQuery } = require("../utils/commonQueries");
 
 router.post("/", verifyToken, async (req, res) => {
   let lead;
@@ -125,6 +103,7 @@ router.post("/", verifyToken, async (req, res) => {
             team: team._id,
             assign,
             status: "new",
+            assignedUsers: [{ userId: assign }],
           }))
         );
       } else {
@@ -133,6 +112,7 @@ router.post("/", verifyToken, async (req, res) => {
           team: team._id,
           assign,
           status: "new",
+          assignedUsers: [{ userId: assign }],
         });
       }
     }
@@ -143,12 +123,16 @@ router.post("/", verifyToken, async (req, res) => {
       if (data instanceof Array) {
         return res.status(403).json("You are not allowed to do that.");
       } else {
-        lead = await Lead.create({
+        let leadData = {
           ...data,
           status: "new",
           assign: req.user._id,
           self: true,
-        });
+        };
+        leadData.assignedUsers = [];
+        leadData.assignedUsers.push({ userId: req.user._id });
+
+        lead = await Lead.create(leadData);
       }
     }
 
@@ -407,43 +391,9 @@ router.get("/", verifyToken, async (req, res) => {
       });
     }
 
-    // else {
-    //   const ids = await getTeamUsers(req.user);
-    //   ids.push(new mongoose.Types.ObjectId(req.user._id));
-
-    //   query = {
-    //     ...query,
-    //     ...{
-    //       $or: [
-    //         {
-    //           $and: [
-    //             { self: true },
-    //             { assign: new mongoose.Types.ObjectId(req.user._id) },
-    //           ],
-    //         },
-    //         {
-    //           $and: [{ self: false }, { assign: { $in: ids } }],
-    //         },
-    //       ],
-    //     },
-    //   };
-
-    //   lead = await Lead.aggregate([
-    //     { $match: query },
-    //     ...commonGetLeadQuery,
-    //     leadProjectQuery(req.user._id),
-    //   ]);
-    // }
-
-    // let aggregate = Lead.aggregate(pipeline);
-    // const data = await Lead.aggregatePaginate(aggregate, {
-    //   page,
-    //   limit,
-    //   pagination,
-    //   customLabels: paginationKeys(),
-    // });
     if (downloadExcel === "true") {
-      let aggregate = Lead.aggregate(pipeline);
+      let aggregate = Lead.aggregate(pipeline).allowDiskUse(true);
+
       const data = await Lead.aggregatePaginate(aggregate, {
         page,
         limit,
@@ -454,7 +404,8 @@ router.get("/", verifyToken, async (req, res) => {
       const workbook = new exceljs.Workbook();
       const worksheet = workbook.addWorksheet("Leads");
       worksheet.columns = [
-        { header: "Source", key: "name", width: 30 },
+        { header: "Source", key: "source", width: 30 },
+        { header: "Project", key: "name", width: 30 },
         { header: "Client Name", key: "clientName", width: 30 },
         { header: "Client Mobile", key: "clientMobile", width: 30 },
         { header: "Client Email", key: "clientEmail", width: 30 },
@@ -462,7 +413,7 @@ router.get("/", verifyToken, async (req, res) => {
         { header: "Whatsapp Link", key: "whatsapp", width: 30 },
         { header: "Status", key: "status", width: 30 },
         { header: "Self", key: "self", width: 30 },
-        { header: "Assigned", key: "assign", width: 30 },
+        { header: "Assigned", key: leadStatus.assign, width: 30 },
         { header: "Created At", key: "createdAt", width: 30 },
         { header: "Last Update", key: "updatedAt", width: 30 },
         // { header: "Team", key: "team", width: 30 },
@@ -499,6 +450,7 @@ router.get("/", verifyToken, async (req, res) => {
           // }`;
 
           worksheet.addRow({
+            source: doc.source,
             name: doc.name,
             clientName: doc.clientName,
             clientMobile: doc.clientMobile,
@@ -529,13 +481,14 @@ router.get("/", verifyToken, async (req, res) => {
         res.end();
       });
     } else {
-      let aggregate = Lead.aggregate(pipeline);
+      let aggregate = Lead.aggregate(pipeline).allowDiskUse(true);
 
       const paginatedData = await Lead.aggregatePaginate(aggregate, {
         page,
         limit,
         pagination,
         customLabels: paginationKeys(),
+        allowDiskUse: true,
       });
       res.status(200).json(paginatedData);
     }
@@ -580,7 +533,7 @@ router.put("/leadAssignById", verifyToken, async (req, res) => {
     if (!user) return res.status(404).json("User not found");
 
     if (req.user.role === "sup_admin" || req.user.role === "sub_admin") {
-      await assignLeads(user._id, leads);
+      await assignLeads(user._id, leads, req.user._id);
     } else {
       const canAssignData = await checkInTeam(req.user, user._id);
       if (!canAssignData.length > 0) {
@@ -588,7 +541,7 @@ router.put("/leadAssignById", verifyToken, async (req, res) => {
           .status(401)
           .json("You can only assign leads to users in the same team.");
       }
-      await assignLeads(user._id, leads);
+      await assignLeads(user._id, leads, req.user._id);
     }
 
     res.status(200).json("Leads assigned successfully");
@@ -598,7 +551,7 @@ router.put("/leadAssignById", verifyToken, async (req, res) => {
   }
 });
 
-async function assignLeads(assign, leads) {
+async function assignLeads(assign, leads, assignBy) {
   const team = await Team.findOne({
     $or: [
       { srManager: assign },
@@ -612,7 +565,20 @@ async function assignLeads(assign, leads) {
 
   await Lead.updateMany(
     { _id: { $in: leads } },
-    { $set: { team, assign, status: "assign", statusInfo: "" } }
+    {
+      $set: {
+        team,
+        assign,
+        status: leadStatus.assign,
+        statusInfo: "",
+      },
+      $push: {
+        assignedUsers: {
+          userId: assign,
+          assignBy,
+        },
+      },
+    }
   );
 
   const lds = await Lead.find({ _id: { $in: leads } });
@@ -740,6 +706,7 @@ router.put("/leadUpdateById/:id", isSupAndSubAdmin, async (req, res) => {
 router.post("/statusUpdateById/:id", verifyToken, async (req, res) => {
   const connection = socket.connection();
   const participents = [];
+  let { status, comments } = req.body;
 
   try {
     const lead = await Lead.findById(req.params.id);
@@ -764,11 +731,28 @@ router.post("/statusUpdateById/:id", verifyToken, async (req, res) => {
       ],
     });
 
-    if (req.body.status) {
-      lead.status = req.body.status;
+    if (status && status !== lead.status) {
+      let from = lead.status;
+      let to = status;
+
+      lead.statusHistory = [
+        ...lead.statusHistory,
+        { from, to, userId: req.user._id },
+      ];
+      lead.status = to;
+      lead.statusChangedAt = dayjs().toDate();
     }
     lead.statusInfo = req.body.statusInfo;
-    lead.comments = req.body.comments;
+
+    if (comments && lead.comments !== comments) {
+      let commentFrom = lead.comments;
+
+      lead.statusHistory = [
+        ...lead.statusHistory,
+        { commentFrom, commentTo: comments, userId: req.user._id },
+      ];
+      lead.comments = comments;
+    }
 
     await lead.save();
 
@@ -880,7 +864,7 @@ router.post("/filterLeads", verifyToken, async (req, res) => {
       lead = await Lead.find({
         $and: match,
       })
-        .populate("assign", "name role")
+        .populate(leadStatus.assign, "name role")
         .populate("team")
         .sort({ updatedAt: -1 });
     } else if (req.user.role === "sr_manager") {
@@ -945,7 +929,7 @@ router.post("/filterLeads", verifyToken, async (req, res) => {
         $and: match,
       })
         .populate("team")
-        .populate("assign", "name role")
+        .populate(leadStatus.assign, "name role")
         .sort({ updatedAt: -1 });
     } else if (req.user.role === "manager") {
       let ids = [];
@@ -981,7 +965,7 @@ router.post("/filterLeads", verifyToken, async (req, res) => {
         selfLeads = await Lead.find({
           $and: [{ self: true }, { assign: req.user._id }],
         })
-          .populate("assign", "name role")
+          .populate(leadStatus.assign, "name role")
           .sort({ updatedAt: -1 });
       }
 
@@ -995,7 +979,7 @@ router.post("/filterLeads", verifyToken, async (req, res) => {
         $and: [...match, { self: false }],
       })
         .populate("team")
-        .populate("assign", "name role")
+        .populate(leadStatus.assign, "name role")
         .sort({ updatedAt: -1 });
 
       const modified = nonSelfLeads.map((lead) => {
@@ -1033,7 +1017,7 @@ router.post("/filterLeads", verifyToken, async (req, res) => {
         selfLeads = await Lead.find({
           $and: [{ self: true }, { assign: req.user._id }],
         })
-          .populate("assign", "name role")
+          .populate(leadStatus.assign, "name role")
           .sort({ createdAt: -1 });
       }
 
@@ -1047,7 +1031,7 @@ router.post("/filterLeads", verifyToken, async (req, res) => {
         $and: [...match, { self: false }],
       })
         .populate("team")
-        .populate("assign", "name role")
+        .populate(leadStatus.assign, "name role")
         .sort({ createdAt: -1 });
 
       const modified = nonSelfLeads.map((lead) => {
@@ -1077,7 +1061,7 @@ router.post("/filterLeads", verifyToken, async (req, res) => {
         selfLeads = await Lead.find({
           $and: [...match, { self: true }, { assign: req.user._id }],
         })
-          .populate("assign", "name role")
+          .populate(leadStatus.assign, "name role")
           .sort({ updatedAt: -1 });
       }
 
@@ -1091,7 +1075,7 @@ router.post("/filterLeads", verifyToken, async (req, res) => {
         $and: [...match, { self: false }],
       })
         .populate("team")
-        .populate("assign", "name role")
+        .populate(leadStatus.assign, "name role")
         .sort({ updatedAt: -1 });
 
       const modified = nonSelfLeads.map((lead) => {
@@ -1109,7 +1093,7 @@ router.post("/filterLeads", verifyToken, async (req, res) => {
         $and: [...match, { assign: req.user._id }],
       })
         .populate("team")
-        .populate("assign", "name role")
+        .populate(leadStatus.assign, "name role")
         .sort({ createdAt: -1 });
     }
 
@@ -1142,7 +1126,7 @@ router.post("/updateCallLogById/:id", verifyToken, async (req, res) => {
 router.get("/getLeadById/:id", async (req, res) => {
   try {
     const lead = await Lead.findById(req.params.id)
-      .populate("assign", "name role")
+      .populate(leadStatus.assign, "name role")
       .populate("team");
 
     console.log(req.params);
@@ -1162,7 +1146,7 @@ router.post("/addNotes/:id", verifyToken, async (req, res) => {
     if (!note) return res.status(404).json("Please provide a note");
 
     const lead = await Lead.findById(req.params.id)
-      .populate("assign", "name role")
+      .populate(leadStatus.assign, "name role")
       .populate("team");
 
     if (!lead) return res.status(404).json("Lead not found");
@@ -1181,6 +1165,60 @@ router.post("/addNotes/:id", verifyToken, async (req, res) => {
     res.status(500).json("Internal server error");
   }
 });
+
+router.get("/getAssignedHistory/:id", isAdminAndSrManager, async (req, res) => {
+  try {
+    const id = req.params.id;
+    const assignedUsersHistory = await Lead.aggregate([
+      { $match: { _id: new mongoose.Types.ObjectId(id) } }, // Match the specific lead
+      { $unwind: "$assignedUsers" }, // Unwind the assignedUsers array
+      {
+        $lookup: {
+          from: "users", // Name of the User collection
+          localField: "assignedUsers.userId", // Match userId in assignedUsers
+          foreignField: "_id", // Match the _id field in User collection
+          as: "userDetails", // Output array containing matched user details
+        },
+      },
+      {
+        $lookup: {
+          from: "users", // Name of the User collection
+          localField: "assignedUsers.assignBy", // Match userId in assignedUsers
+          foreignField: "_id", // Match the _id field in User collection
+          as: "assignByDetails", // Output array containing matched user details
+        },
+      },
+      { $unwind: "$userDetails" }, // Unwind userDetails to simplify the structure
+      {
+        $unwind: { path: "$assignByDetails", preserveNullAndEmptyArrays: true },
+      },
+      {
+        $project: {
+          name: "$userDetails.name", // Include user name
+          role: "$userDetails.role", // Include user role
+          assignedAt: "$assignedUsers.assignedAt", // Include assignedAt
+          additional: "$assignedUsers.additional",
+          assignByName: "$assignByDetails.name",
+          assignByRole: "$assignByDetails.role",
+        },
+      },
+      { $sort: { assignedAt: -1 } }, // Sort by assignedAt in ascending order (use -1 for descending)
+    ]);
+
+    res.status(200).json({
+      success: true,
+      data: assignedUsersHistory,
+    });
+  } catch (err) {
+    console.error("Error Add Notes:", err);
+    res.status(500).json("Internal server error");
+  }
+});
+
+router.get("/getStatusHistory/:id", isAdminAndSrManager, getStatusHistory);
+
+router.get("/leadPoolList", verifyToken, leadPoolList);
+router.post("/claimLead/:id", verifyToken, claimLead);
 
 // router.post("/add-invoice", isSupAndSubAdmin, addInvoice);
 

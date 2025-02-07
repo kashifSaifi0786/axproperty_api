@@ -91,6 +91,8 @@ const userSchema = new mongoose.Schema(
     addedFrom: { type: String, enum: ["crms", "hrms"], default: "crms" },
     linkDate: Date,
     isEditable: [String],
+    dailyClaim: { type: Number, default: 0 }, // Daily Lead claim limit, resets daily
+
     totalLeaves: { type: Number, default: 0 },
     usedLeaves: { type: Number, default: 0 },
 

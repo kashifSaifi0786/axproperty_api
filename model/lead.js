@@ -12,6 +12,7 @@ const leadSchema = new mongoose.Schema(
     status: { type: "string", default: "new" },
     statusInfo: { type: "string" },
     comments: { type: "string" },
+    additionalQuestions: String,
     notes: [
       {
         note: String,
@@ -39,10 +40,39 @@ const leadSchema = new mongoose.Schema(
       type: mongoose.Types.ObjectId,
       ref: "User",
     },
+    isSocial: { type: Boolean, default: false },
+    statusChangedAt: Date,
+    assignedUsers: [
+      {
+        userId: {
+          type: mongoose.Types.ObjectId,
+          ref: "User",
+        },
+        //additional message like, Assigned by meta
+        assignBy: {
+          type: mongoose.Types.ObjectId,
+          ref: "User",
+        },
+        additional: String,
+        assignedAt: { type: "date", default: Date.now },
+      },
+    ],
+    statusHistory: [
+      {
+        userId: mongoose.Schema.Types.ObjectId,
+        from: String,
+        to: String,
+        commentFrom: String,
+        commentTo: String,
+        additional: String,
+        createdAt: { type: Date, default: Date.now },
+      },
+    ],
   },
   { timestamps: true }
 );
 
+leadSchema.index({ updatedAt: -1 });
 leadSchema.plugin(aggregatePaginate);
 
 module.exports = mongoose.model("Lead", leadSchema);
