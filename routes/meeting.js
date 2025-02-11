@@ -30,6 +30,7 @@ const { getTeamUsers } = require("../controllers/common");
 const { meetingsQuery } = require("../utils/commonQueries");
 const { meetingStatus, selfObj, userTypes } = require("../utils/menuItems");
 const exceljs = require("exceljs");
+const lead = require("../model/lead");
 
 router.post("/", verifyToken, async (req, res) => {
   const connection = socket.connection();
@@ -1634,6 +1635,49 @@ router.get("/getTodaysMeetings", verifyToken, async (req, res) => {
   } catch (err) {
     console.log(err);
     res.status(500).json("Internal server error");
+  }
+});
+
+// get all latest meeting
+router.get("/getLatestMeetings/:leadId", verifyToken, async (req, res) => {
+  let { leadId } = req.params;
+  console.log("leadId", leadId);
+  if (!mongoose.Types.ObjectId.isValid(leadId)) {
+    return res.status(400).json({ message: "Invalid lead ID" });
+  }
+  const leadObjectId = new mongoose.Types.ObjectId(leadId);
+
+  try {
+    const aggPipeline = [
+      { $match: { lead: leadObjectId } },
+      {
+        $project: {
+          lead: 1,
+          latestMeeting: { $arrayElemAt: ["$meetings", -1] },
+        },
+      },
+    ];
+    const meetingDoc = await Meeting.aggregate(aggPipeline);
+    console.log("meetingDoc", meetingDoc);
+
+    if (meetingDoc.length == 0) {
+      return res
+        .status(404)
+        .json({ message: "No meeting document found for the given lead ID" });
+    }
+    console.log(meetingDoc);
+
+    return res.status(200).json({
+      data: meetingDoc,
+
+      message: "Latest meeting fetched successfully",
+    });
+  } catch (error) {
+    console.error("Error fetching latest meeting:", error.message);
+    return res.status(500).json({
+      message: "An error occurred while fetching the meeting",
+      error: error.message,
+    });
   }
 });
 
