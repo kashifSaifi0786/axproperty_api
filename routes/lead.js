@@ -42,26 +42,15 @@ const {
 } = require("../controllers/invoiceController");
 
 const { leadProjectQuery, lowLevelLeadPipeline } = require("../utils/common");
-const {
-  paginationKeys,
-  dayjs,
-  formatDate,
-  formatTime,
-} = require("../utils/commonMethod");
-const exceljs = require("exceljs");
-const {
-  leadTypeObj,
-  statusObj,
-  selfObj,
-  userTypes,
-  leadStatus,
-} = require("../utils/menuItems");
+const { paginationKeys, dayjs } = require("../utils/commonMethod");
+const { leadStatus } = require("../utils/menuItems");
 const {
   getStatusHistory,
   leadPoolList,
   claimLead,
 } = require("../controllers/lead");
 const { commonGetLeadQuery } = require("../utils/commonQueries");
+const { leadExcel } = require("../controllers/excel");
 
 router.post("/", verifyToken, async (req, res) => {
   let lead;
@@ -392,94 +381,8 @@ router.get("/", verifyToken, async (req, res) => {
     }
 
     if (downloadExcel === "true") {
-      let aggregate = Lead.aggregate(pipeline).allowDiskUse(true);
-
-      const data = await Lead.aggregatePaginate(aggregate, {
-        page,
-        limit,
-        pagination: false,
-        customLabels: paginationKeys(),
-      });
-
-      const workbook = new exceljs.Workbook();
-      const worksheet = workbook.addWorksheet("Leads");
-      worksheet.columns = [
-        { header: "Source", key: "source", width: 30 },
-        { header: "Project", key: "name", width: 30 },
-        { header: "Client Name", key: "clientName", width: 30 },
-        { header: "Client Mobile", key: "clientMobile", width: 30 },
-        { header: "Client Email", key: "clientEmail", width: 30 },
-        { header: "Type", key: "type", width: 15 },
-        { header: "Whatsapp Link", key: "whatsapp", width: 30 },
-        { header: "Status", key: "status", width: 30 },
-        { header: "Self", key: "self", width: 30 },
-        { header: "Assigned", key: leadStatus.assign, width: 30 },
-        { header: "Created At", key: "createdAt", width: 30 },
-        { header: "Last Update", key: "updatedAt", width: 30 },
-        // { header: "Team", key: "team", width: 30 },
-        { header: "Comments", key: "comments", width: 30 },
-      ];
-      const addRowsToWorksheet = async (data, worksheet) => {
-        for (const doc of data?.data || []) {
-          let assign = doc.assign || {};
-          let assignId = assign?._id || "";
-          // const team = assignId
-          //   ? await Team.findOne({
-          //       $or: [
-          //         { srManager: assignId },
-          //         { manager: assignId },
-          //         { assistantManager: assignId },
-          //         { teamLead: assignId },
-          //         {
-          //           agents: {
-          //             $in: [assignId],
-          //           },
-          //         },
-          //       ],
-          //     })
-          //       .populate("srManager", "name role")
-          //       .populate("manager", "name role")
-          //       .populate("teamLead", "name role")
-          //   : {};
-
-          console.log(assign);
-          // let teamText = `Sr Manager: ${
-          //   team?.srManager?.name || ""
-          // }\n Manager: ${team?.manager?.name || ""}\n Team Lead: ${
-          //   team?.teamLead?.name || ""
-          // }`;
-
-          worksheet.addRow({
-            source: doc.source,
-            name: doc.name,
-            clientName: doc.clientName,
-            clientMobile: doc.clientMobile,
-            clientEmail: doc.clientEmail,
-            type: leadTypeObj[doc.type],
-            whatsapp: doc.whatsapp,
-            status: statusObj[doc.status],
-            self: selfObj[doc.self],
-            assign: `${assign?.name} (${userTypes[assign?.role]})`,
-            createdAt: `${formatDate(doc.createdAt)} ${formatTime(
-              doc.createdAt
-            )}`,
-            updatedAt: `${formatDate(doc.updatedAt)} ${formatTime(
-              doc.updatedAt
-            )}`,
-            // team: teamText,
-            comments: doc.comments,
-          });
-        }
-      };
-      await addRowsToWorksheet(data, worksheet);
-      res.setHeader(
-        "Content-Type",
-        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-      );
-      res.setHeader("Content-Disposition", "attachment; filename=leads.xlsx");
-      workbook.xlsx.write(res).then(() => {
-        res.end();
-      });
+      await leadExcel(pipeline, res);
+      return;
     } else {
       let aggregate = Lead.aggregate(pipeline).allowDiskUse(true);
 
