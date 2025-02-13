@@ -2722,21 +2722,25 @@ router.post("/filterBookings", verifyToken, async (req, res) => {
 });
 router.post("/confirmedBusinessBooking", verifyToken, async (req, res) => {
   try {
-    const { status } = req.body;
+    const { year, month, value } = req.body;
+    console.log("req.body", req.body);
 
-    if (!startDate || !endDate) {
-      return res
-        .status(400)
-        .json({ message: "Start date and end date are required" });
-    }
+    if (!year) return res.status(400).json({ message: "Year is required" });
+    if (!value)
+      return res.status(400).json({ message: "Value field is required" });
 
-    const start = new Date(startDate);
-    const end = new Date(endDate);
+    let match = {
+      status: "approved",
+      [value]: { $exists: true, $ne: null },
+      date: {
+        $gte: month
+          ? dayjs(`${year}-${month}-01`).startOf("month").toDate() // Start of the given month
+          : dayjs(`${year}-01-01`).startOf("year").toDate(), // Start of the year
 
-    const match = {
-      status: status || { $exists: true },
-      approved: true,
-      bookingDate: { $gte: start, $lte: end },
+        $lt: month
+          ? dayjs(`${year}-${month}-01`).endOf("month").toDate() // End of the given month
+          : dayjs(`${year}-12-31`).endOf("year").toDate(), // End of the year
+      },
     };
 
     const data = await Booking.aggregate([
@@ -2744,21 +2748,33 @@ router.post("/confirmedBusinessBooking", verifyToken, async (req, res) => {
       {
         $group: {
           _id: {
-            year: { $year: "$bookingDate" },
-            month: { $month: "$bookingDate" },
+            year: { $year: "$date" },
+            month: { $month: "$date" },
+            status: { $ifNull: ["$inputStatus", null] },
           },
-          totalValue: { $sum: "$propertyValue" },
-          totalGrossRevenue: { $sum: "$grossRevenue" },
-          totalClientLoyalty: { $sum: "$clientLoyalty" },
-          totalNetRevenue: { $sum: "$netRevenue" },
+          totalValue: { $sum: `$${value}` },
+          count: { $sum: 1 },
         },
       },
+      { $match: { "_id.status": { $ne: null, $ne: "" } } },
       { $sort: { "_id.year": 1, "_id.month": 1 } },
     ]);
+    const formattedData = data.map(({ _id, totalValue, count }) => ({
+      year: _id.year,
+      month: _id.month,
+      status: _id.status,
+      totalValue,
+      count,
+    }));
 
-    res.json({ success: true, data });
+    res.json({
+      success: true,
+      data: formattedData.length
+        ? formattedData
+        : "No data found for the given criteria",
+    });
   } catch (error) {
-    console.error(error);
+    console.error("Error:", error);
     res.status(500).json({ success: false, message: "Internal server error" });
   }
 });
