@@ -6,6 +6,9 @@ const Lead = require("../model/lead");
 const { leadDistribution } = require("./project");
 const { parsePhoneNumber } = require("awesome-phonenumber");
 const config = require("../utils/config");
+const { default: Expo } = require("expo-server-sdk");
+const User = require("../model/user");
+const { leadStatus } = require("../utils/menuItems");
 
 // Parse incoming request bodies as JSON
 
@@ -14,7 +17,7 @@ const APP_ID = "497657243241828"; // Your App ID
 const APP_SECRET = "6f6668bec23b20a09790e34f2d142f64"; // Your App Secret
 const PIXEL_ID = "500781749465576"; // Replace with your Pixel ID
 let USER_ACCESS_TOKEN =
-  "EAAHEnds0DWQBO5081rvol3YOETWgDiNZBEEVIJJgoE0Ino5Uz8Nh5qTAvStTZAiBMxBFKf3TZCrsMZAACk5bquQuysjCcpEKnA3rAzRPHWXfxzqusJ5wbN6gDv1upRrJK0ZBgoVkjgjlZBhRZA9K71j6ktVn9LTZBH82TDP5mZCdDJBg2qkiMISX2zl8e"; // Replace with a valid token
+  "EAAHEnds0DWQBOx6PZCEJ2GyBbbvSBwR1SS3bX4vZCPOFiB4zoQDyfSQvuZA7glIMvZAMK0snrkKZArBzNfFkmVNyxwbSRMdSV2akzvC8NDtfizBs5CXeNoejpiqXd9iVsyDWPulMYUnkZChCyknQZB6kcjeYEzu3jKO7wPW81HAdxWljNJKFKR3b0uc"; // Replace with a valid token
 
 // Utility to hash data
 const hashValue = (value) =>
@@ -208,10 +211,19 @@ const fetchLeadById = async (leadId, pageAccessToken) => {
   }
 };
 
+// parse facebook data
+function formatFBData(fieldData) {
+  return fieldData.reduce((acc, field) => {
+    acc[field.name] = field.values?.[0] || "N/A";
+    return acc;
+  }, {});
+}
+
 // Handle Webhook Events
 const postWebhook = async (req, res) => {
   const body = req.body;
   const source = "Meta";
+  const notificationTitle = "Lead from Meta";
 
   console.log("meta body:", req.body);
 
@@ -241,27 +253,43 @@ const postWebhook = async (req, res) => {
                 //   pageName,
                 //   change.value.form_name || "Unknown Form"
                 // );
-                const clientName =
-                  leadData.field_data.find(
-                    (field) => field.name === "full_name"
-                  )?.values[0] || "N/A";
-                const clientEmail =
-                  leadData.field_data.find((field) => field.name === "email")
-                    ?.values[0] || "N/A";
 
-                // Fetch and parse the client's phone number
-                const mobile =
-                  leadData.field_data.find(
-                    (field) => field.name === "phone_number"
-                  )?.values[0] || "N/A";
+                const {
+                  full_name: clientName,
+                  email: clientEmail,
+                  phone_number: mobile,
+                  ...rest
+                } = formatFBData(leadData.field_data);
+                // const clientName =
+                //   leadData.field_data.find(
+                //     (field) => field.name === "full_name"
+                //   )?.values[0] || "N/A";
+                // const clientEmail =
+                //   leadData.field_data.find((field) => field.name === "email")
+                //     ?.values[0] || "N/A";
+
+                // // Fetch and parse the client's phone number
+                // const mobile =
+                //   leadData.field_data.find(
+                //     (field) => field.name === "phone_number"
+                //   )?.values[0] || "N/A";
+
+                // const comments = rest[`you're_interested_in?`];
+
+                // delete rest[`you're_interested_in?`];
+
+                const additionalQuestions = JSON.stringify(rest);
 
                 const pn = parsePhoneNumber(mobile);
 
                 const countryCode = pn.countryCode;
                 const number = pn.number?.significant;
 
-                const clientMobile = `${countryCode}-${number}`;
-                const whatsapp = `${config.whatsappPrefix}${countryCode}${number}`;
+                const clientMobile = `${countryCode || ""}-${number ?? mobile}`;
+                // const clientMobile = `${countryCode}-${number}`;
+                const whatsapp = `${config.whatsappPrefix}${countryCode || ""}${
+                  number ?? mobile
+                }`;
 
                 // Save lead data to MongoDB
                 const data = {
@@ -271,18 +299,40 @@ const postWebhook = async (req, res) => {
                   clientName,
                   clientEmail,
                   clientMobile,
+                  additionalQuestions,
                   whatsapp,
                   source,
-                  status: "assign",
+                  status: leadStatus.assign,
                 };
 
                 const newLead = new Lead(data);
 
-                await leadDistribution(newLead);
+                await leadDistribution(
+                  newLead,
+                  "Automatic Lead assigned by Meta."
+                );
+
+                const message = `New Lead (${clientName}) assigned to you`;
 
                 console.log("saving data", newLead);
 
                 await newLead.save();
+
+                const user = await User.findById(newLead.assign).select(
+                  "name email deviceId"
+                );
+
+                //Notification
+                const expo = new Expo();
+                if (user.deviceId && Expo.isExpoPushToken(user.deviceId)) {
+                  expo.sendPushNotificationsAsync([
+                    {
+                      to: user.deviceId,
+                      title: notificationTitle,
+                      body: message,
+                    },
+                  ]);
+                }
               }
             }
           }
@@ -292,7 +342,7 @@ const postWebhook = async (req, res) => {
 
     res.status(200).send("EVENT_RECEIVED");
   } catch (err) {
-    console.log("Error Lead Automation Meta:", err);
+    console.error("Error Lead Automation Meta:", err);
   }
 };
 
@@ -320,6 +370,8 @@ const formatData = (arr) => {
 
 const getTikTokData = async (req, res) => {
   const source = "TikTok";
+  const notificationTitle = "Lead from Tik Tok";
+
   try {
     console.log("body", req.body);
     // const data = JSON.parse(req.body || "{}");
@@ -357,14 +409,31 @@ const getTikTokData = async (req, res) => {
         clientMobile,
         whatsapp,
         source,
-        status: "assign",
+        status: leadStatus.assign,
       };
 
       const newLead = new Lead(data);
 
-      await leadDistribution(newLead);
-
+      await leadDistribution(newLead, "Automatic Lead assigned by Tik Tok.");
       await newLead.save();
+
+      const message = `New Lead (${clientName}) assigned to you`;
+
+      const user = await User.findById(newLead.assign).select(
+        "name email deviceId"
+      );
+
+      //Notification
+      const expo = new Expo();
+      if (user.deviceId && Expo.isExpoPushToken(user.deviceId)) {
+        expo.sendPushNotificationsAsync([
+          {
+            to: user.deviceId,
+            title: notificationTitle,
+            body: message,
+          },
+        ]);
+      }
       console.log("Lead added from tiktok", newLead);
       // }
     }
