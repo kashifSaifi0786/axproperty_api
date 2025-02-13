@@ -353,7 +353,7 @@ router.get("/", verifyToken, async (req, res) => {
       if (endDate) dateFilter.$lte = end;
       pipeline.push({
         $match: {
-          [downloadExcel === "true" ? "createdAt" : "updatedAt"]: dateFilter,
+          [downloadExcel === "true" ? "date" : "updatedAt"]: dateFilter,
         },
       });
     }
@@ -2698,6 +2698,48 @@ router.post("/filterBookings", verifyToken, async (req, res) => {
   } catch (error) {
     console.log(error);
     res.status(500).json("Internal server error");
+  }
+});
+router.post("/confirmedBusinessBooking", verifyToken, async (req, res) => {
+  try {
+    const { status } = req.body;
+
+    if (!startDate || !endDate) {
+      return res
+        .status(400)
+        .json({ message: "Start date and end date are required" });
+    }
+
+    const start = new Date(startDate);
+    const end = new Date(endDate);
+
+    const match = {
+      status: status || { $exists: true },
+      approved: true,
+      bookingDate: { $gte: start, $lte: end },
+    };
+
+    const data = await Booking.aggregate([
+      { $match: match },
+      {
+        $group: {
+          _id: {
+            year: { $year: "$bookingDate" },
+            month: { $month: "$bookingDate" },
+          },
+          totalValue: { $sum: "$propertyValue" },
+          totalGrossRevenue: { $sum: "$grossRevenue" },
+          totalClientLoyalty: { $sum: "$clientLoyalty" },
+          totalNetRevenue: { $sum: "$netRevenue" },
+        },
+      },
+      { $sort: { "_id.year": 1, "_id.month": 1 } },
+    ]);
+
+    res.json({ success: true, data });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ success: false, message: "Internal server error" });
   }
 });
 
