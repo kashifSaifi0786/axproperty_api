@@ -310,11 +310,9 @@ const downloadInvoice = async (req, res) => {
   const { id } = req.params;
 
   try {
-    // Fetch invoice data by ID
     const invoice = await Invoice.findById(id)
       .populate("booking")
       .populate("developer");
-    console.log("invoice ", invoice);
 
     if (!invoice) {
       return res.status(404).json({ message: "Invoice not found" });
@@ -333,81 +331,116 @@ const downloadInvoice = async (req, res) => {
     // Stream the PDF to the response
     doc.pipe(res);
 
-    // Add content to the PDF
-    doc
-      .fontSize(25)
-      .fillColor("#007BFF")
-      .text("Invoice", 150, 20, { align: "center" });
+    // ===========================
+    // HEADER SECTION
+    // ===========================
+    // doc
+    //   .image("path/to/logo.png", 50, 30, { width: 80 }) // Add logo here
+    //   .font("Helvetica-Bold")
+    //   .fontSize(18)
+    //   .text("AX Premium Properties", 140, 35)
+    //   .moveDown(1);
 
     doc
-      .fontSize(12)
-      .fillColor("gray")
-      .text(`Generated on: ${new Date().toLocaleString()}`, { align: "right" });
-
-    doc.moveDown(2);
-
-    // Add a horizontal line for separation
-    doc.moveTo(50, 80).lineTo(550, 80).stroke("#007BFF");
-
-    doc.moveDown(1.5);
-
-    // Add Invoice Details
-    doc
-      .fontSize(18)
-      .fillColor("black")
-      .text(`Invoice Details`, { underline: true });
-    doc.moveDown(0.5);
-    doc
-      .fontSize(14)
-      .fillColor("black")
-      .text(`Invoice No: `, { ...(invoice.invoiceNo && { continued: true }) })
       .font("Helvetica-Bold")
-      .text(`${invoice.invoiceNo ? invoice.invoiceNo : ""}`, {
-        fillColor: "#007BFF",
-      });
+      .fontSize(12)
+      .text("TAX INVOICE", { align: "center" })
+      .moveDown(1);
 
-    doc.font("Helvetica").text(`Client Name: ${invoice.clientName}`);
-    doc.text(`Project Number: ${invoice.projectNo}`);
-    doc.text(`Unit Number: ${invoice.unitNumber}`);
-    doc.text(`Sale Date: ${new Date(invoice.saleDate).toLocaleDateString()}`);
-    doc.text(`Invoice Status: ${invoice.invoiceStatus}`);
-    doc.moveDown(1);
-
-    // Add Pricing and VAT Details
+    // Invoice and company details
+    const headerTop = 90;
     doc
-      .fontSize(18)
-      .fillColor("black")
-      .text(`Pricing and VAT Details`, { underline: true });
-    doc.moveDown(0.5);
+      .font("Helvetica")
+      .fontSize(10)
+      .text("Company Name: AX PREMIUM PROPERTIES L.L.C", 50, headerTop)
+      .text("TRN: 10055500460003", 50, headerTop + 15)
+      .text(
+        "Contact Details: 108 Real Estate International Building, Sheikh Zayed Road, Dubai, UAE",
+        50,
+        headerTop + 30
+      )
+      .text(`Invoice Date: ${new Date(invoice.invoiceDate)}`, 400, headerTop)
+      .text(
+        "Invoice To: Danube Properties Development LLC",
+        400,
+        headerTop + 15
+      )
+      .text("TRN: 10012346789003", 400, headerTop + 30)
+      .text(
+        "Address: PO BOX 113896 Dubai, United Arab Emirates",
+        400,
+        headerTop + 45
+      )
+      .moveDown(2);
+
+    // ===========================
+    // TABLE SECTION
+    // ===========================
+    const tableTop = 150;
+    const columnGap = 80;
 
     doc
-      .fontSize(14)
-      .text(`Unit Price: ${invoice.unitPrice}`, { continued: true })
-      .text(` | Company Commission: ${invoice.companyCommission}%`);
-    doc.text(
-      `VAT Percent: ${invoice.vatPercent}% | VAT Amount: ${invoice.vatAmount}`
-    );
-    doc.text(
-      `Total Excluding VAT: ${invoice.totalExcludedVat} | Total Including VAT: ${invoice.totalIncludedVat}`
-    );
-    doc.moveDown(1);
+      .font("Helvetica-Bold")
+      .text("Unit #", 50, tableTop)
+      .text("Project #", 100, tableTop)
+      .text("Project's Name", 160, tableTop)
+      .text("Client Name", 250, tableTop)
+      .text("Unit Price (AED)", 350, tableTop)
+      .text("Commission %", 450, tableTop)
+      .text("VAT Amount", 520, tableTop);
 
-    // Add Developer Details
     doc
-      .fontSize(18)
-      .fillColor("black")
-      .text(`Developer Details`, { underline: true });
-    doc.moveDown(0.5);
-    doc.fontSize(14).text(`Company Name: ${invoice.developerCompanyName}`);
-    doc.text(`TRN Number: ${invoice.developerTrnNumber}`);
-    doc.text(`Address: ${invoice.developerAddress}`);
-    doc.moveDown(1);
+      .font("Helvetica")
+      .text(invoice.unitNumber || "N/A", 50, tableTop + 20)
+      .text(invoice.projectNo || "N/A", 100, tableTop + 20)
+      .text(invoice.projectName || "N/A", 160, tableTop + 20)
+      .text(invoice.clientName || "N/A", 250, tableTop + 20)
+      .text(invoice.unitPrice, 350, tableTop + 20)
+      .text(`${invoice.companyCommission}%`, 450, tableTop + 20)
+      .text(invoice.vatAmount, 520, tableTop + 20)
+      .moveDown(1);
 
-    // Add Footer Section
+    // Commission details
     doc
-      .moveTo(50, doc.page.height - 50)
-      .lineTo(550, doc.page.height - 50)
-      .stroke("#007BFF");
+      .text("Commission Excl. VAT", 450, tableTop + 40)
+      .text(invoice.commissionAmount, 450, tableTop + 60);
+
+    // Total including VAT
+    doc
+      .font("Helvetica-Bold")
+      .text("Total Incl. VAT (AED):", 400, tableTop + 90)
+      .font("Helvetica")
+      .text(invoice.totalInclVAT, 520, tableTop + 90)
+      .moveDown(2);
+
+    // ===========================
+    // FOOTER SECTION
+    // ===========================
+    doc.moveTo(50, 700).lineTo(550, 700).stroke();
+
+    doc
+      .font("Helvetica")
+      .fontSize(10)
+      .text("Broker Bank Details:", 50, 710)
+      .text("Account Name: AX PREMIUM PROPERTIES L.L.C", 50, 725)
+      .text("Bank Name: MASHREQ BANK", 50, 740)
+      .text("Account Number: 0-19120054160", 50, 755)
+      .text("IBAN: AE98033000019120054160", 50, 770)
+      .text("Branch: ISLAMIC BANKING (091)", 50, 785);
+
+    doc
+      .fontSize(10)
+      .text(
+        "AX PREMIUM PROPERTIES L.L.C | 108 Dubai International Real Estate Building, Sheikh Zayed Road, Dubai, UAE",
+        50,
+        810,
+        { align: "center" }
+      );
+
+    // Stamp and Signature (Optional, Replace with images)
+    // doc
+    //   .image("path/to/stamp.png", 400, 730, { width: 80 })
+    //   .image("path/to/signature.png", 500, 730, { width: 80 });
 
     // Finalize the PDF and end the stream
     doc.end();

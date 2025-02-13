@@ -11,6 +11,9 @@ const {
   testing,
 } = require("../controllers/attendance");
 const { accrueLeaves } = require("../controllers/leave");
+const { resetLeadClaimLimit } = require("../controllers/user");
+
+const timezone = "Asia/Dubai";
 
 const meetingsCheck = async () => {
   const expo = new Expo();
@@ -284,14 +287,17 @@ const sendPunchNotification = async () => {
 
 // cron.schedule("*/20 * * * * *", leaveCredit);
 cron.schedule("0 6 * * *", accrueLeaves);
+cron.schedule("10 6 * * *", resetLeadClaimLimit, {
+  timezone,
+});
 cron.schedule("0 8 * * *", updateAttData, {
-  timezone: "Asia/Dubai",
+  timezone,
 });
 cron.schedule("45 23 * * *", updateAttData, {
-  timezone: "Asia/Dubai",
+  timezone,
 });
 cron.schedule("59 7 * * *", deleteTodayAtt, {
-  timezone: "Asia/Dubai",
+  timezone,
 });
 cron.schedule("0 10  * * *", meetingsCheck);
 cron.schedule("30 10,12,14,16,18 * * *", meetingUpdatingReminder);

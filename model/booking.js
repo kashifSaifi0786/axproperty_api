@@ -1,5 +1,9 @@
 const mongoose = require("mongoose");
 const aggregatePaginate = require("mongoose-aggregate-paginate-v2");
+const {
+  calculateBookingPercentage,
+  calculateBookingValues,
+} = require("../utils/commonMethod");
 
 const bookingSchema = new mongoose.Schema(
   {
@@ -17,7 +21,7 @@ const bookingSchema = new mongoose.Schema(
     },
 
     projectName: String,
-    unit: Number,
+    unit: String,
     areaSQFT: Number,
     total: Number,
     propertyDetails: String,
@@ -51,6 +55,8 @@ const bookingSchema = new mongoose.Schema(
     brokerReferralPerc: Number,
     commission: Number,
     commissionPerc: Number,
+    netCommission: Number,
+    // Booking date
     date: Date,
     inputStatus: String,
     paymentStatus: String,
@@ -99,7 +105,11 @@ const bookingSchema = new mongoose.Schema(
           required: true,
         },
         commission: {
-          type: "number",
+          type: Number,
+          required: true,
+        },
+        commissionPerc: {
+          type: Number,
           required: true,
         },
         name: String,
@@ -111,6 +121,44 @@ const bookingSchema = new mongoose.Schema(
     timestamps: true,
   }
 );
+
+bookingSchema.pre("save", function (next) {
+  console.log("pre", this);
+  const {
+    total,
+    // clientLoyalty,
+    clientLoyaltyPerc,
+    // brokerReferral,
+    brokerReferralPerc,
+    // commission,
+    commissionPerc,
+    // netCommission,
+    agents = [],
+  } = this;
+
+  let clientLoyalty = calculateBookingValues(clientLoyaltyPerc, total);
+  let brokerReferral = calculateBookingValues(brokerReferralPerc, total);
+  let commission = calculateBookingValues(commissionPerc, total);
+  let netCommission = commission - clientLoyalty - brokerReferral;
+
+  this.clientLoyalty = clientLoyalty;
+  this.brokerReferral = brokerReferral;
+  this.commission = commission;
+  this.netCommission = netCommission;
+
+  console.log("agent", agents);
+
+  this.agents = agents.map((agent) => {
+    agent.commission = calculateBookingValues(
+      agent.commissionPerc,
+      netCommission
+    );
+    return agent;
+  });
+
+  console.log("after change", this);
+  next();
+});
 
 bookingSchema.plugin(aggregatePaginate);
 

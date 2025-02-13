@@ -87,6 +87,30 @@ const updateNestedObjects = (sourceObj, dataObj) => {
   });
 };
 
+function calculateBookingValues(commissionPerc, total) {
+  const commissionPercentage = parseFloat(commissionPerc);
+  const totalValue = parseFloat(total);
+
+  if (isNaN(commissionPercentage) || isNaN(totalValue)) {
+    return 0;
+  }
+
+  const commission = (commissionPercentage / 100) * totalValue;
+  return commission.toFixed(2);
+}
+
+function calculateBookingPercentage(commission, total) {
+  const commissionValue = parseFloat(commission);
+  const totalValue = parseFloat(total);
+
+  if (isNaN(commissionValue) || isNaN(totalValue) || totalValue === 0) {
+    return 0;
+  }
+
+  const commissionPercentage = (commissionValue / totalValue) * 100;
+  return commissionPercentage.toFixed(2);
+}
+
 const paginationKeys = () => {
   return {
     totalDocs: "totalItem",
@@ -137,4 +161,6 @@ module.exports = {
   dayjs,
   formatDate,
   formatTime,
+  calculateBookingPercentage,
+  calculateBookingValues,
 };

@@ -10,6 +10,7 @@ const {
   verifyToken,
   isAdminAndSrManager,
   isSupAdmin,
+  isSupAndSubAdmin,
 } = require("../middleware/access");
 const cloudinary = require("cloudinary").v2;
 const mailService = require("../mailService");
@@ -43,8 +44,14 @@ const {
   bookingEntryStatusObj,
   paymentModeObj,
   leadTypeObj,
+  paymentStatusKeys,
 } = require("../utils/menuItems");
 const exceljs = require("exceljs");
+const {
+  initialIncentive,
+  incentiveMoveToBooking,
+} = require("../controllers/incentive");
+const { updateBookingPayment } = require("../controllers/booking");
 
 router.post(
   "/",
@@ -977,9 +984,10 @@ router.post(
     try {
       const booking = await Booking.findById(req.params.id);
       if (!booking) return res.status(404).json("Booking not found");
+      let paymentStatus = booking.paymentStatus;
 
-      console.log("parsedData", parsedData);
-      console.log("booking", booking);
+      console.log("parsedData", parsedData, "\\n");
+      console.log("booking", booking), "\\n";
       if (
         req.user.role === "sup_admin" ||
         req.user.role === "sub_admin" ||
@@ -1001,7 +1009,6 @@ router.post(
           _id: meetingId,
         }).populate("lead", "-callLogs");
 
-        console.log("inside2", meeting);
         if (!meeting) {
           return res.status(404).json("Meeting not found");
         }
@@ -1241,7 +1248,9 @@ router.post(
 
       booking.agents = await populateAgentInfo(booking.agents, agentIds);
 
-      await booking.save();
+      // return;
+      const result = await booking.save();
+
       if (connection) {
         connection.emit("Update Booking", {
           actionBy: req.user._id,
@@ -1252,6 +1261,8 @@ router.post(
           message: "Update Booking",
         });
       }
+
+      //logic to move pending incentive to incentive
 
       res.status(200).json("Booking updated successfully");
     } catch (err) {
@@ -1280,6 +1291,9 @@ router.post(
         });
 
         lead = booking.meeting ? booking.meeting.lead ?? {} : {};
+
+        if (booking.status === "approved")
+          return res.status(403).json("Booking already approved");
 
         const check = await checkInTeam(req.user, booking.createdBy);
 
@@ -1313,6 +1327,7 @@ router.post(
 
           booking.remarks = req.body.remarks;
           book = await booking.save();
+          initialIncentive(booking);
         } else {
           return res.status(403).json("You are not allowed to do that");
         }
@@ -1321,6 +1336,10 @@ router.post(
           path: "meeting",
           populate: "lead",
         });
+
+        if (booking.status === "approved")
+          return res.status(403).json("Booking already approved");
+
         lead = booking.meeting
           ? booking.meeting.lead
             ? booking.meeting.lead
@@ -1392,6 +1411,7 @@ router.post(
 
         booking.remarks = req.body.remarks;
         book = await booking.save();
+        initialIncentive(booking);
       }
 
       if (connection) {
@@ -2700,5 +2720,7 @@ router.post("/filterBookings", verifyToken, async (req, res) => {
     res.status(500).json("Internal server error");
   }
 });
+
+router.post("/updatePayment/:id", isSupAndSubAdmin, updateBookingPayment);
 
 module.exports = router;

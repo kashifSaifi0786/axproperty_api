@@ -19,11 +19,42 @@ const statusObj = {
   deal_cancelled: "Deal Cancelled",
 };
 
+const leadStatus = {
+  new: "new",
+  assign: "assign",
+  contacted: "contacted",
+  no_response: "no_response",
+  active_cold: "active_cold",
+  active_hot: "active_hot",
+  meeting_scheduled: "meeting_scheduled",
+  wrong_details: "wrong_details",
+  broker: "broker",
+  not_interested_buy_later: "not_interested_buy_later",
+  not_able_to_connect: "not_able_to_connect",
+  followUp_required: "followUp_required",
+  disqualified: "disqualified",
+  not_interested: "not_interested",
+  deal_booked: "deal_booked",
+  deal_cancelled: "deal_cancelled",
+};
+
 const selfObj = {
   true: "Yes",
   false: "No",
 };
 
+//constant
+const userRoles = {
+  sup_admin: "sup_admin",
+  sub_admin: "sub_admin",
+  sr_manager: "sr_manager",
+  manager: "manager",
+  assistant_manager: "assistant_manager",
+  team_lead: "team_lead",
+  agent: "agent",
+};
+
+//for messages and more
 const userTypes = {
   sup_admin: "Super Admin",
   sub_admin: "Sub Admin",
@@ -40,6 +71,15 @@ const meetingStatus = {
   reschedule: "Meeting Rescheduled",
 };
 
+// const bookingEntryStatusObj = {
+//   reject_timeout: "Rejected Time Out",
+//   awaiting_documents: "Awaiting Deposit Documents",
+//   executed: "Executed",
+//   awaiting_token_payment: "Awaiting token Payment",
+//   buyer_confirmation: "Buyer Confirmation",
+//   spa_signed: "SPA signed by both parties",
+//   rejected: "Rejected",
+// };
 const bookingEntryStatusObj = {
   reject_timeout: "Rejected Time Out",
   awaiting_documents: "Awaiting Deposit Documents",
@@ -48,12 +88,21 @@ const bookingEntryStatusObj = {
   buyer_confirmation: "Buyer Confirmation",
   spa_signed: "SPA signed by both parties",
   rejected: "Rejected",
+  deal_cancelled: "Deal Cancelled",
+  eoi_picked: "EOI Picked",
+  partial_dp_complete: "Partial DP Completeted",
+  "204complete_spa_pending": "20% + 4% Complete SPA Pending",
 };
-
 const paymentStatusObj = {
   pending: "Pending",
   received: "Received",
   not_received: "Not Received",
+};
+
+const paymentStatusKeys = {
+  pending: "pending",
+  received: "received",
+  not_received: "not_received",
 };
 
 const paymentModeObj = {
@@ -98,4 +147,7 @@ module.exports = {
   leaveTypes,
   userStatus,
   leavePayTypes,
+  userRoles,
+  leadStatus,
+  paymentStatusKeys,
 };
