@@ -2734,12 +2734,12 @@ router.post("/confirmedBusinessBooking", verifyToken, async (req, res) => {
       [value]: { $exists: true, $ne: null },
       date: {
         $gte: month
-          ? dayjs(`${year}-${month}-01`).startOf("month").toDate() // Start of the given month
-          : dayjs(`${year}-01-01`).startOf("year").toDate(), // Start of the year
+          ? dayjs(`${year}-${month}-01`).startOf("month").toDate()
+          : dayjs(`${year}-01-01`).startOf("year").toDate(),
 
         $lt: month
-          ? dayjs(`${year}-${month}-01`).endOf("month").toDate() // End of the given month
-          : dayjs(`${year}-12-31`).endOf("year").toDate(), // End of the year
+          ? dayjs(`${year}-${month}-01`).endOf("month").toDate()
+          : dayjs(`${year}-12-31`).endOf("year").toDate(),
       },
     };
 
@@ -2772,6 +2772,60 @@ router.post("/confirmedBusinessBooking", verifyToken, async (req, res) => {
       data: formattedData.length
         ? formattedData
         : "No data found for the given criteria",
+    });
+  } catch (error) {
+    console.error("Error:", error);
+    res.status(500).json({ success: false, message: "Internal server error" });
+  }
+});
+
+router.get("/topPerformance", verifyToken, async (req, res) => {
+  try {
+    const { year, month, count } = req.query;
+
+    if (!year) return res.status(400).json({ message: "Year is required" });
+
+    const limit = count ? parseInt(count) : 10;
+
+    let startDate = month
+      ? dayjs(`${year}-${month}-01`).startOf("month").toISOString()
+      : dayjs(`${year}-01-01`).startOf("year").toISOString();
+
+    let endDate = month
+      ? dayjs(`${year}-${month}-01`).endOf("month").toISOString()
+      : dayjs(`${year}-12-31`).endOf("year").toISOString();
+
+    let match = {
+      status: "approved",
+      date: { $gte: new Date(startDate), $lt: new Date(endDate) },
+    };
+
+    const data = await Booking.aggregate([
+      { $match: match },
+      { $unwind: "$agents" },
+      {
+        $group: {
+          _id: "$agents._id",
+          agentName: { $first: "$agents.name" },
+          agentRole: { $first: "$agents.role" },
+          totalCommission: { $sum: "$agents.commission" },
+          commissionPercentage: { $first: "$agents.commissionPerc" },
+          totalBookings: { $sum: 1 },
+          inputStatus: { $first: "$inputStatus" },
+          brokerReferral: { $sum: "$brokerReferral" },
+          clientLoyalty: { $sum: "$clientLoyalty" },
+          commission: { $sum: "$commission" },
+        },
+      },
+      { $sort: { totalCommission: -1 } },
+      { $limit: limit },
+    ]);
+
+    console.log("Top Performing Agents Data:", data);
+
+    res.json({
+      success: true,
+      data: data.length ? data : "No data found for the given criteria",
     });
   } catch (error) {
     console.error("Error:", error);
