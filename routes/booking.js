@@ -360,7 +360,8 @@ router.get("/", verifyToken, async (req, res) => {
       if (endDate) dateFilter.$lte = end;
       pipeline.push({
         $match: {
-          [downloadExcel === "true" ? "createdAt" : "updatedAt"]: dateFilter,
+          // [downloadExcel === "true" ? "createdAt" : "date"]: dateFilter,
+          date: dateFilter,
         },
       });
     }
