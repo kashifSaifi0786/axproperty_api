@@ -2778,7 +2778,65 @@ router.post("/confirmedBusinessBooking", verifyToken, async (req, res) => {
     res.status(500).json({ success: false, message: "Internal server error" });
   }
 });
+router.post("/executedBusinessBooking", verifyToken, async (req, res) => {
+  try {
+    const { year, month, value } = req.body;
+    console.log("req.body", req.body);
 
+    if (!year) return res.status(400).json({ message: "Year is required" });
+    if (!value)
+      return res.status(400).json({ message: "Value field is required" });
+
+    let match = {
+      status: "approved",
+      [value]: { $exists: true, $ne: null },
+      date: {
+        $gte: month
+          ? dayjs(`${year}-${month}-01`).startOf("month").toDate()
+          : dayjs(`${year}-01-01`).startOf("year").toDate(),
+
+        $lt: month
+          ? dayjs(`${year}-${month}-01`).endOf("month").toDate()
+          : dayjs(`${year}-12-31`).endOf("year").toDate(),
+      },
+    };
+
+    const data = await Booking.aggregate([
+      { $match: match },
+      {
+        $group: {
+          _id: {
+            year: { $year: "$date" },
+            month: { $month: "$date" },
+            status: { $ifNull: ["$inputStatus", null] },
+          },
+          totalValue: { $sum: `$${value}` },
+          count: { $sum: 1 },
+        },
+      },
+      { $match: { "_id.status": { $ne: null, $ne: "" } } },
+      { $sort: { "_id.year": 1, "_id.month": 1 } },
+    ]);
+    const formattedData = data.map(({ _id, totalValue, count }) => ({
+      year: _id.year,
+      month: _id.month,
+      status: _id.status,
+      totalValue,
+      count,
+    }));
+
+    res.json({
+      success: true,
+      data: formattedData.length
+        ? formattedData
+        : "No data found for the given criteria",
+    });
+  } catch (error) {
+    console.error("Error:", error);
+    res.status(500).json({ success: false, message: "Internal server error" });
+  }
+});
+// Booking Dashboard Top Performance API
 router.get("/topPerformance", verifyToken, async (req, res) => {
   try {
     const { year, month, count } = req.query;
