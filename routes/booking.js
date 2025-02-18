@@ -2882,10 +2882,12 @@ router.get("/topPerformance", verifyToken, async (req, res) => {
           totalCommission: { $sum: "$agents.commission" },
           commissionPercentage: { $first: "$agents.commissionPerc" },
           totalBookings: { $sum: 1 },
+          totalBookingValue: { $sum: "$total" },
           inputStatus: { $first: "$inputStatus" },
           brokerReferral: { $sum: "$brokerReferral" },
           clientLoyalty: { $sum: "$clientLoyalty" },
           commission: { $sum: "$commission" },
+          netCommission: { $sum: "$netCommission" },
         },
       },
       { $sort: { totalCommission: -1 } },
@@ -2893,6 +2895,74 @@ router.get("/topPerformance", verifyToken, async (req, res) => {
     ]);
 
     console.log("Top Performing Agents Data:", data);
+
+    res.json({
+      success: true,
+      data: data.length ? data : "No data found for the given criteria",
+    });
+  } catch (error) {
+    console.error("Error:", error);
+    res.status(500).json({ success: false, message: "Internal server error" });
+  }
+});
+router.get("/topDeveloper", verifyToken, async (req, res) => {
+  try {
+    const { year, month, count } = req.query;
+
+    if (!year) return res.status(400).json({ message: "Year is required" });
+
+    const limit = count ? parseInt(count) : 10;
+
+    let startDate = month
+      ? dayjs(`${year}-${month}-01`).startOf("month").toISOString()
+      : dayjs(`${year}-01-01`).startOf("year").toISOString();
+
+    let endDate = month
+      ? dayjs(`${year}-${month}-01`).endOf("month").toISOString()
+      : dayjs(`${year}-12-31`).endOf("year").toISOString();
+
+    let match = {
+      status: "approved",
+      date: { $gte: new Date(startDate), $lt: new Date(endDate) },
+    };
+
+    const data = await Booking.aggregate([
+      { $match: match },
+      {
+        $group: {
+          _id: "$developer",
+          totalBookings: { $sum: 1 },
+          totalBookingValue: { $sum: "$total" },
+          totalCommission: { $sum: "$commission" },
+          clientLoyalty: { $sum: "$clientLoyalty" },
+          brokerReferral: { $sum: "$brokerReferral" },
+        },
+      },
+      { $sort: { totalBookingValue: -1 } },
+      { $limit: limit },
+      {
+        $lookup: {
+          from: "developers",
+          localField: "_id",
+          foreignField: "_id",
+          as: "developerDetails",
+        },
+      },
+      { $unwind: "$developerDetails" },
+      {
+        $project: {
+          _id: 1,
+          developerName: "$developerDetails.name",
+          totalBookings: 1,
+          totalBookingValue: 1,
+          totalCommission: 1,
+          clientLoyalty: 1,
+          brokerReferral: 1,
+        },
+      },
+    ]);
+
+    console.log("Top Performing Developers Data:", data);
 
     res.json({
       success: true,
