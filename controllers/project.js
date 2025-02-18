@@ -297,10 +297,17 @@ const leadDistribution = async (lead = {}, additionalMessage) => {
         }
         additional = additional + "(Duplicate)";
       } else {
-        assignedMember = members[project.lastAssignedIndex];
+        // local leads to users
+        if (lead.clientMobile.startsWith("971")) {
+          assignedMember = members[project.lastAssignedIndex];
 
-        project.lastAssignedIndex =
-          (project.lastAssignedIndex + 1) % members.length;
+          project.lastAssignedIndex =
+            (project.lastAssignedIndex + 1) % members.length;
+        } else {
+          //International leads to sr manager
+          const assigningUser = await User.findOne({ role: assigningRole });
+          assignedMember = assigningUser;
+        }
       }
 
       // Get the member to assign the lead to
