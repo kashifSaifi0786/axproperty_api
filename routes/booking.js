@@ -2931,6 +2931,7 @@ router.get("/topDeveloper", verifyToken, async (req, res) => {
           totalBookingValue: { $sum: "$total" },
           totalCommission: { $sum: "$commission" },
           clientLoyalty: { $sum: "$clientLoyalty" },
+          netCommission: { $sum: "$netCommission" },
           brokerReferral: { $sum: "$brokerReferral" },
         },
       },
@@ -2954,6 +2955,7 @@ router.get("/topDeveloper", verifyToken, async (req, res) => {
           totalCommission: 1,
           clientLoyalty: 1,
           brokerReferral: 1,
+          netCommission: 1,
         },
       },
     ]);
