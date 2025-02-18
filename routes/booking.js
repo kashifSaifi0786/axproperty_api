@@ -360,10 +360,8 @@ router.get("/", verifyToken, async (req, res) => {
       if (endDate) dateFilter.$lte = end;
       pipeline.push({
         $match: {
-
           // [downloadExcel === "true" ? "createdAt" : "date"]: dateFilter,
           date: dateFilter,
-
         },
       });
     }
@@ -2728,6 +2726,14 @@ router.post("/confirmedBusinessBooking", verifyToken, async (req, res) => {
     const { year, month, value } = req.body;
     console.log("req.body", req.body);
 
+    let status = [
+      "204complete_spa_pending",
+      "awaiting_token_payment",
+      "buyer_confirmation",
+      "executed",
+      "spa_signed",
+    ];
+
     if (!year) return res.status(400).json({ message: "Year is required" });
     if (!value)
       return res.status(400).json({ message: "Value field is required" });
@@ -2759,9 +2765,10 @@ router.post("/confirmedBusinessBooking", verifyToken, async (req, res) => {
           count: { $sum: 1 },
         },
       },
-      { $match: { "_id.status": { $ne: null, $ne: "" } } },
+      { $match: { "_id.status": { $in: status } } }, // Filter only required statuses
       { $sort: { "_id.year": 1, "_id.month": 1 } },
     ]);
+
     const formattedData = data.map(({ _id, totalValue, count }) => ({
       year: _id.year,
       month: _id.month,
@@ -2781,6 +2788,7 @@ router.post("/confirmedBusinessBooking", verifyToken, async (req, res) => {
     res.status(500).json({ success: false, message: "Internal server error" });
   }
 });
+
 router.post("/executedBusinessBooking", verifyToken, async (req, res) => {
   try {
     const { year, month, value } = req.body;
@@ -2817,9 +2825,10 @@ router.post("/executedBusinessBooking", verifyToken, async (req, res) => {
           count: { $sum: 1 },
         },
       },
-      { $match: { "_id.status": { $ne: null, $ne: "" } } },
+      { $match: { "_id.status": "eoi_picked" } }, // Only include status "eoi_picked"
       { $sort: { "_id.year": 1, "_id.month": 1 } },
     ]);
+
     const formattedData = data.map(({ _id, totalValue, count }) => ({
       year: _id.year,
       month: _id.month,
@@ -2839,6 +2848,7 @@ router.post("/executedBusinessBooking", verifyToken, async (req, res) => {
     res.status(500).json({ success: false, message: "Internal server error" });
   }
 });
+
 // Booking Dashboard Top Performance API
 router.get("/topPerformance", verifyToken, async (req, res) => {
   try {
