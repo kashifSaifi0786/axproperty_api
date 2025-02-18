@@ -2779,9 +2779,7 @@ router.post("/confirmedBusinessBooking", verifyToken, async (req, res) => {
 
     res.json({
       success: true,
-      data: formattedData.length
-        ? formattedData
-        : "No data found for the given criteria",
+      data: formattedData.length ? formattedData : [],
     });
   } catch (error) {
     console.error("Error:", error);
@@ -2839,9 +2837,7 @@ router.post("/executedBusinessBooking", verifyToken, async (req, res) => {
 
     res.json({
       success: true,
-      data: formattedData.length
-        ? formattedData
-        : "No data found for the given criteria",
+      data: formattedData.length ? formattedData : [],
     });
   } catch (error) {
     console.error("Error:", error);
@@ -2898,7 +2894,7 @@ router.get("/topPerformance", verifyToken, async (req, res) => {
 
     res.json({
       success: true,
-      data: data.length ? data : "No data found for the given criteria",
+      data: data.length ? data : [],
     });
   } catch (error) {
     console.error("Error:", error);
@@ -2966,7 +2962,7 @@ router.get("/topDeveloper", verifyToken, async (req, res) => {
 
     res.json({
       success: true,
-      data: data.length ? data : "No data found for the given criteria",
+      data: data.length ? data : [],
     });
   } catch (error) {
     console.error("Error:", error);
