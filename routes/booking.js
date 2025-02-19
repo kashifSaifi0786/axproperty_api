@@ -2971,6 +2971,132 @@ router.get("/topDeveloper", verifyToken, async (req, res) => {
     res.status(500).json({ success: false, message: "Internal server error" });
   }
 });
+router.get("/topTeamPerformance", verifyToken, async (req, res) => {
+  try {
+    const { year, month, count = 10 } = req.query;
+
+    if (!year) return res.status(400).json({ message: "Year is required" });
+
+    const startDate = dayjs(`${year}-${month || "01"}-01`)
+      .startOf(month ? "month" : "year")
+      .toDate();
+    const endDate = dayjs(`${year}-${month || "12"}-31`)
+      .endOf(month ? "month" : "year")
+      .toDate();
+
+    const match = {
+      status: "approved",
+      date: { $gte: startDate, $lt: endDate },
+    };
+
+    const data = await Booking.aggregate([
+      { $match: match },
+      { $unwind: "$agents" },
+      {
+        $lookup: {
+          from: "teams",
+          localField: "agents._id",
+          foreignField: "agents",
+          as: "teamDetails",
+        },
+      },
+      { $unwind: "$teamDetails" },
+      {
+        $group: {
+          _id: "$teamDetails._id",
+          teamName: { $first: "$teamDetails.name" },
+          srManager: { $first: "$teamDetails.srManager" },
+          manager: { $first: "$teamDetails.manager" },
+          assistantManager: { $first: "$teamDetails.assistantManager" },
+          teamLead: { $first: "$teamDetails.teamLead" },
+          totalBookings: { $sum: 1 },
+          totalBookingValue: { $sum: "$total" },
+          totalCommission: { $sum: "$agents.commission" },
+          netCommission: { $sum: "$netCommission" },
+          clientLoyalty: { $sum: "$clientLoyalty" },
+          brokerReferral: { $sum: "$brokerReferral" },
+        },
+      },
+      { $sort: { totalBookingValue: -1 } },
+      { $limit: parseInt(count) },
+      {
+        $lookup: {
+          from: "users",
+          localField: "srManager",
+          foreignField: "_id",
+          as: "srManagerDetails",
+        },
+      },
+      {
+        $lookup: {
+          from: "users",
+          localField: "manager",
+          foreignField: "_id",
+          as: "managerDetails",
+        },
+      },
+      {
+        $lookup: {
+          from: "users",
+          localField: "assistantManager",
+          foreignField: "_id",
+          as: "assistantManagerDetails",
+        },
+      },
+      {
+        $lookup: {
+          from: "users",
+          localField: "teamLead",
+          foreignField: "_id",
+          as: "teamLeadDetails",
+        },
+      },
+      {
+        $project: {
+          _id: 1,
+          teamName: 1,
+          totalBookings: 1,
+          totalBookingValue: 1,
+          totalCommission: 1,
+          netCommission: 1,
+          clientLoyalty: 1,
+          brokerReferral: 1,
+          srManager: {
+            $ifNull: [
+              { $arrayElemAt: ["$srManagerDetails.name", 0] },
+              "Unknown",
+            ],
+          },
+          manager: {
+            $ifNull: [{ $arrayElemAt: ["$managerDetails.name", 0] }, "Unknown"],
+          },
+          assistantManager: {
+            $ifNull: [
+              { $arrayElemAt: ["$assistantManagerDetails.name", 0] },
+              "Unknown",
+            ],
+          },
+          teamLead: {
+            $ifNull: [
+              { $arrayElemAt: ["$teamLeadDetails.name", 0] },
+              "Unknown",
+            ],
+          },
+        },
+      },
+    ]);
+
+    console.log("Top Performing Teams Data:", data);
+
+    res.json({
+      success: true,
+      data: data.length ? data : [],
+    });
+  } catch (error) {
+    console.error("Error:", error);
+    res.status(500).json({ success: false, message: "Internal server error" });
+  }
+});
 
 router.post("/updatePayment/:id", isSupAndSubAdmin, updateBookingPayment);
 
