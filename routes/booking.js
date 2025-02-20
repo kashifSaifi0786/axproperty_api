@@ -2848,6 +2848,7 @@ router.post("/executedBusinessBooking", verifyToken, async (req, res) => {
 // Booking Dashboard Top Performance API
 router.get("/topPerformance", verifyToken, async (req, res) => {
   try {
+    const pipeline = [];
     const { year, month, count } = req.query;
 
     if (!year) return res.status(400).json({ message: "Year is required" });
@@ -2867,9 +2868,21 @@ router.get("/topPerformance", verifyToken, async (req, res) => {
       date: { $gte: new Date(startDate), $lt: new Date(endDate) },
     };
 
-    const data = await Booking.aggregate([
-      { $match: match },
-      { $unwind: "$agents" },
+    pipeline.push({ $match: match }, { $unwind: "$agents" });
+
+    if (!supSubAdminArr.includes(req.user.role)) {
+      console.log("yes");
+      const teamMembers = await getTeamUsers(req.user);
+      pipeline.push({
+        $match: {
+          "agents._id": {
+            $in: teamMembers,
+          },
+        },
+      });
+    }
+
+    pipeline.push(
       {
         $group: {
           _id: "$agents._id",
@@ -2887,10 +2900,12 @@ router.get("/topPerformance", verifyToken, async (req, res) => {
         },
       },
       { $sort: { totalCommission: -1 } },
-      { $limit: limit },
-    ]);
+      { $limit: limit }
+    );
 
-    console.log("Top Performing Agents Data:", data);
+    const data = await Booking.aggregate(pipeline);
+
+    // console.log("Top Performing Agents Data:", data);
 
     res.json({
       success: true,
