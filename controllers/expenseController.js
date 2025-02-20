@@ -2,6 +2,7 @@ const Category = require("../model/categorySchema");
 const cloudinary = require("cloudinary").v2;
 const dataUri = require("../utils/dataUri");
 const User = require("../model/user");
+const Team = require("../model/team");
 
 // Configure Cloudinary with your credentials
 cloudinary.config({
@@ -360,6 +361,21 @@ const updateExpenseById = async (req, res) => {
       team,
       remarks,
     } = payload;
+    // Validate team field
+    let teamData;
+    if (team) {
+      const teamInfo = await User.findById(team); // Assuming team is an ID
+      if (!teamInfo) {
+        return res.status(404).json({
+          success: false,
+          message: "User not found",
+        });
+      }
+      teamData = {
+        _id: teamInfo._id,
+        name: teamInfo.name,
+      };
+    }
 
     // Validate and fetch the category
     const category = await Category.findById(expenseCategory);
@@ -459,7 +475,7 @@ const updateExpenseById = async (req, res) => {
         _id: responsibleUser._id,
         name: responsibleUser.name,
       },
-      team,
+      team: teamData,
       remarks,
     };
 
@@ -472,6 +488,7 @@ const updateExpenseById = async (req, res) => {
       new: true,
       runValidators: true,
     });
+    console.log("updatedExpenses", updatedExpense);
 
     if (!updatedExpense) {
       return res.status(404).json({
