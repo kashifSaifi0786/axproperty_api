@@ -2776,7 +2776,7 @@ router.post("/confirmedBusinessBooking", verifyToken, async (req, res) => {
           count: { $sum: 1 },
         },
       },
-      { $match: { "_id.status": { $in: status } } }, // Filter only required statuses
+      { $match: { "_id.status": { $in: status } } },
       { $sort: { "_id.year": 1, "_id.month": 1 } }
     );
 
@@ -2802,29 +2802,30 @@ router.post("/confirmedBusinessBooking", verifyToken, async (req, res) => {
 
 router.post("/executedBusinessBooking", verifyToken, async (req, res) => {
   try {
+    const pipeline = [];
     const { year, month, value } = req.body;
-    console.log("req.body", req.body);
 
     if (!year) return res.status(400).json({ message: "Year is required" });
     if (!value)
       return res.status(400).json({ message: "Value field is required" });
 
+    let startDate = month
+      ? dayjs(`${year}-${month}-01`).startOf("month").toISOString()
+      : dayjs(`${year}-01-01`).startOf("year").toISOString();
+
+    let endDate = month
+      ? dayjs(`${year}-${month}-01`).endOf("month").toISOString()
+      : dayjs(`${year}-12-31`).endOf("year").toISOString();
+
     let match = {
       status: "approved",
       [value]: { $exists: true, $ne: null },
-      date: {
-        $gte: month
-          ? dayjs(`${year}-${month}-01`).startOf("month").toDate()
-          : dayjs(`${year}-01-01`).startOf("year").toDate(),
-
-        $lt: month
-          ? dayjs(`${year}-${month}-01`).endOf("month").toDate()
-          : dayjs(`${year}-12-31`).endOf("year").toDate(),
-      },
+      date: { $gte: new Date(startDate), $lt: new Date(endDate) },
     };
 
-    const data = await Booking.aggregate([
-      { $match: match },
+    pipeline.push({ $match: match });
+
+    pipeline.push(
       {
         $group: {
           _id: {
@@ -2836,9 +2837,11 @@ router.post("/executedBusinessBooking", verifyToken, async (req, res) => {
           count: { $sum: 1 },
         },
       },
-      { $match: { "_id.status": "eoi_picked" } }, // Only include status "eoi_picked"
-      { $sort: { "_id.year": 1, "_id.month": 1 } },
-    ]);
+      { $match: { "_id.status": "eoi_picked" } },
+      { $sort: { "_id.year": 1, "_id.month": 1 } }
+    );
+
+    const data = await Booking.aggregate(pipeline);
 
     const formattedData = data.map(({ _id, totalValue, count }) => ({
       year: _id.year,
