@@ -2818,12 +2818,21 @@ router.post("/executedBusinessBooking", verifyToken, async (req, res) => {
 
     pipeline.push({ $match: match });
 
+    // Apply team filter if the user is not a super admin or sub admin
+    if (!supSubAdminArr.includes(req.user.role)) {
+      console.log("Applying team filter");
+      const teamMembers = await getTeamUsers(req.user);
+      pipeline.push({
+        $match: {
+          "agents._id": { $in: teamMembers },
+        },
+      });
+    }
+
     pipeline.push(
       {
         $group: {
           _id: {
-            // year: { $year: "$date" },
-            // month: { $month: "$date" },
             status: { $ifNull: ["$inputStatus", null] },
           },
           totalValue: { $sum: `$${value}` },
