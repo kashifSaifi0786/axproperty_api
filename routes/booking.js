@@ -2945,6 +2945,13 @@ router.get("/topDeveloper", verifyToken, async (req, res) => {
       date: { $gte: new Date(startDate), $lt: new Date(endDate) },
     };
 
+    // Apply team filter if the user is not a super admin or sub admin
+    if (!supSubAdminArr.includes(req.user.role)) {
+      console.log("Applying team filter");
+      const teamMembers = await getTeamUsers(req.user);
+      match["agents._id"] = { $in: teamMembers };
+    }
+
     const data = await Booking.aggregate([
       { $match: match },
       {
