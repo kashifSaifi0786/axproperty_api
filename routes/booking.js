@@ -53,7 +53,7 @@ const {
 } = require("../controllers/incentive");
 const { updateBookingPayment } = require("../controllers/booking");
 
-let status = [
+let confirm_status = [
   "204complete_spa_pending",
   "awaiting_token_payment",
   "buyer_confirmation",
@@ -2772,7 +2772,7 @@ router.post("/confirmedBusinessBooking", verifyToken, async (req, res) => {
           count: { $sum: 1 },
         },
       },
-      { $match: { "_id.status": { $in: status } } },
+      { $match: { "_id.status": { $in: confirm_status } } },
       { $sort: { "_id.year": 1, "_id.month": 1 } }
     );
 
@@ -2880,7 +2880,7 @@ router.get("/topPerformance", verifyToken, async (req, res) => {
       status: "approved",
       date: { $gte: new Date(startDate), $lt: new Date(endDate) },
       inputStatus: {
-        $in: status,
+        $in: confirm_status,
       },
     };
 
