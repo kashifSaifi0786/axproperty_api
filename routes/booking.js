@@ -2946,6 +2946,9 @@ router.get("/topDeveloper", verifyToken, async (req, res) => {
     let match = {
       status: "approved",
       date: { $gte: new Date(startDate), $lt: new Date(endDate) },
+      inputStatus: {
+        $in: confirm_status,
+      },
     };
 
     // Apply team filter if the user is not a super admin or sub admin
