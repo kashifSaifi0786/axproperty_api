@@ -709,7 +709,7 @@ router.get("/", verifyToken, async (req, res) => {
         { header: "Closure Status", key: "entityStatus", width: 30 },
         {
           header: "Date of Closure / Booking Date",
-          key: "createdAt",
+          key: "date",
           width: 30,
         },
         { header: "PNL / Managers", key: "manager", width: 30 },
@@ -793,9 +793,7 @@ router.get("/", verifyToken, async (req, res) => {
 
           worksheet.addRow({
             entityStatus: bookingEntryStatusObj[doc.inputStatus],
-            createdAt: `${formatDate(doc.createdAt)} ${formatTime(
-              doc.createdAt
-            )}`,
+            date: `${formatDate(doc.date)} ${formatTime(doc.date)}`,
             manager: team ? team.manager?.name ?? "" : "",
             am: team ? team.assistantManager?.name ?? "" : "",
             teamLead: team ? team.teamLead?.name ?? "" : "",
@@ -2946,6 +2944,9 @@ router.get("/topDeveloper", verifyToken, async (req, res) => {
     let match = {
       status: "approved",
       date: { $gte: new Date(startDate), $lt: new Date(endDate) },
+      inputStatus: {
+        $in: confirm_status,
+      },
     };
 
     // Apply team filter if the user is not a super admin or sub admin
