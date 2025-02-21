@@ -2764,8 +2764,8 @@ router.post("/confirmedBusinessBooking", verifyToken, async (req, res) => {
       {
         $group: {
           _id: {
-            year: { $year: "$date" },
-            month: { $month: "$date" },
+            // year: { $year: "$date" },
+            // month: { $month: "$date" },
             status: { $ifNull: ["$inputStatus", null] },
           },
           totalValue: { $sum: `$${value}` },
@@ -2822,8 +2822,8 @@ router.post("/executedBusinessBooking", verifyToken, async (req, res) => {
       {
         $group: {
           _id: {
-            year: { $year: "$date" },
-            month: { $month: "$date" },
+            // year: { $year: "$date" },
+            // month: { $month: "$date" },
             status: { $ifNull: ["$inputStatus", null] },
           },
           totalValue: { $sum: `$${value}` },
