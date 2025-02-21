@@ -2723,10 +2723,14 @@ router.post("/filterBookings", verifyToken, async (req, res) => {
 });
 router.post("/confirmedBusinessBooking", verifyToken, async (req, res) => {
   try {
-    const { year, month, value } = req.body;
+    const { startDate, endDate, value } = req.body;
     console.log("req.body", req.body);
 
-    if (!year) return res.status(400).json({ message: "Year is required" });
+    if (!startDate || !endDate)
+      return res
+        .status(400)
+        .json({ message: "Start date and end date are required" });
+
     if (!value)
       return res.status(400).json({ message: "Value field is required" });
 
@@ -2737,14 +2741,6 @@ router.post("/confirmedBusinessBooking", verifyToken, async (req, res) => {
       "executed",
       "spa_signed",
     ];
-
-    let startDate = month
-      ? dayjs(`${year}-${month}-01`).startOf("month").toISOString()
-      : dayjs(`${year}-01-01`).startOf("year").toISOString();
-
-    let endDate = month
-      ? dayjs(`${year}-${month}-01`).endOf("month").toISOString()
-      : dayjs(`${year}-12-31`).endOf("year").toISOString();
 
     let match = {
       status: "approved",
@@ -2776,7 +2772,7 @@ router.post("/confirmedBusinessBooking", verifyToken, async (req, res) => {
           count: { $sum: 1 },
         },
       },
-      { $match: { "_id.status": { $in: status } } }, // Filter only required statuses
+      { $match: { "_id.status": { $in: status } } },
       { $sort: { "_id.year": 1, "_id.month": 1 } }
     );
 
@@ -2802,29 +2798,27 @@ router.post("/confirmedBusinessBooking", verifyToken, async (req, res) => {
 
 router.post("/executedBusinessBooking", verifyToken, async (req, res) => {
   try {
-    const { year, month, value } = req.body;
-    console.log("req.body", req.body);
+    const pipeline = [];
+    const { startDate, endDate, value } = req.body;
 
-    if (!year) return res.status(400).json({ message: "Year is required" });
-    if (!value)
+    if (!startDate || !endDate) {
+      return res
+        .status(400)
+        .json({ message: "Start date and end date are required" });
+    }
+    if (!value) {
       return res.status(400).json({ message: "Value field is required" });
+    }
 
     let match = {
       status: "approved",
       [value]: { $exists: true, $ne: null },
-      date: {
-        $gte: month
-          ? dayjs(`${year}-${month}-01`).startOf("month").toDate()
-          : dayjs(`${year}-01-01`).startOf("year").toDate(),
-
-        $lt: month
-          ? dayjs(`${year}-${month}-01`).endOf("month").toDate()
-          : dayjs(`${year}-12-31`).endOf("year").toDate(),
-      },
+      date: { $gte: new Date(startDate), $lt: new Date(endDate) },
     };
 
-    const data = await Booking.aggregate([
-      { $match: match },
+    pipeline.push({ $match: match });
+
+    pipeline.push(
       {
         $group: {
           _id: {
@@ -2836,9 +2830,11 @@ router.post("/executedBusinessBooking", verifyToken, async (req, res) => {
           count: { $sum: 1 },
         },
       },
-      { $match: { "_id.status": "eoi_picked" } }, // Only include status "eoi_picked"
-      { $sort: { "_id.year": 1, "_id.month": 1 } },
-    ]);
+      { $match: { "_id.status": "eoi_picked" } },
+      { $sort: { "_id.year": 1, "_id.month": 1 } }
+    );
+
+    const data = await Booking.aggregate(pipeline);
 
     const formattedData = data.map(({ _id, totalValue, count }) => ({
       year: _id.year,
@@ -2862,19 +2858,14 @@ router.post("/executedBusinessBooking", verifyToken, async (req, res) => {
 router.get("/topPerformance", verifyToken, async (req, res) => {
   try {
     const pipeline = [];
-    const { year, month, count } = req.query;
+    const { startDate, endDate, count } = req.query;
 
-    if (!year) return res.status(400).json({ message: "Year is required" });
+    if (!startDate || !endDate)
+      return res
+        .status(400)
+        .json({ message: "Start date and end date are required" });
 
     const limit = count ? parseInt(count) : 10;
-
-    let startDate = month
-      ? dayjs(`${year}-${month}-01`).startOf("month").toISOString()
-      : dayjs(`${year}-01-01`).startOf("year").toISOString();
-
-    let endDate = month
-      ? dayjs(`${year}-${month}-01`).endOf("month").toISOString()
-      : dayjs(`${year}-12-31`).endOf("year").toISOString();
 
     let match = {
       status: "approved",
@@ -2884,7 +2875,7 @@ router.get("/topPerformance", verifyToken, async (req, res) => {
     pipeline.push({ $match: match }, { $unwind: "$agents" });
 
     if (!supSubAdminArr.includes(req.user.role)) {
-      console.log("yes");
+      console.log("Applying team filter");
       const teamMembers = await getTeamUsers(req.user);
       pipeline.push({
         $match: {
@@ -2918,8 +2909,6 @@ router.get("/topPerformance", verifyToken, async (req, res) => {
 
     const data = await Booking.aggregate(pipeline);
 
-    // console.log("Top Performing Agents Data:", data);
-
     res.json({
       success: true,
       data: data.length ? data : [],
@@ -2929,21 +2918,18 @@ router.get("/topPerformance", verifyToken, async (req, res) => {
     res.status(500).json({ success: false, message: "Internal server error" });
   }
 });
+
 router.get("/topDeveloper", verifyToken, async (req, res) => {
   try {
-    const { year, month, count } = req.query;
+    const { startDate, endDate, count } = req.query;
 
-    if (!year) return res.status(400).json({ message: "Year is required" });
+    if (!startDate || !endDate) {
+      return res
+        .status(400)
+        .json({ message: "Start date and end date are required" });
+    }
 
     const limit = count ? parseInt(count) : 10;
-
-    let startDate = month
-      ? dayjs(`${year}-${month}-01`).startOf("month").toISOString()
-      : dayjs(`${year}-01-01`).startOf("year").toISOString();
-
-    let endDate = month
-      ? dayjs(`${year}-${month}-01`).endOf("month").toISOString()
-      : dayjs(`${year}-12-31`).endOf("year").toISOString();
 
     let match = {
       status: "approved",
@@ -2988,8 +2974,6 @@ router.get("/topDeveloper", verifyToken, async (req, res) => {
       },
     ]);
 
-    console.log("Top Performing Developers Data:", data);
-
     res.json({
       success: true,
       data: data.length ? data : [],
@@ -2999,6 +2983,7 @@ router.get("/topDeveloper", verifyToken, async (req, res) => {
     res.status(500).json({ success: false, message: "Internal server error" });
   }
 });
+
 router.get("/topTeamPerformance", verifyToken, async (req, res) => {
   try {
     const pipeline = [];
