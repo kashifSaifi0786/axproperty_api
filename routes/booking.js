@@ -53,6 +53,14 @@ const {
 } = require("../controllers/incentive");
 const { updateBookingPayment } = require("../controllers/booking");
 
+let status = [
+  "204complete_spa_pending",
+  "awaiting_token_payment",
+  "buyer_confirmation",
+  "executed",
+  "spa_signed",
+];
+
 router.post(
   "/",
   [
@@ -2734,14 +2742,6 @@ router.post("/confirmedBusinessBooking", verifyToken, async (req, res) => {
     if (!value)
       return res.status(400).json({ message: "Value field is required" });
 
-    let status = [
-      "204complete_spa_pending",
-      "awaiting_token_payment",
-      "buyer_confirmation",
-      "executed",
-      "spa_signed",
-    ];
-
     let match = {
       status: "approved",
       [value]: { $exists: true, $ne: null },
@@ -2879,6 +2879,9 @@ router.get("/topPerformance", verifyToken, async (req, res) => {
     let match = {
       status: "approved",
       date: { $gte: new Date(startDate), $lt: new Date(endDate) },
+      inputStatus: {
+        $in: status,
+      },
     };
 
     pipeline.push({ $match: match }, { $unwind: "$agents" });
