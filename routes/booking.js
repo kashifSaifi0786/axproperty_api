@@ -60,6 +60,7 @@ let confirm_status = [
   "executed",
   "spa_signed",
 ];
+let cancellationStatus = ["deal_cancelled", "rejected", "reject_timeout"];
 
 router.post(
   "/",
@@ -2777,6 +2778,72 @@ router.post("/confirmedBusinessBooking", verifyToken, async (req, res) => {
     );
 
     const data = await Booking.aggregate(pipeline);
+
+    const formattedData = data.map(({ _id, totalValue, count }) => ({
+      year: _id.year,
+      month: _id.month,
+      status: _id.status,
+      totalValue,
+      count,
+    }));
+
+    res.json({
+      success: true,
+      data: formattedData.length ? formattedData : [],
+    });
+  } catch (error) {
+    console.error("Error:", error);
+    res.status(500).json({ success: false, message: "Internal server error" });
+  }
+});
+router.post("/cancellationStatusBooking", verifyToken, async (req, res) => {
+  try {
+    const { startDate, endDate, value } = req.body;
+    console.log("req.body", req.body);
+
+    if (!startDate || !endDate)
+      return res
+        .status(400)
+        .json({ message: "Start date and end date are required" });
+
+    if (!value)
+      return res.status(400).json({ message: "Value field is required" });
+
+    let match = {
+      status: "approved",
+      [value]: { $exists: true, $ne: null },
+      date: { $gte: new Date(startDate), $lt: new Date(endDate) },
+    };
+
+    let pipeline = [{ $match: match }];
+
+    if (!supSubAdminArr.includes(req.user.role)) {
+      console.log("Applying team filter");
+      const teamMembers = await getTeamUsers(req.user);
+      console.log("teamUsers", teamMembers);
+      pipeline.push({
+        $match: {
+          "agents._id": { $in: teamMembers },
+        },
+      });
+    }
+
+    pipeline.push(
+      {
+        $group: {
+          _id: {
+            status: { $ifNull: ["$inputStatus", null] },
+          },
+          totalValue: { $sum: `$${value}` },
+          count: { $sum: 1 },
+        },
+      },
+      { $match: { "_id.status": { $in: cancellationStatus } } },
+      { $sort: { "_id.year": 1, "_id.month": 1 } }
+    );
+
+    const data = await Booking.aggregate(pipeline);
+    console.log("?fkkkkf", data);
 
     const formattedData = data.map(({ _id, totalValue, count }) => ({
       year: _id.year,
