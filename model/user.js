@@ -82,6 +82,7 @@ const userSchema = new mongoose.Schema(
     visaFile: [String],
     isApproved: { type: Boolean, default: false },
     isInvited: { type: Boolean, default: false },
+    isPoolRestrict: { type: Boolean, default: false },
     status: {
       type: String,
       default: "new",
