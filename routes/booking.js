@@ -2953,15 +2953,12 @@ router.get("/reportOfInActiveEmployee", verifyToken, async (req, res) => {
       inputStatus: { $in: confirm_status },
     };
 
-    if (startDate && endDate) {
-      matchConditions.date = {
-        $gte: new Date(startDate),
-        $lte: new Date(endDate),
-      };
-    } else if (startDate) {
-      matchConditions.date = { $gte: new Date(startDate) };
-    } else if (endDate) {
-      matchConditions.date = { $lte: new Date(endDate) };
+    if (startDate || endDate) {
+      matchConditions.date = {};
+      if (startDate)
+        matchConditions.date.$gte = dayjs(startDate).startOf("day").toDate();
+      if (endDate)
+        matchConditions.date.$lte = dayjs(endDate).endOf("day").toDate();
     }
 
     const pipeline = [
