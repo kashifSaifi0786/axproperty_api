@@ -117,6 +117,12 @@ const userActiveStatus = {
   terminated: "terminated",
 };
 
+const activeStatusObj = {
+  onboard: "On Board",
+  resign: "Resigned",
+  terminated: "Terminated",
+};
+
 const leaveTypes = {
   fullDay: "fullDay",
   halfDay: "halfDay",
@@ -144,10 +150,12 @@ module.exports = {
   paymentStatusObj,
   paymentModeObj,
   userActiveStatus,
+  activeStatusObj,
   leaveTypes,
   userStatus,
   leavePayTypes,
   userRoles,
   leadStatus,
   paymentStatusKeys,
+  userTypes,
 };

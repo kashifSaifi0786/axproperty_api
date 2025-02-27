@@ -59,6 +59,7 @@ app.use("/api/hrms/user", hrmsUserRouter);
 app.use("/api/hrms/leave", hrmsLeaveRouter);
 app.use("/api/hrms/att", hrmsAttRouter);
 app.use("/api/hrms/dashboard", hrmsDashboardRouter);
+app.use("/api", leadRouter);
 
 const server = app.listen(PORT, () => {
   console.log(`Server running on PORT:${PORT}`);
