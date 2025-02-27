@@ -90,9 +90,34 @@ const bookingEntryStatusObj = {
   rejected: "Rejected",
   deal_cancelled: "Deal Cancelled",
   eoi_picked: "EOI Picked",
+  eoi_canceled: "EOI Canceled",
   partial_dp_complete: "Partial DP Completeted",
   "204complete_spa_pending": "20% + 4% Complete SPA Pending",
 };
+//--------------------------------------------------------
+const cancelbusinessArr = [
+  "reject_timeout",
+  "deal_cancelled",
+  "rejected"
+];
+
+const interestBusinessArr = [
+  "eoi_picked"
+];
+
+const confirmBusinessArr = [
+  "awaiting_documents",
+  "executed",
+  "awaiting_token_payment",
+  "buyer_confirmation",
+  "spa_signed",
+  "partial_dp_complete"
+];
+
+const eoiCanceledArr = [
+  "eoi_canceled"
+];
+//------------------------------------------------
 const paymentStatusObj = {
   pending: "Pending",
   received: "Received",
@@ -158,4 +183,9 @@ module.exports = {
   leadStatus,
   paymentStatusKeys,
   userTypes,
+  cancelbusinessArr,
+  interestBusinessArr,
+  confirmBusinessArr,
+  eoiCanceledArr
+
 };

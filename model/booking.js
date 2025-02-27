@@ -4,6 +4,7 @@ const {
   calculateBookingPercentage,
   calculateBookingValues,
 } = require("../utils/commonMethod");
+const { confirmBusinessArr, interestBusinessArr, cancelbusinessArr, eoiCanceledArr } = require("../utils/menuItems");
 
 const bookingSchema = new mongoose.Schema(
   {
@@ -90,6 +91,9 @@ const bookingSchema = new mongoose.Schema(
       },
     ],
 
+    businessStatus: String,
+
+
     createdBy: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
@@ -121,6 +125,24 @@ const bookingSchema = new mongoose.Schema(
     timestamps: true,
   }
 );
+
+bookingSchema.pre("save", function (next) {
+  const inputStatus = this.inputStatus;
+
+  if (confirmBusinessArr.includes(inputStatus)) {
+    this.businessStatus = 'confirm_business'
+  } else if (interestBusinessArr.includes(inputStatus)) {
+    this.businessStatus = 'eoi'
+  }
+  else if (cancelbusinessArr.includes(inputStatus)) {
+    this.businessStatus = 'canceled'
+  }
+  else if (eoiCanceledArr.includes(inputStatus)) {
+    this.businessStatus = 'eoi_canceled'
+  }
+  next()
+
+})
 
 bookingSchema.pre("save", function (next) {
   console.log("pre", this);
