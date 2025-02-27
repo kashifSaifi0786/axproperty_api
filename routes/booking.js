@@ -2796,6 +2796,89 @@ router.post("/confirmedBusinessBooking", verifyToken, async (req, res) => {
     res.status(500).json({ success: false, message: "Internal server error" });
   }
 });
+router.post(
+  "/summaryOfConfirmedBusinessBooking",
+  verifyToken,
+  async (req, res) => {
+    try {
+      const { startDate, endDate } = req.body;
+
+      if (!startDate || !endDate) {
+        return res.status(400).json({
+          success: false,
+          message: "startDate and endDate are required",
+        });
+      }
+
+      const start = dayjs(startDate).startOf("day").toDate();
+      const end = dayjs(endDate).endOf("day").toDate();
+
+      let match = {
+        date: { $gte: start, $lte: end },
+      };
+
+      if (!supSubAdminArr.includes(req.user.role)) {
+        console.log("Applying team filter");
+        const teamMembers = await getTeamUsers(req.user);
+        match["agents._id"] = { $in: teamMembers };
+      }
+
+      const [summary] = await Booking.aggregate([
+        { $match: match },
+        {
+          $group: {
+            _id: null,
+            total: { $sum: "$total" },
+            countTotal: { $sum: { $cond: [{ $gt: ["$total", 0] }, 1, 0] } },
+            commission: { $sum: "$grossRevenue" },
+            countCommission: {
+              $sum: { $cond: [{ $gt: ["$grossRevenue", 0] }, 1, 0] },
+            },
+            clientLoyalty: { $sum: "$clientLoyalty" },
+            countClientLoyalty: {
+              $sum: { $cond: [{ $gt: ["$clientLoyalty", 0] }, 1, 0] },
+            },
+            netCommission: { $sum: "$netRevenue" },
+            countNetCommission: {
+              $sum: { $cond: [{ $gt: ["$netRevenue", 0] }, 1, 0] },
+            },
+          },
+        },
+        {
+          $project: {
+            _id: 0,
+            total: { count: "$countTotal", total: "$total" },
+            commission: { count: "$countCommission", total: "$commission" },
+            clientLoyalty: {
+              count: "$countClientLoyalty",
+              total: "$clientLoyalty",
+            },
+            netCommission: {
+              count: "$countNetCommission",
+              total: "$netCommission",
+            },
+          },
+        },
+      ]);
+
+      res.status(200).json({
+        success: true,
+        data: summary || {
+          total: { count: 0, total: 0 },
+          commission: { count: 0, total: 0 },
+          clientLoyalty: { count: 0, total: 0 },
+          netCommission: { count: 0, total: 0 },
+        },
+      });
+    } catch (error) {
+      console.error("Error fetching summary:", error);
+      res
+        .status(500)
+        .json({ success: false, message: "Internal Server Error" });
+    }
+  }
+);
+
 router.post("/cancellationStatusBooking", verifyToken, async (req, res) => {
   try {
     const { startDate, endDate, value } = req.body;
@@ -2864,14 +2947,6 @@ router.get("/reportOfInActiveEmployee", verifyToken, async (req, res) => {
         .status(400)
         .json({ success: false, message: "Invalid pagination parameters" });
     }
-
-    const confirm_status = [
-      "204complete_spa_pending",
-      "awaiting_token_payment",
-      "buyer_confirmation",
-      "executed",
-      "spa_signed",
-    ];
 
     let matchConditions = {
       status: "approved",
