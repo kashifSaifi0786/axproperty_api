@@ -2934,7 +2934,6 @@ router.post("/cancellationStatusBooking", verifyToken, async (req, res) => {
     res.status(500).json({ success: false, message: "Internal server error" });
   }
 });
-
 router.get("/reportOfInActiveEmployee", verifyToken, async (req, res) => {
   try {
     const { page = 1, limit = 10, startDate, endDate } = req.query;
@@ -2961,13 +2960,15 @@ router.get("/reportOfInActiveEmployee", verifyToken, async (req, res) => {
         matchConditions.date.$lte = dayjs(endDate).endOf("day").toDate();
     }
 
+    if (!supSubAdminArr.includes(req.user.role)) {
+      console.log("Applying team filter");
+      const teamMembers = await getTeamUsers(req.user);
+      matchConditions["agents._id"] = { $in: teamMembers };
+    }
+
     const pipeline = [
-      {
-        $match: matchConditions,
-      },
-      {
-        $sort: { date: -1 },
-      },
+      { $match: matchConditions },
+      { $sort: { date: -1 } },
       {
         $group: {
           _id: "$agents._id",

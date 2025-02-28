@@ -152,6 +152,55 @@ router.put("/teamUpdateById/:id", isSupAndSubAdmin, async (req, res) => {
   }
 });
 
+// router.put("/teamUpdateById/:id", isSupAndSubAdmin, async (req, res) => {
+//   const {
+//     name,
+//     srManagerId,
+//     managerId,
+//     assistantManagerId,
+//     teamLeadId,
+//     agents,
+//   } = req.body;
+
+//   let teamObj = {
+//     name,
+//     agents,
+//   };
+
+//   if (srManagerId) {
+//     teamObj.srManager = srManagerId;
+//     if (srManagerId === managerId) delete teamObj.manager;
+//     if (srManagerId === assistantManagerId) delete teamObj.assistantManager;
+//     if (srManagerId === teamLeadId) delete teamObj.teamLead;
+//   }
+
+//   if (managerId) {
+//     teamObj.manager = managerId;
+//     if (managerId === assistantManagerId) delete teamObj.assistantManager;
+//     if (managerId === teamLeadId) delete teamObj.teamLead;
+//   }
+
+//   if (assistantManagerId) {
+//     teamObj.assistantManager = assistantManagerId;
+//     if (assistantManagerId === teamLeadId) delete teamObj.teamLead;
+//   }
+
+//   if (teamLeadId) {
+//     teamObj.teamLead = teamLeadId;
+//   }
+
+//   try {
+//     const saved = await Team.findByIdAndUpdate(req.params.id, {
+//       $set: teamObj,
+//     });
+
+//     res.status(200).json("Team updated successfully");
+//   } catch (err) {
+//     console.log(err);
+//     res.status(500).json("Internal server error");
+//   }
+// });
+
 router.delete("/:id", isSupAndSubAdmin, async (req, res) => {
   try {
     await Team.findByIdAndDelete(req.params.id);
