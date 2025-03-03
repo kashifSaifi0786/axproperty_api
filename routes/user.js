@@ -442,5 +442,42 @@ router.get("/assigningUsers", verifyToken, async (req, res) => {
     res.status(500).json("Internal server error");
   }
 });
+router.post("/updatePoolRestriction", verifyToken, async (req, res) => {
+  try {
+    const { userId, isPoolRestrict } = req.body;
 
+    if (!userId || typeof isPoolRestrict !== "boolean") {
+      return res.status(400).json({
+        success: false,
+        message:
+          "Invalid request: userId and isPoolRestrict (boolean) required",
+      });
+    }
+
+    const user = await User.findByIdAndUpdate(
+      userId,
+      { isPoolRestrict },
+      { new: true }
+    );
+
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: "User not found",
+      });
+    }
+
+    res.json({
+      success: true,
+      message: "Pool restriction updated successfully",
+      isPoolRestrict: user.isPoolRestrict,
+    });
+  } catch (error) {
+    console.error("Error updating pool restriction:", error);
+    res.status(500).json({
+      success: false,
+      message: "Internal server error",
+    });
+  }
+});
 module.exports = router;
