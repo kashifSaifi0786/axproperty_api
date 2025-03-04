@@ -128,11 +128,9 @@ const leadExcel = async (pipeline = [], res) => {
       console.log(num, JSON.stringify(doc, null, 2));
       let assign = doc.assign || {};
 
-      let teamText = `Sr Manager: ${
-        doc?.srManagerDetails?.name || ""
-      }\n Manager: ${doc?.managerDetails?.name || ""}\n Team Lead: ${
-        doc?.teamLeadDetails?.name || ""
-      }`;
+      let teamText = `Sr Manager: ${doc?.srManagerDetails?.name || ""
+        }\n Manager: ${doc?.managerDetails?.name || ""}\n Team Lead: ${doc?.teamLeadDetails?.name || ""
+        }`;
 
       worksheet.addRow({
         source: doc.source,
@@ -167,7 +165,108 @@ const leadExcel = async (pipeline = [], res) => {
     console.log("Download excel error:", err);
   }
 };
+// Auto generate USers Excel file for the GET API--------------------------
 
+const userExcel = async (pipeline = [], res) => {
+  // try {
+
+  //   router.get("/download-users", async (req, res) => {
+  try {
+    // Fetch all users from MongoDB
+    const users = await User.find();
+
+    // Create a new Excel Workbook
+    const workbook = new exceljs.Workbook();
+    const worksheet = workbook.addWorksheet("Users");
+
+    // Define Excel Column Headers
+    worksheet.columns = [
+      { header: "Name", key: "name", width: 20 },
+      { header: "Role", key: "role", width: 15 },
+      { header: "Mobile", key: "mobile", width: 15 },
+      { header: "Email Address", key: "email", width: 25 },
+      { header: "Date of Birth", key: "dob", width: 15 },
+      { header: "Date of Joining", key: "doj", width: 15 },
+      { header: "Salary", key: "salary", width: 15 },
+      { header: "Biometric Code", key: "biometricCode", width: 15 },
+      { header: "Active Status", key: "activeStatus", width: 15 },
+      { header: "Current Address", key: "currentAddress", width: 30 },
+      { header: "Current City", key: "currentCity", width: 15 },
+      { header: "Current Country", key: "currentCountry", width: 15 },
+      { header: "Post Code", key: "currentPostCode", width: 10 },
+      { header: "Permanent Address", key: "permanentAddress", width: 30 },
+      { header: "Permanent City", key: "permanentCity", width: 15 },
+      { header: "Permanent Country", key: "permanentCountry", width: 15 },
+      { header: "Post Code", key: "permanentPostCode", width: 10 },
+      { header: "Bank Name", key: "bankName", width: 20 },
+      { header: "Name on Bank Account", key: "bankAccountName", width: 20 },
+      { header: "IBAN", key: "iban", width: 20 },
+      { header: "Account Number", key: "accountNumber", width: 20 },
+      { header: "Emergency Contact Name", key: "emergencyContactName", width: 20 },
+      { header: "Emergency Contact Mobile", key: "emergencyContactMobile", width: 15 },
+      { header: "Emergency Contact Relation", key: "emergencyContactRelation", width: 15 },
+      { header: "Passport #", key: "passportNumber", width: 15 },
+      { header: "Issue Date", key: "issueDate", width: 15 },
+      { header: "Expiry Date", key: "expiryDate", width: 15 },
+      { header: "Visa Type", key: "visaType", width: 15 },
+      { header: "Visa Expiry Date", key: "visaExpiryDate", width: 15 },
+      { header: "Device ID", key: "deviceId", width: 15 }
+    ];
+    console.log(typeof (userTypes))
+    // Add Data to Excel Rows
+    users.forEach(user => {
+      worksheet.addRow({
+        name: user.name,
+        role: userTypes[user.role],
+        mobile: user.mobile,
+        email: user.email,
+        dob: formatDate(user.DOB),
+        doj: formatDate(user.dateOfJoining),
+        salary: user.salary,
+        biometricCode: user.empCode,
+        activeStatus: activeStatusObj[user.activeStatus],
+        currentAddress: user.currentAddress?.currentAdd,
+        currentCity: user.currentAddress?.currentCity,
+        currentCountry: user.currentAddress?.currentCountry,
+        currentPostCode: user.currentAddress?.currentPostCode,
+        permanentAddress: user.permAddress?.permAdd,
+        permanentCity: user.permAddress?.permCity,
+        permanentCountry: user.permAddress?.permCountry,
+        permanentPostCode: user.permAddress?.permPostCode,
+        bankName: user.bankDetails?.bankName,
+        bankAccountName: user.bankDetails?.nameOnBank,
+        iban: user.bankDetails?.sortCode,
+        accountNumber: user.bankDetails?.accountNumber,
+        emergencyContactName: user.emergency?.egcName,
+        emergencyContactMobile: user.emergency?.egcMobile,
+        emergencyContactRelation: user.emergency?.egcRelation,
+        passportNumber: user.passport?.passNumber,
+        issueDate: formatDate(user.passport?.passDateOfIssue),
+        expiryDate: formatDate(user.passport?.passExpiry),
+        visaType: user.visa?.vType,
+        visaExpiryDate: formatDate(user.visa?.vExpiry),
+        deviceId: user.deviceId
+      });
+    });
+
+    // Set Headers for File Download
+    res.setHeader(
+      "Content-Type",
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    );
+    res.setHeader("Content-Disposition", "attachment; filename=users.xlsx");
+
+    // Send the Excel File as Response
+    await workbook.xlsx.write(res);
+    res.end();
+  } catch (err) {
+    console.error("Error generating Excel:", err);
+    res.status(500).json({ message: "Server error" });
+  }
+  // });
+  // } catch (err) { }
+}
 module.exports = {
   leadExcel,
+  userExcel
 };
