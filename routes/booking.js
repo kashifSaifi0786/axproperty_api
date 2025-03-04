@@ -2942,6 +2942,7 @@ router.get("/reportOfInActiveEmployee", verifyToken, async (req, res) => {
       startDate,
       endDate,
       role = "agent",
+      search, // Search query parameter
     } = req.query;
 
     const pageNumber = parseInt(page, 10);
@@ -2958,6 +2959,7 @@ router.get("/reportOfInActiveEmployee", verifyToken, async (req, res) => {
       inputStatus: { $in: confirm_status },
     };
 
+    // Apply date filtering
     if (startDate || endDate) {
       matchConditions.date = {};
       if (startDate)
@@ -2966,10 +2968,23 @@ router.get("/reportOfInActiveEmployee", verifyToken, async (req, res) => {
         matchConditions.date.$lte = dayjs(endDate).endOf("day").toDate();
     }
 
+    // Restrict data access based on user role
     if (!supSubAdminArr.includes(req.user.role)) {
       console.log("Applying team filter");
       const teamMembers = await getTeamUsers(req.user);
       matchConditions["agents._id"] = { $in: teamMembers };
+    }
+
+    // Define search conditions
+    let searchConditions = {};
+    if (search) {
+      const searchRegex = new RegExp(search, "i"); // Case-insensitive search
+      searchConditions = {
+        $or: [
+          { "agentDetails.name": searchRegex },
+          { "agentDetails.email": searchRegex },
+        ],
+      };
     }
 
     const pipeline = [
@@ -2993,18 +3008,29 @@ router.get("/reportOfInActiveEmployee", verifyToken, async (req, res) => {
         },
       },
       { $unwind: { path: "$agentDetails", preserveNullAndEmptyArrays: true } },
+      // 🔥 Apply search conditions at the correct stage
+      { $match: searchConditions },
+      {
+        $lookup: {
+          from: "bookings",
+          localField: "_id",
+          foreignField: "agents._id",
+          as: "clientDetails",
+        },
+      },
+      { $unwind: { path: "$clientDetails", preserveNullAndEmptyArrays: true } },
       {
         $project: {
           _id: 0,
           agentId: "$_id",
           name: "$agentDetails.name",
           email: "$agentDetails.email",
-          role: {
-            $ifNull: ["$agentDetails.role", "agent"],
-          },
+          role: { $ifNull: ["$agentDetails.role", "agent"] },
           lastConfirmedBookingDate: "$lastBookingDate",
           lastConfirmedBookingStatus: "$lastBookingStatus",
           revenue: "$totalCommission",
+          clientEmail: "$clientDetails.clientEmail",
+          clientName: "$clientDetails.clientName",
           daysSinceLastBooking: {
             $round: [
               {
@@ -3018,7 +3044,7 @@ router.get("/reportOfInActiveEmployee", verifyToken, async (req, res) => {
           },
         },
       },
-      { $match: { role } },
+      { $match: { role } }, // Filter by role
       { $sort: { lastConfirmedBookingDate: -1 } },
       {
         $facet: {
