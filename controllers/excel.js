@@ -1,4 +1,5 @@
 const Lead = require("../model/lead");
+const User = require("../model/user");
 const exceljs = require("exceljs");
 const {
   leadTypeObj,
@@ -128,9 +129,11 @@ const leadExcel = async (pipeline = [], res) => {
       console.log(num, JSON.stringify(doc, null, 2));
       let assign = doc.assign || {};
 
-      let teamText = `Sr Manager: ${doc?.srManagerDetails?.name || ""
-        }\n Manager: ${doc?.managerDetails?.name || ""}\n Team Lead: ${doc?.teamLeadDetails?.name || ""
-        }`;
+      let teamText = `Sr Manager: ${
+        doc?.srManagerDetails?.name || ""
+      }\n Manager: ${doc?.managerDetails?.name || ""}\n Team Lead: ${
+        doc?.teamLeadDetails?.name || ""
+      }`;
 
       worksheet.addRow({
         source: doc.source,
@@ -173,7 +176,8 @@ const userExcel = async (pipeline = [], res) => {
   //   router.get("/download-users", async (req, res) => {
   try {
     // Fetch all users from MongoDB
-    const users = await User.find();
+    console.log(pipeline);
+    const users = await User.aggregate(pipeline);
 
     // Create a new Excel Workbook
     const workbook = new exceljs.Workbook();
@@ -202,19 +206,31 @@ const userExcel = async (pipeline = [], res) => {
       { header: "Name on Bank Account", key: "bankAccountName", width: 20 },
       { header: "IBAN", key: "iban", width: 20 },
       { header: "Account Number", key: "accountNumber", width: 20 },
-      { header: "Emergency Contact Name", key: "emergencyContactName", width: 20 },
-      { header: "Emergency Contact Mobile", key: "emergencyContactMobile", width: 15 },
-      { header: "Emergency Contact Relation", key: "emergencyContactRelation", width: 15 },
+      {
+        header: "Emergency Contact Name",
+        key: "emergencyContactName",
+        width: 20,
+      },
+      {
+        header: "Emergency Contact Mobile",
+        key: "emergencyContactMobile",
+        width: 15,
+      },
+      {
+        header: "Emergency Contact Relation",
+        key: "emergencyContactRelation",
+        width: 15,
+      },
       { header: "Passport #", key: "passportNumber", width: 15 },
       { header: "Issue Date", key: "issueDate", width: 15 },
       { header: "Expiry Date", key: "expiryDate", width: 15 },
       { header: "Visa Type", key: "visaType", width: 15 },
       { header: "Visa Expiry Date", key: "visaExpiryDate", width: 15 },
-      { header: "Device ID", key: "deviceId", width: 15 }
+      { header: "Device ID", key: "deviceId", width: 15 },
     ];
-    console.log(typeof (userTypes))
+    console.log(typeof userTypes);
     // Add Data to Excel Rows
-    users.forEach(user => {
+    users.forEach((user) => {
       worksheet.addRow({
         name: user.name,
         role: userTypes[user.role],
@@ -245,7 +261,7 @@ const userExcel = async (pipeline = [], res) => {
         expiryDate: formatDate(user.passport?.passExpiry),
         visaType: user.visa?.vType,
         visaExpiryDate: formatDate(user.visa?.vExpiry),
-        deviceId: user.deviceId
+        deviceId: user.deviceId,
       });
     });
 
@@ -265,8 +281,8 @@ const userExcel = async (pipeline = [], res) => {
   }
   // });
   // } catch (err) { }
-}
+};
 module.exports = {
   leadExcel,
-  userExcel
+  userExcel,
 };
