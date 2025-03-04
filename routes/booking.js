@@ -129,43 +129,43 @@ router.post(
       const team =
         req.user.role !== "sup_admin" && req.user.role !== "sub_admin"
           ? await Team.findOne({
-              $or: [
-                { srManager: req.user._id },
-                { manager: req.user._id },
-                { assistantManager: req.user._id },
-                { teamLead: req.user._id },
-                {
-                  agents: {
-                    $in: [req.user._id],
-                  },
+            $or: [
+              { srManager: req.user._id },
+              { manager: req.user._id },
+              { assistantManager: req.user._id },
+              { teamLead: req.user._id },
+              {
+                agents: {
+                  $in: [req.user._id],
                 },
-              ],
-            })
+              },
+            ],
+          })
           : null;
 
       let agentIds = booking.agents.map((agent) => agent._id);
       const users = team
         ? await User.find({
-            $or: [
-              { _id: req.user._id },
-              { _id: team.srManager },
-              {
-                _id: {
-                  $in: agentIds,
-                },
+          $or: [
+            { _id: req.user._id },
+            { _id: team.srManager },
+            {
+              _id: {
+                $in: agentIds,
               },
-            ],
-          })
+            },
+          ],
+        })
         : await User.find({
-            $or: [
-              { _id: req.user._id },
-              {
-                _id: {
-                  $in: agentIds,
-                },
+          $or: [
+            { _id: req.user._id },
+            {
+              _id: {
+                $in: agentIds,
               },
-            ],
-          });
+            },
+          ],
+        });
 
       if (paymentProofArr && paymentProofArr.length > 0) {
         const uploadPromises = paymentProofArr.map(async (item) => {
@@ -229,47 +229,69 @@ router.post(
       let emails = [];
       emails.push("ahilsaif573@gmail.com");
 
-      let message = `Booking of ${meeting.lead.clientName} created by ${req.user.name}.\n
-Project Name: ${booking.projectName}
-Unit: ${booking.unit}
-Area (SQFT): ${booking.areaSQFT}
-Remarks: ${booking.remarks}
-Total: ${booking.total}
-Type of Property: ${booking.typeOfProperty}
+      //       let message = `Booking of ${meeting.lead.clientName} created by ${req.user.name}.\n
+      // Project Name: ${booking.projectName}
+      // Unit: ${booking.unit}
+      // Area (SQFT): ${booking.areaSQFT}
+      // Remarks: ${booking.remarks}
+      // Total: ${booking.total}
+      // Type of Property: ${booking.typeOfProperty}
+      // `;
+
+      //       // Booking Amount and Remarks
+      //       message += `Passport Number: ${booking.passportNumber}
+      // Booking Amount: ${booking.bookingAmount}
+      // Remarks: ${booking.remarks}`;
+      let message = `
+  <p>Booking of <strong>${meeting.lead.clientName}</strong> created by <strong>${req.user.name}</strong>.</p>
+  
+  <table border="1" cellpadding="5" cellspacing="0" style="border-collapse: collapse; width: 100%;">
+    <tr>
+      <th>Project Name</th>
+      <td>${booking.projectName}</td>
+    </tr>
+    <tr>
+      <th>Unit</th>
+      <td>${booking.unit}</td>
+    </tr>
+    <tr>
+      <th>Area (SQFT)</th>
+      <td>${booking.areaSQFT}</td>
+    </tr>
+    <tr>
+      <th>Type of Property</th>
+      <td>${booking.typeOfProperty}</td>
+    </tr>
+    <tr>
+      <th>Total</th>
+      <td>${booking.total}</td>
+    </tr>
+    <tr>
+      <th>Passport Number</th>
+      <td>${booking.passportNumber}</td>
+    </tr>
+    <tr>
+      <th>Booking Amount</th>
+      <td>${booking.bookingAmount}</td>
+    </tr>
+    <tr>
+      <th>Remarks</th>
+      <td>${booking.remarks}</td>
+    </tr>
+    <tr>
+      <th>Commission</th>
+      <td>${booking.commission}</td>
+    </tr>
+    <tr>
+      <th>Client Loyalty</th>
+      <td>${booking.clientLoyalty}</td>
+    </tr>
+    <tr>
+      <th>Broker Referral</th>
+      <td>${booking.brokerReferral}</td>
+    </tr>
+  </table>
 `;
-
-      // Payment Proofs
-      if (booking.paymentProofArr && booking.paymentProofArr.length > 0) {
-        message += "\nPayment Proofs:\n";
-        booking.paymentProofArr.forEach((imagePath, index) => {
-          message += `\nPayment Proof ${index + 1}: ${imagePath}\n
-          `;
-        });
-      }
-
-      // Passport
-      if (booking.passport && booking.passport.length > 0) {
-        message += `\nPassport: ${booking.passport}\n
-        `;
-      }
-
-      // Passport2
-      if (booking.passport2 && booking.passport2.length > 0) {
-        message += `\nPassport2: ${booking.passport2}\n`;
-      }
-
-      // Other Documents
-      if (booking.otherDocs && booking.otherDocs.length > 0) {
-        message += "\nOther Documents:\n";
-        booking.otherDocs.forEach((imagePath, index) => {
-          message += `\nOther Documents ${index + 1}: ${imagePath}\n`;
-        });
-      }
-
-      // Booking Amount and Remarks
-      message += `Passport Number: ${booking.passportNumber}
-Booking Amount: ${booking.bookingAmount}
-Remarks: ${booking.remarks}`;
 
       console.log(message);
 
@@ -299,7 +321,7 @@ Remarks: ${booking.remarks}`;
         from: process.env.SMTP_EMAIL, // Sender's email address
         to: `${emails.join(", ")}`, // Recipient's email address
         subject: "Booking",
-        text: message,
+        html: message,
       };
 
       if (connection) {
@@ -348,6 +370,7 @@ router.get("/", verifyToken, async (req, res) => {
     paymentMode,
     token,
     search,
+    businessStatus,
   } = req.query;
   const unit = parseInt(req.query.unit || 0);
 
@@ -426,6 +449,13 @@ router.get("/", verifyToken, async (req, res) => {
       pipeline.push({
         $match: {
           status,
+        },
+      });
+    }
+    if (businessStatus) {
+      pipeline.push({
+        $match: {
+          businessStatus,
         },
       });
     }
@@ -773,22 +803,22 @@ router.get("/", verifyToken, async (req, res) => {
 
           const team = createdBy
             ? await Team.findOne({
-                $or: [
-                  { srManager: createdBy },
-                  { manager: createdBy },
-                  { assistantManager: createdBy },
-                  { teamLead: createdBy },
-                  {
-                    agents: {
-                      $in: [createdBy],
-                    },
+              $or: [
+                { srManager: createdBy },
+                { manager: createdBy },
+                { assistantManager: createdBy },
+                { teamLead: createdBy },
+                {
+                  agents: {
+                    $in: [createdBy],
                   },
-                ],
-              })
-                .populate("srManager", "name role")
-                .populate("manager", "name role")
-                .populate("assistantManager", "name role")
-                .populate("teamLead", "name role")
+                },
+              ],
+            })
+              .populate("srManager", "name role")
+              .populate("manager", "name role")
+              .populate("assistantManager", "name role")
+              .populate("teamLead", "name role")
             : {};
 
           worksheet.addRow({
@@ -1072,12 +1102,12 @@ router.post(
 
         const secure_url = booking.passport
           ? await uploadImage(passport[0], {
-              public_id: `${folder}/${publicId}`,
-              overwrite: true,
-            })
+            public_id: `${folder}/${publicId}`,
+            overwrite: true,
+          })
           : await uploadImage(passport[0], {
-              folder: "Passport",
-            });
+            folder: "Passport",
+          });
 
         booking.passport = secure_url;
       }
@@ -1092,12 +1122,12 @@ router.post(
 
         const secure_url = booking.passport2
           ? await uploadImage(passport2[0], {
-              public_id: `${folder}/${publicId}`,
-              overwrite: true,
-            })
+            public_id: `${folder}/${publicId}`,
+            overwrite: true,
+          })
           : await uploadImage(passport2[0], {
-              folder: "Passport",
-            });
+            folder: "Passport",
+          });
 
         booking.passport2 = secure_url;
       }
@@ -1112,12 +1142,12 @@ router.post(
 
         const secure_url = booking.emiratesID
           ? await uploadImage(emiratesID[0], {
-              public_id: `${folder}/${publicId}`,
-              overwrite: true,
-            })
+            public_id: `${folder}/${publicId}`,
+            overwrite: true,
+          })
           : await uploadImage(emiratesID[0], {
-              folder: "Emirates_ID",
-            });
+            folder: "Emirates_ID",
+          });
 
         booking.emiratesID = secure_url;
       }
@@ -1132,12 +1162,12 @@ router.post(
 
         const secure_url = booking.emiratesID2
           ? await uploadImage(emiratesID2[0], {
-              public_id: `${folder}/${publicId}`,
-              overwrite: true,
-            })
+            public_id: `${folder}/${publicId}`,
+            overwrite: true,
+          })
           : await uploadImage(emiratesID2[0], {
-              folder: "Emirates_ID",
-            });
+            folder: "Emirates_ID",
+          });
 
         booking.emiratesID2 = secure_url;
       }
@@ -1152,12 +1182,12 @@ router.post(
 
         const secure_url = booking.visa
           ? await uploadImage(visa[0], {
-              public_id: `${folder}/${publicId}`,
-              overwrite: true,
-            })
+            public_id: `${folder}/${publicId}`,
+            overwrite: true,
+          })
           : await uploadImage(visa[0], {
-              folder: "Visa",
-            });
+            folder: "Visa",
+          });
 
         booking.visa = secure_url;
       }
@@ -1172,12 +1202,12 @@ router.post(
 
         const secure_url = booking.visa2
           ? await uploadImage(visa2[0], {
-              public_id: `${folder}/${publicId}`,
-              overwrite: true,
-            })
+            public_id: `${folder}/${publicId}`,
+            overwrite: true,
+          })
           : await uploadImage(visa2[0], {
-              folder: "Visa",
-            });
+            folder: "Visa",
+          });
 
         booking.visa2 = secure_url;
       }
@@ -1202,12 +1232,12 @@ router.post(
 
             const secure_url = isExist
               ? await uploadImage(paymentProofArr[index], {
-                  public_id: `${folder}/${publicId}`,
-                  overwrite: true,
-                })
+                public_id: `${folder}/${publicId}`,
+                overwrite: true,
+              })
               : await uploadImage(paymentProofArr[index], {
-                  folder: "Payment_Proof",
-                });
+                folder: "Payment_Proof",
+              });
 
             if (isExist) {
               booking.paymentProofArr[ind] = secure_url;
@@ -1237,12 +1267,12 @@ router.post(
 
             const secure_url = isExist
               ? await uploadImage(otherDocs[index], {
-                  public_id: `${folder}/${publicId}`,
-                  overwrite: true,
-                })
+                public_id: `${folder}/${publicId}`,
+                overwrite: true,
+              })
               : await uploadImage(otherDocs[index], {
-                  folder: "Other_Docs",
-                });
+                folder: "Other_Docs",
+              });
 
             if (isExist) {
               booking.otherDocs[ind] = secure_url;
@@ -1376,18 +1406,18 @@ router.post(
 
         const users = team
           ? await User.find({
-              $or: [
-                // { _id: team.srManager },
-                // { _id: team.manager },
-                // { _id: team.teamLead },
-                ...userQueryArr,
-                {
-                  _id: {
-                    $in: booking.agents.map((ag) => ag._id),
-                  },
+            $or: [
+              // { _id: team.srManager },
+              // { _id: team.manager },
+              // { _id: team.teamLead },
+              ...userQueryArr,
+              {
+                _id: {
+                  $in: booking.agents.map((ag) => ag._id),
                 },
-              ],
-            })
+              },
+            ],
+          })
           : [];
 
         if (team) {
@@ -1529,18 +1559,18 @@ router.post(
 
         const users = team
           ? await User.find({
-              $or: [
-                // { _id: team.srManager },
-                // { _id: team.manager },
-                // { _id: team.teamLead },
-                ...userQueryArr,
-                {
-                  _id: {
-                    $in: booking.agents.map((ag) => ag._id),
-                  },
+            $or: [
+              // { _id: team.srManager },
+              // { _id: team.manager },
+              // { _id: team.teamLead },
+              ...userQueryArr,
+              {
+                _id: {
+                  $in: booking.agents.map((ag) => ag._id),
                 },
-              ],
-            })
+              },
+            ],
+          })
           : [];
 
         if (team) {

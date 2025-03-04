@@ -42,8 +42,8 @@ const {
 } = require("../controllers/invoiceController");
 
 const { leadProjectQuery, lowLevelLeadPipeline } = require("../utils/common");
-const { paginationKeys, dayjs } = require("../utils/commonMethod");
-const { leadStatus } = require("../utils/menuItems");
+const { paginationKeys, dayjs, formatDate } = require("../utils/commonMethod");
+const { leadStatus, userTypes, activeStatusObj } = require("../utils/menuItems");
 const {
   getStatusHistory,
   leadPoolList,
@@ -128,13 +128,12 @@ router.post("/", verifyToken, async (req, res) => {
     //if operation not successfull
     if (!lead) return res.status(401).json("Something went wrong");
 
-    const message = `${
-      lead instanceof Array
-        ? lead.length > 1
-          ? lead.length + " " + "New Leads Assigned"
-          : "New Lead Assigned"
+    const message = `${lead instanceof Array
+      ? lead.length > 1
+        ? lead.length + " " + "New Leads Assigned"
         : "New Lead Assigned"
-    }`;
+      : "New Lead Assigned"
+      }`;
 
     user.notifications.unshift({
       message,
@@ -183,14 +182,14 @@ router.get("/", verifyToken, async (req, res) => {
   const role = agent
     ? "agent"
     : teamLead
-    ? "team_lead"
-    : assistantManager
-    ? "assistant_manager"
-    : manager
-    ? "manager"
-    : srManager
-    ? "sr_manager"
-    : null;
+      ? "team_lead"
+      : assistantManager
+        ? "assistant_manager"
+        : manager
+          ? "manager"
+          : srManager
+            ? "sr_manager"
+            : null;
 
   try {
     //filter by type
@@ -300,10 +299,10 @@ router.get("/", verifyToken, async (req, res) => {
       const role = agent
         ? "agent"
         : teamLead
-        ? "team_lead"
-        : assistantManager
-        ? "assistant_manager"
-        : null;
+          ? "team_lead"
+          : assistantManager
+            ? "assistant_manager"
+            : null;
 
       //self query for requesting user
       let selfQuery = {
@@ -485,9 +484,8 @@ async function assignLeads(assign, leads, assignBy) {
   );
 
   const lds = await Lead.find({ _id: { $in: leads } });
-  const message = `${
-    lds.length > 1 ? lds.length + " New Leads" : "New Leads"
-  } Assigned`;
+  const message = `${lds.length > 1 ? lds.length + " New Leads" : "New Leads"
+    } Assigned`;
 
   const user = await User.findById(assign).select(
     "name email notifications deviceId"
