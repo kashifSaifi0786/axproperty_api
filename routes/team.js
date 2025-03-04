@@ -48,69 +48,69 @@ router.post("/", isSupAndSubAdmin, async (req, res) => {
   }
 });
 
-router.get("/", verifyToken, async (req, res) => {
-  try {
-    const user = req.user;
-    let teams = [];
+// router.get("/", verifyToken, async (req, res) => {
+//   try {
+//     const user = req.user;
+//     let teams = [];
 
-    if (user.role === "sup_admin" || user.role === "sub_admin") {
-      teams = await Team.find()
-        .populate("srManager", "name role")
-        .populate("manager", "name role")
-        .populate("assistantManager", "name role")
-        .populate("teamLead", "name role")
-        .populate("agents", "name role")
-        .sort({ createdAt: -1 });
-    } else if (user.role === "sr_manager") {
-      teams = await Team.find({ srManager: user._id })
-        .populate("srManager", "name role")
-        .populate("manager", "name role")
-        .populate("assistantManager", "name role")
-        .populate("teamLead", "name role")
-        .populate("agents", "name role")
-        .sort({ createdAt: -1 });
-    } else if (user.role === "manager") {
-      teams = await Team.find({ manager: user._id })
-        .populate("srManager", "name role")
-        .populate("manager", "name role")
-        .populate("assistantManager", "name role")
-        .populate("teamLead", "name role")
-        .populate("agents", "name role")
-        .sort({ createdAt: -1 });
-    } else if (user.role === "assistant_manager") {
-      teams = await Team.find({ assistantManager: user._id })
-        .populate("srManager", "name role")
-        .populate("manager", "name role")
-        .populate("assistantManager", "name role")
-        .populate("teamLead", "name role")
-        .populate("agents", "name role")
-        .sort({ createdAt: -1 });
-    } else if (user.role === "team_lead") {
-      teams = await Team.find({ teamLead: user._id })
-        .populate("srManager", "name role")
-        .populate("manager", "name role")
-        .populate("assistantManager", "name role")
-        .populate("teamLead", "name role")
-        .populate("agents", "name role")
-        .sort({ createdAt: -1 });
-    } else if (user.role === "agent") {
-      teams = await Team.find({
-        agents: { $in: [user._id] },
-      })
-        .populate("srManager", "name role")
-        .populate("manager", "name role")
-        .populate("assistantManager", "name role")
-        .populate("teamLead", "name role")
-        .populate("agents", "name role")
-        .sort({ createdAt: -1 });
-    }
+//     if (user.role === "sup_admin" || user.role === "sub_admin") {
+//       teams = await Team.find()
+//         .populate("srManager", "name role")
+//         .populate("manager", "name role")
+//         .populate("assistantManager", "name role")
+//         .populate("teamLead", "name role")
+//         .populate("agents", "name role")
+//         .sort({ createdAt: -1 });
+//     } else if (user.role === "sr_manager") {
+//       teams = await Team.find({ srManager: user._id })
+//         .populate("srManager", "name role")
+//         .populate("manager", "name role")
+//         .populate("assistantManager", "name role")
+//         .populate("teamLead", "name role")
+//         .populate("agents", "name role")
+//         .sort({ createdAt: -1 });
+//     } else if (user.role === "manager") {
+//       teams = await Team.find({ manager: user._id })
+//         .populate("srManager", "name role")
+//         .populate("manager", "name role")
+//         .populate("assistantManager", "name role")
+//         .populate("teamLead", "name role")
+//         .populate("agents", "name role")
+//         .sort({ createdAt: -1 });
+//     } else if (user.role === "assistant_manager") {
+//       teams = await Team.find({ assistantManager: user._id })
+//         .populate("srManager", "name role")
+//         .populate("manager", "name role")
+//         .populate("assistantManager", "name role")
+//         .populate("teamLead", "name role")
+//         .populate("agents", "name role")
+//         .sort({ createdAt: -1 });
+//     } else if (user.role === "team_lead") {
+//       teams = await Team.find({ teamLead: user._id })
+//         .populate("srManager", "name role")
+//         .populate("manager", "name role")
+//         .populate("assistantManager", "name role")
+//         .populate("teamLead", "name role")
+//         .populate("agents", "name role")
+//         .sort({ createdAt: -1 });
+//     } else if (user.role === "agent") {
+//       teams = await Team.find({
+//         agents: { $in: [user._id] },
+//       })
+//         .populate("srManager", "name role")
+//         .populate("manager", "name role")
+//         .populate("assistantManager", "name role")
+//         .populate("teamLead", "name role")
+//         .populate("agents", "name role")
+//         .sort({ createdAt: -1 });
+//     }
 
-    res.status(200).json(teams);
-  } catch (err) {
-    console.log(err);
-    res.status(500).json("Internal Server Error");
-  }
-});
+//     res.status(200).json(teams);
+//   } catch (err) {
+//     console.log(err);
+//     res.status(500).json("Internal Server Error");
+//   }
+// });
 
 router.put("/teamUpdateById/:id", isSupAndSubAdmin, async (req, res) => {
   const {

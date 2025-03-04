@@ -2964,7 +2964,13 @@ router.post("/cancellationStatusBooking", verifyToken, async (req, res) => {
 });
 router.get("/reportOfInActiveEmployee", verifyToken, async (req, res) => {
   try {
-    const { page = 1, limit = 10, startDate, endDate } = req.query;
+    const {
+      page = 1,
+      limit = 10,
+      startDate,
+      endDate,
+      role = "agent",
+    } = req.query;
 
     const pageNumber = parseInt(page, 10);
     const pageSize = parseInt(limit, 10);
@@ -2997,11 +3003,13 @@ router.get("/reportOfInActiveEmployee", verifyToken, async (req, res) => {
     const pipeline = [
       { $match: matchConditions },
       { $sort: { date: -1 } },
+      { $unwind: "$agents" },
       {
         $group: {
           _id: "$agents._id",
           lastBookingDate: { $max: "$date" },
           lastBookingStatus: { $first: "$inputStatus" },
+          totalCommission: { $sum: "$agents.commission" },
         },
       },
       {
@@ -3012,15 +3020,19 @@ router.get("/reportOfInActiveEmployee", verifyToken, async (req, res) => {
           as: "agentDetails",
         },
       },
-      { $unwind: "$agentDetails" },
+      { $unwind: { path: "$agentDetails", preserveNullAndEmptyArrays: true } },
       {
         $project: {
           _id: 0,
-          agentId: "$agentDetails._id",
+          agentId: "$_id",
           name: "$agentDetails.name",
           email: "$agentDetails.email",
+          role: {
+            $ifNull: ["$agentDetails.role", "agent"],
+          },
           lastConfirmedBookingDate: "$lastBookingDate",
           lastConfirmedBookingStatus: "$lastBookingStatus",
+          revenue: "$totalCommission",
           daysSinceLastBooking: {
             $round: [
               {
@@ -3034,6 +3046,7 @@ router.get("/reportOfInActiveEmployee", verifyToken, async (req, res) => {
           },
         },
       },
+      { $match: { role } },
       { $sort: { lastConfirmedBookingDate: -1 } },
       {
         $facet: {

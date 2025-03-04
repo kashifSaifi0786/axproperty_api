@@ -147,6 +147,14 @@ const formatDate = (date) => {
 const formatTime = (date) => {
   return dayjs(date).format("hh:mm A");
 };
+const teamLeadFormat = (number) => {
+  const numStr = number.toString().replace(/[^0-9-]/g, "");
+
+  if (numStr.startsWith("-051") || numStr.startsWith("-51")) return true;
+  if (numStr.startsWith("971-051") || numStr.startsWith("971-51")) return true;
+
+  return false;
+};
 
 module.exports = {
   generatePassword,
@@ -159,6 +167,7 @@ module.exports = {
   paginationKeys,
   findCommonIds,
   dayjs,
+  teamLeadFormat,
   formatDate,
   formatTime,
   calculateBookingPercentage,
