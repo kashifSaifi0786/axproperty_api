@@ -7,8 +7,14 @@ const {
   selfObj,
   userTypes,
   leadStatus,
+  bookingEntryStatusObj,
+  paymentModeObj,
 } = require("../utils/menuItems");
 const { formatDate, formatTime } = require("../utils/commonMethod");
+const { pipeline } = require("nodemailer/lib/xoauth2");
+const booking = require("../model/booking");
+const Team = require("../model/team");
+const Developer = require("../model/developers");
 const leadExcel = async (pipeline = [], res) => {
   try {
     //Pipeline
@@ -126,7 +132,6 @@ const leadExcel = async (pipeline = [], res) => {
     });
 
     await cursor.eachAsync((doc) => {
-      console.log(num, JSON.stringify(doc, null, 2));
       let assign = doc.assign || {};
 
       let teamText = `Sr Manager: ${
@@ -282,7 +287,233 @@ const userExcel = async (pipeline = [], res) => {
   // });
   // } catch (err) { }
 };
+const bookingExcel = async (pipeline = [], res) => {
+  try {
+    // Lookup Team Details for Assigned Agent
+    pipeline.push(
+      {
+        $lookup: {
+          from: "teams",
+          let: { agentId: "$assign._id" },
+          pipeline: [
+            {
+              $match: {
+                $expr: {
+                  $or: [
+                    { $eq: ["$srManager", "$$agentId"] },
+                    { $eq: ["$manager", "$$agentId"] },
+                    { $eq: ["$assistantManager", "$$agentId"] },
+                    { $eq: ["$teamLead", "$$agentId"] },
+                    { $in: ["$$agentId", "$agents"] },
+                  ],
+                },
+              },
+            },
+            { $limit: 1 },
+          ],
+          as: "teamDetails",
+        },
+      },
+      {
+        $unwind: {
+          path: "$teamDetails",
+          preserveNullAndEmptyArrays: true,
+        },
+      }
+    );
+
+    // Lookup Team Details for each agent in `agents` array
+    pipeline.push({
+      $lookup: {
+        from: "teams",
+        let: { agentId: "$agents._id" },
+        pipeline: [
+          {
+            $match: {
+              $expr: {
+                $or: [
+                  { $eq: ["$srManager", "$$agentId"] },
+                  { $eq: ["$manager", "$$agentId"] },
+                  { $eq: ["$assistantManager", "$$agentId"] },
+                  { $eq: ["$teamLead", "$$agentId"] },
+                  { $in: ["$$agentId", "$agents"] },
+                ],
+              },
+            },
+          },
+          { $limit: 1 },
+        ],
+        as: "agentTeamDetails",
+      },
+    });
+
+    // Lookup for Developer
+    pipeline.push(
+      {
+        $lookup: {
+          from: "developers",
+          localField: "developer",
+          foreignField: "_id",
+          as: "developerDetails",
+        },
+      },
+      {
+        $unwind: {
+          path: "$developerDetails",
+          preserveNullAndEmptyArrays: true,
+        },
+      },
+      {
+        $addFields: {
+          developerName: { $ifNull: ["$developerDetails.name", ""] },
+        },
+      }
+    );
+
+    let num = 1;
+
+    // Excel Workbook & Worksheet Setup
+    const workbook = new exceljs.Workbook();
+    const worksheet = workbook.addWorksheet("Bookings");
+
+    worksheet.columns = [
+      { header: "Closure Status", key: "entityStatus", width: 30 },
+      { header: "Date of Closure / Booking Date", key: "date", width: 30 },
+      { header: "PNL / Managers", key: "manager", width: 30 },
+      { header: "AM", key: "am", width: 30 },
+      { header: "Team Leaders", key: "teamLead", width: 15 },
+      { header: "Agent", key: "agent", width: 30 },
+      { header: "RM", key: "rm", width: 30 },
+      { header: "Name of Customer", key: "clientName", width: 30 },
+      { header: "Date of Birth", key: "dateOfBirth", width: 30 },
+      { header: "Passport No", key: "passport", width: 30 },
+      { header: "Developer", key: "developer", width: 30 },
+      { header: "Project Name", key: "projectName", width: 30 },
+      { header: "Payment Plan", key: "paymentPlan", width: 30 },
+      { header: "Type of Property", key: "typeOfProperty", width: 30 },
+      { header: "Unit No", key: "unit", width: 30 },
+      { header: "Super Area", key: "areaSQFT", width: 30 },
+      { header: "Value of Property", key: "total", width: 30 },
+      { header: "Slab %", key: "commissionPerc", width: 30 },
+      { header: "Client Loyalty", key: "clientLoyalty", width: 30 },
+      {
+        header: "Slab % (after discount)",
+        key: "netRevenueAfterDis",
+        width: 30,
+      },
+      { header: "Gross Revenue", key: "commission", width: 30 },
+      { header: "Net Revenue", key: "netRevenue", width: 30 },
+      { header: "Booking Status / Remarks", key: "remarks", width: 30 },
+      { header: "Mode of Payment", key: "paymentMode", width: 30 },
+      { header: "Email ID", key: "clientEmail", width: 30 },
+      { header: "Contact Details", key: "clientMobile", width: 30 },
+      { header: "Source of Closure", key: "source", width: 30 },
+      { header: "Address", key: "address", width: 30 },
+      { header: "Commission Distribution", key: "distribute", width: 30 },
+    ];
+
+    // Process Pipeline Data
+    const cursor = booking.aggregate(pipeline).cursor({ batchSize: 1000 });
+
+    await cursor.eachAsync((doc) => {
+      let assign = doc.assign || {};
+
+      let distribute = doc.agents
+        ? doc.agents
+            .map((ag) => {
+              let teamName = "";
+              let teamDetails = doc.agentTeamDetails?.find(
+                (team) =>
+                  team.srManager?.toString() === ag._id.toString() ||
+                  team.manager?.toString() === ag._id.toString() ||
+                  team.assistantManager?.toString() === ag._id.toString() ||
+                  team.teamLead?.toString() === ag._id.toString() ||
+                  team.agents?.some(
+                    (agentId) => agentId.toString() === ag._id.toString()
+                  )
+              );
+
+              if (teamDetails) {
+                if (teamDetails.srManager?.toString() === ag._id.toString()) {
+                  teamName = "Sr. Manager";
+                } else if (
+                  teamDetails.manager?.toString() === ag._id.toString()
+                ) {
+                  teamName = "Manager";
+                } else if (
+                  teamDetails.assistantManager?.toString() === ag._id.toString()
+                ) {
+                  teamName = "Assistant Manager";
+                } else if (
+                  teamDetails.teamLead?.toString() === ag._id.toString()
+                ) {
+                  teamName = "Team Lead";
+                } else if (
+                  teamDetails.agents?.some(
+                    (agentId) => agentId.toString() === ag._id.toString()
+                  )
+                ) {
+                  teamName = "Agent";
+                }
+              }
+
+              return `${ag.name} (${teamName || "Unknown Role"}): ${
+                ag.commission
+              }`;
+            })
+            .join("\n")
+        : "";
+
+      let netRevenue =
+        doc.commission - (doc.clientLoyalty ?? 0) - (doc.brokerReferral ?? 0);
+      let netRevenueAfterDis = doc.total ? (netRevenue / doc.total) * 100 : 0;
+
+      worksheet.addRow({
+        entityStatus: bookingEntryStatusObj[doc.inputStatus] || "",
+        date: `${formatDate(doc.date)} ${formatTime(doc.date)}`,
+        manager: doc.managerDetails?.name || "",
+        am: doc.teamDetails?.assistantManager || "",
+        teamLead: doc.teamLeadDetails?.name || "",
+        agent: assign?.name || "",
+        rm: doc.relationshipManager || "",
+        clientName: doc.clientName || doc.lead?.clientName || "",
+        dateOfBirth: formatDate(doc.dateOfBirth),
+        passport: doc.passportNumber || "",
+        developer: doc.developerName || "",
+        projectName: doc.projectName || "",
+        paymentPlan: doc.paymentPlan || "",
+        typeOfProperty: doc.typeOfProperty || "",
+        unit: doc.unit || "",
+        areaSQFT: doc.areaSQFT || "",
+        total: doc.total || 0,
+        commissionPerc: doc.commissionPerc || 0,
+        clientLoyalty: doc.clientLoyalty || 0,
+        netRevenueAfterDis: netRevenueAfterDis.toFixed(2),
+        commission: doc.commission || 0,
+        netRevenue: netRevenue.toFixed(2),
+        remarks: doc.remarks || "",
+        paymentMode: paymentModeObj[doc.paymentMode] || "",
+        clientEmail: doc.clientEmail || doc.lead?.clientEmail || "",
+        clientMobile: doc.clientMobile || doc.lead?.clientMobile || "",
+        source: leadTypeObj[doc.type] || "",
+        address: doc.address || "",
+        distribute: distribute,
+      });
+
+      num++;
+    });
+
+    res.setHeader("Content-Disposition", "attachment; filename=Bookings.xlsx");
+    await workbook.xlsx.write(res);
+    res.end();
+  } catch (error) {
+    console.error(error);
+    res.status(500).send("Error generating Excel file");
+  }
+};
+
 module.exports = {
   leadExcel,
   userExcel,
+  bookingExcel,
 };
