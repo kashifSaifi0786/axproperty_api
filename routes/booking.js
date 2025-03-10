@@ -76,6 +76,7 @@ router.post(
       { name: "emiratesID2", maxCount: 1 },
       { name: "visa", maxCount: 1 },
       { name: "visa2", maxCount: 1 },
+      { name: "bookingForm", maxCount: 1 },
     ]),
     verifyToken,
   ],
@@ -94,6 +95,7 @@ router.post(
       emiratesID2,
       visa,
       visa2,
+      bookingForm,
     } = req.files;
     const parsedData = JSON.parse(data);
     console.log("parsedData", parsedData);
@@ -220,6 +222,10 @@ router.post(
       if (visa2 && visa2[0]) {
         const secure_url = await uploadImage(visa2[0], { folder: "Visa" });
         booking.visa2 = secure_url;
+      }
+      if (bookingForm && bookingForm[0]) {
+        const secure_url = await uploadImage(bookingForm[0], { folder: "bookingForm" });
+        booking.bookingForm = secure_url;
       }
 
       //adding agent
@@ -996,6 +1002,7 @@ router.post(
       { name: "emiratesID2", maxCount: 1 },
       { name: "visa", maxCount: 1 },
       { name: "visa2", maxCount: 1 },
+      { name: "bookingForm", maxCount: 1 },
     ]),
     verifyToken,
   ],
@@ -1012,6 +1019,7 @@ router.post(
       emiratesID2,
       visa,
       visa2,
+      bookingForm,
     } = req.files;
     const parsedData = JSON.parse(data);
     const imageIndexParsed = JSON.parse(imageIndex || "[]");
@@ -1211,6 +1219,26 @@ router.post(
           });
 
         booking.visa2 = secure_url;
+      }
+
+      //bookingForm update
+      if (bookingForm && bookingForm[0]) {
+        let folder, publicId;
+        if (booking.bookingForm) {
+          folder = publicIdGenerator(booking.bookingForm)[0];
+          publicId = publicIdGenerator(booking.bookingForm)[1];
+        }
+
+        const secure_url = booking.bookingForm
+          ? await uploadImage(bookingForm[0], {
+            public_id: `${folder}/${publicId}`,
+            overwrite: true,
+          })
+          : await uploadImage(bookingForm[0], {
+            folder: "bookingForm",
+          });
+
+        booking.bookingForm = secure_url;
       }
 
       //updating payment proof images
@@ -1647,6 +1675,7 @@ router.post("/deleteBookingsById", isSupAdmin, async (req, res) => {
       booking.emiratesID2,
       booking.visa,
       booking.visa2,
+      booking.bookingForm,
     ]);
 
     for (const image of imageUrls) {
