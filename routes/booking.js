@@ -60,6 +60,7 @@ let confirm_status = [
   "executed",
   "spa_signed",
 ];
+let cancellationStatus = ["deal_cancelled", "rejected", "reject_timeout"];
 
 router.post(
   "/",
@@ -129,43 +130,43 @@ router.post(
       const team =
         req.user.role !== "sup_admin" && req.user.role !== "sub_admin"
           ? await Team.findOne({
-            $or: [
-              { srManager: req.user._id },
-              { manager: req.user._id },
-              { assistantManager: req.user._id },
-              { teamLead: req.user._id },
-              {
-                agents: {
-                  $in: [req.user._id],
+              $or: [
+                { srManager: req.user._id },
+                { manager: req.user._id },
+                { assistantManager: req.user._id },
+                { teamLead: req.user._id },
+                {
+                  agents: {
+                    $in: [req.user._id],
+                  },
                 },
-              },
-            ],
-          })
+              ],
+            })
           : null;
 
       let agentIds = booking.agents.map((agent) => agent._id);
       const users = team
         ? await User.find({
-          $or: [
-            { _id: req.user._id },
-            { _id: team.srManager },
-            {
-              _id: {
-                $in: agentIds,
+            $or: [
+              { _id: req.user._id },
+              { _id: team.srManager },
+              {
+                _id: {
+                  $in: agentIds,
+                },
               },
-            },
-          ],
-        })
+            ],
+          })
         : await User.find({
-          $or: [
-            { _id: req.user._id },
-            {
-              _id: {
-                $in: agentIds,
+            $or: [
+              { _id: req.user._id },
+              {
+                _id: {
+                  $in: agentIds,
+                },
               },
-            },
-          ],
-        });
+            ],
+          });
 
       if (paymentProofArr && paymentProofArr.length > 0) {
         const uploadPromises = paymentProofArr.map(async (item) => {
@@ -227,7 +228,7 @@ router.post(
       await booking.save();
 
       let emails = [];
-      emails.push("ahilsaif573@gmail.com");
+      // emails.push("ahilsaif573@gmail.com");
 
       //       let message = `Booking of ${meeting.lead.clientName} created by ${req.user.name}.\n
       // Project Name: ${booking.projectName}
@@ -803,22 +804,22 @@ router.get("/", verifyToken, async (req, res) => {
 
           const team = createdBy
             ? await Team.findOne({
-              $or: [
-                { srManager: createdBy },
-                { manager: createdBy },
-                { assistantManager: createdBy },
-                { teamLead: createdBy },
-                {
-                  agents: {
-                    $in: [createdBy],
+                $or: [
+                  { srManager: createdBy },
+                  { manager: createdBy },
+                  { assistantManager: createdBy },
+                  { teamLead: createdBy },
+                  {
+                    agents: {
+                      $in: [createdBy],
+                    },
                   },
-                },
-              ],
-            })
-              .populate("srManager", "name role")
-              .populate("manager", "name role")
-              .populate("assistantManager", "name role")
-              .populate("teamLead", "name role")
+                ],
+              })
+                .populate("srManager", "name role")
+                .populate("manager", "name role")
+                .populate("assistantManager", "name role")
+                .populate("teamLead", "name role")
             : {};
 
           worksheet.addRow({
@@ -1102,12 +1103,12 @@ router.post(
 
         const secure_url = booking.passport
           ? await uploadImage(passport[0], {
-            public_id: `${folder}/${publicId}`,
-            overwrite: true,
-          })
+              public_id: `${folder}/${publicId}`,
+              overwrite: true,
+            })
           : await uploadImage(passport[0], {
-            folder: "Passport",
-          });
+              folder: "Passport",
+            });
 
         booking.passport = secure_url;
       }
@@ -1122,12 +1123,12 @@ router.post(
 
         const secure_url = booking.passport2
           ? await uploadImage(passport2[0], {
-            public_id: `${folder}/${publicId}`,
-            overwrite: true,
-          })
+              public_id: `${folder}/${publicId}`,
+              overwrite: true,
+            })
           : await uploadImage(passport2[0], {
-            folder: "Passport",
-          });
+              folder: "Passport",
+            });
 
         booking.passport2 = secure_url;
       }
@@ -1142,12 +1143,12 @@ router.post(
 
         const secure_url = booking.emiratesID
           ? await uploadImage(emiratesID[0], {
-            public_id: `${folder}/${publicId}`,
-            overwrite: true,
-          })
+              public_id: `${folder}/${publicId}`,
+              overwrite: true,
+            })
           : await uploadImage(emiratesID[0], {
-            folder: "Emirates_ID",
-          });
+              folder: "Emirates_ID",
+            });
 
         booking.emiratesID = secure_url;
       }
@@ -1162,12 +1163,12 @@ router.post(
 
         const secure_url = booking.emiratesID2
           ? await uploadImage(emiratesID2[0], {
-            public_id: `${folder}/${publicId}`,
-            overwrite: true,
-          })
+              public_id: `${folder}/${publicId}`,
+              overwrite: true,
+            })
           : await uploadImage(emiratesID2[0], {
-            folder: "Emirates_ID",
-          });
+              folder: "Emirates_ID",
+            });
 
         booking.emiratesID2 = secure_url;
       }
@@ -1182,12 +1183,12 @@ router.post(
 
         const secure_url = booking.visa
           ? await uploadImage(visa[0], {
-            public_id: `${folder}/${publicId}`,
-            overwrite: true,
-          })
+              public_id: `${folder}/${publicId}`,
+              overwrite: true,
+            })
           : await uploadImage(visa[0], {
-            folder: "Visa",
-          });
+              folder: "Visa",
+            });
 
         booking.visa = secure_url;
       }
@@ -1202,12 +1203,12 @@ router.post(
 
         const secure_url = booking.visa2
           ? await uploadImage(visa2[0], {
-            public_id: `${folder}/${publicId}`,
-            overwrite: true,
-          })
+              public_id: `${folder}/${publicId}`,
+              overwrite: true,
+            })
           : await uploadImage(visa2[0], {
-            folder: "Visa",
-          });
+              folder: "Visa",
+            });
 
         booking.visa2 = secure_url;
       }
@@ -1232,12 +1233,12 @@ router.post(
 
             const secure_url = isExist
               ? await uploadImage(paymentProofArr[index], {
-                public_id: `${folder}/${publicId}`,
-                overwrite: true,
-              })
+                  public_id: `${folder}/${publicId}`,
+                  overwrite: true,
+                })
               : await uploadImage(paymentProofArr[index], {
-                folder: "Payment_Proof",
-              });
+                  folder: "Payment_Proof",
+                });
 
             if (isExist) {
               booking.paymentProofArr[ind] = secure_url;
@@ -1267,12 +1268,12 @@ router.post(
 
             const secure_url = isExist
               ? await uploadImage(otherDocs[index], {
-                public_id: `${folder}/${publicId}`,
-                overwrite: true,
-              })
+                  public_id: `${folder}/${publicId}`,
+                  overwrite: true,
+                })
               : await uploadImage(otherDocs[index], {
-                folder: "Other_Docs",
-              });
+                  folder: "Other_Docs",
+                });
 
             if (isExist) {
               booking.otherDocs[ind] = secure_url;
@@ -1406,18 +1407,18 @@ router.post(
 
         const users = team
           ? await User.find({
-            $or: [
-              // { _id: team.srManager },
-              // { _id: team.manager },
-              // { _id: team.teamLead },
-              ...userQueryArr,
-              {
-                _id: {
-                  $in: booking.agents.map((ag) => ag._id),
+              $or: [
+                // { _id: team.srManager },
+                // { _id: team.manager },
+                // { _id: team.teamLead },
+                ...userQueryArr,
+                {
+                  _id: {
+                    $in: booking.agents.map((ag) => ag._id),
+                  },
                 },
-              },
-            ],
-          })
+              ],
+            })
           : [];
 
         if (team) {
@@ -1559,18 +1560,18 @@ router.post(
 
         const users = team
           ? await User.find({
-            $or: [
-              // { _id: team.srManager },
-              // { _id: team.manager },
-              // { _id: team.teamLead },
-              ...userQueryArr,
-              {
-                _id: {
-                  $in: booking.agents.map((ag) => ag._id),
+              $or: [
+                // { _id: team.srManager },
+                // { _id: team.manager },
+                // { _id: team.teamLead },
+                ...userQueryArr,
+                {
+                  _id: {
+                    $in: booking.agents.map((ag) => ag._id),
+                  },
                 },
-              },
-            ],
-          })
+              ],
+            })
           : [];
 
         if (team) {
@@ -2823,6 +2824,289 @@ router.post("/confirmedBusinessBooking", verifyToken, async (req, res) => {
     res.status(500).json({ success: false, message: "Internal server error" });
   }
 });
+router.post(
+  "/summaryOfConfirmedBusinessBooking",
+  verifyToken,
+  async (req, res) => {
+    try {
+      const { startDate, endDate } = req.body;
+
+      if (!startDate || !endDate) {
+        return res.status(400).json({
+          success: false,
+          message: "startDate and endDate are required",
+        });
+      }
+
+      const start = dayjs(startDate).startOf("day").toDate();
+      const end = dayjs(endDate).endOf("day").toDate();
+
+      let match = {
+        date: { $gte: start, $lte: end },
+      };
+
+      if (!supSubAdminArr.includes(req.user.role)) {
+        console.log("Applying team filter");
+        const teamMembers = await getTeamUsers(req.user);
+        match["agents._id"] = { $in: teamMembers };
+      }
+
+      const [summary] = await Booking.aggregate([
+        { $match: match },
+        {
+          $group: {
+            _id: null,
+            total: { $sum: "$total" },
+            countTotal: { $sum: { $cond: [{ $gt: ["$total", 0] }, 1, 0] } },
+            commission: { $sum: "$grossRevenue" },
+            countCommission: {
+              $sum: { $cond: [{ $gt: ["$grossRevenue", 0] }, 1, 0] },
+            },
+            clientLoyalty: { $sum: "$clientLoyalty" },
+            countClientLoyalty: {
+              $sum: { $cond: [{ $gt: ["$clientLoyalty", 0] }, 1, 0] },
+            },
+            netCommission: { $sum: "$netRevenue" },
+            countNetCommission: {
+              $sum: { $cond: [{ $gt: ["$netRevenue", 0] }, 1, 0] },
+            },
+          },
+        },
+        {
+          $project: {
+            _id: 0,
+            total: { count: "$countTotal", total: "$total" },
+            commission: { count: "$countCommission", total: "$commission" },
+            clientLoyalty: {
+              count: "$countClientLoyalty",
+              total: "$clientLoyalty",
+            },
+            netCommission: {
+              count: "$countNetCommission",
+              total: "$netCommission",
+            },
+          },
+        },
+      ]);
+
+      res.status(200).json({
+        success: true,
+        data: summary || {
+          total: { count: 0, total: 0 },
+          commission: { count: 0, total: 0 },
+          clientLoyalty: { count: 0, total: 0 },
+          netCommission: { count: 0, total: 0 },
+        },
+      });
+    } catch (error) {
+      console.error("Error fetching summary:", error);
+      res
+        .status(500)
+        .json({ success: false, message: "Internal Server Error" });
+    }
+  }
+);
+
+router.post("/cancellationStatusBooking", verifyToken, async (req, res) => {
+  try {
+    const { startDate, endDate, value } = req.body;
+
+    if (!startDate || !endDate)
+      return res
+        .status(400)
+        .json({ message: "Start date and end date are required" });
+
+    if (!value)
+      return res.status(400).json({ message: "Value field is required" });
+
+    let matchConditions = {
+      status: "approved",
+      [value]: { $exists: true, $ne: null },
+      date: { $gte: new Date(startDate), $lt: new Date(endDate) },
+    };
+
+    if (!supSubAdminArr.includes(req.user.role)) {
+      const teamMembers = await getTeamUsers(req.user);
+      matchConditions["agents._id"] = { $in: teamMembers };
+    }
+
+    let pipeline = [
+      { $match: matchConditions },
+      {
+        $group: {
+          _id: "$inputStatus",
+          totalValue: { $sum: `$${value}` },
+          count: { $sum: 1 },
+        },
+      },
+      { $match: { _id: { $in: cancellationStatus } } },
+      { $sort: { _id: 1 } },
+      {
+        $project: {
+          _id: 0,
+          status: "$_id",
+          totalValue: 1,
+          count: 1,
+        },
+      },
+    ];
+
+    const data = await Booking.aggregate(pipeline);
+
+    res.json({
+      success: true,
+      data,
+    });
+  } catch (error) {
+    console.error("Error:", error);
+    res.status(500).json({ success: false, message: "Internal server error" });
+  }
+});
+router.get("/reportOfInActiveEmployee", verifyToken, async (req, res) => {
+  try {
+    const {
+      page = 1,
+      limit = 10,
+      startDate,
+      endDate,
+      role = "agent",
+      search, // Search query parameter
+    } = req.query;
+
+    const pageNumber = parseInt(page, 10);
+    const pageSize = parseInt(limit, 10);
+
+    if (pageNumber < 1 || pageSize < 1) {
+      return res
+        .status(400)
+        .json({ success: false, message: "Invalid pagination parameters" });
+    }
+
+    let matchConditions = {
+      status: "approved",
+      inputStatus: { $in: confirm_status },
+    };
+
+    // Apply date filtering
+    if (startDate || endDate) {
+      matchConditions.date = {};
+      if (startDate)
+        matchConditions.date.$gte = dayjs(startDate).startOf("day").toDate();
+      if (endDate)
+        matchConditions.date.$lte = dayjs(endDate).endOf("day").toDate();
+    }
+
+    // Restrict data access based on user role
+    if (!supSubAdminArr.includes(req.user.role)) {
+      console.log("Applying team filter");
+      const teamMembers = await getTeamUsers(req.user);
+      matchConditions["agents._id"] = { $in: teamMembers };
+    }
+
+    // Define search conditions
+    let searchConditions = {};
+    if (search) {
+      const searchRegex = new RegExp(search, "i"); // Case-insensitive search
+      searchConditions = {
+        $or: [
+          { "agentDetails.name": searchRegex },
+          { "agentDetails.email": searchRegex },
+        ],
+      };
+    }
+
+    const pipeline = [
+      { $match: matchConditions },
+      { $unwind: "$agents" },
+      {
+        $group: {
+          _id: "$agents._id",
+          lastBookingDate: { $max: "$date" },
+          lastBookingStatus: { $first: "$inputStatus" },
+          totalCommission: { $sum: "$agents.commission" },
+        },
+      },
+      {
+        $lookup: {
+          from: "users",
+          localField: "_id",
+          foreignField: "_id",
+          as: "agentDetails",
+        },
+      },
+      { $unwind: { path: "$agentDetails", preserveNullAndEmptyArrays: true } },
+      {
+        $addFields: {
+          role: { $ifNull: ["$agentDetails.role", "agent"] }, // Default role as "agent"
+        },
+      },
+      // :fire: Apply search conditions at the correct stage
+      { $match: searchConditions },
+      {
+        $lookup: {
+          from: "bookings",
+          let: { agentId: "$_id" },
+          pipeline: [
+            { $match: { $expr: { $eq: ["$agents._id", "$$agentId"] } } },
+            { $sort: { date: -1 } },
+            { $limit: 1 },
+          ],
+          as: "latestClient",
+        },
+      },
+      { $unwind: { path: "$latestClient", preserveNullAndEmptyArrays: true } },
+      {
+        $project: {
+          _id: 0,
+          agentId: "$_id",
+          name: "$agentDetails.name",
+          email: "$agentDetails.email",
+          role: 1,
+          lastConfirmedBookingDate: "$lastBookingDate",
+          lastConfirmedBookingStatus: "$lastBookingStatus",
+          revenue: "$totalCommission",
+          clientEmail: "$latestClient.clientEmail",
+          clientName: "$latestClient.clientName",
+          daysSinceLastBooking: {
+            $round: [
+              {
+                $divide: [
+                  { $subtract: [new Date(), "$lastBookingDate"] },
+                  1000 * 60 * 60 * 24,
+                ],
+              },
+              0,
+            ],
+          },
+        },
+      },
+      { $match: { role: role || "agent" } }, // Apply role filter with default "agent"
+      { $sort: { lastConfirmedBookingDate: -1 } },
+      {
+        $facet: {
+          metadata: [{ $count: "total" }],
+          data: [{ $skip: (pageNumber - 1) * pageSize }, { $limit: pageSize }],
+        },
+      },
+    ];
+
+    const result = await Booking.aggregate(pipeline);
+
+    const total = result[0].metadata.length ? result[0].metadata[0].total : 0;
+    const agents = result[0].data;
+
+    res.json({
+      success: true,
+      total,
+      page: pageNumber,
+      limit: pageSize,
+      data: agents,
+    });
+  } catch (error) {
+    console.error("Error fetching last confirmed booking agents:", error);
+    res.status(500).json({ success: false, message: "Internal server error" });
+  }
+});
 
 router.post("/executedBusinessBooking", verifyToken, async (req, res) => {
   try {
@@ -3036,29 +3320,24 @@ router.get("/topDeveloper", verifyToken, async (req, res) => {
 
 router.get("/topTeamPerformance", verifyToken, async (req, res) => {
   try {
-    const pipeline = [];
-    const { year, month, count } = req.query;
+    const { startDate, endDate, count } = req.query;
 
-    if (!year) return res.status(400).json({ message: "Year is required" });
+    if (!startDate || !endDate) {
+      return res
+        .status(400)
+        .json({ message: "Start date and end date are required" });
+    }
 
     const limit = count ? parseInt(count) : 10;
 
-    let startDate = month
-      ? dayjs(`${year}-${month}-01`).startOf("month").toISOString()
-      : dayjs(`${year}-01-01`).startOf("year").toISOString();
-
-    let endDate = month
-      ? dayjs(`${year}-${month}-01`).endOf("month").toISOString()
-      : dayjs(`${year}-12-31`).endOf("year").toISOString();
-
-    let match = {
+    const match = {
       status: "approved",
       date: { $gte: new Date(startDate), $lt: new Date(endDate) },
     };
 
-    pipeline.push({ $match: match }, { $unwind: "$agents" });
-
-    pipeline.push(
+    const pipeline = [
+      { $match: match },
+      { $unwind: "$agents" },
       {
         $lookup: {
           from: "teams",
@@ -3150,8 +3429,8 @@ router.get("/topTeamPerformance", verifyToken, async (req, res) => {
             ],
           },
         },
-      }
-    );
+      },
+    ];
 
     const data = await Booking.aggregate(pipeline);
 

@@ -147,6 +147,140 @@ const formatDate = (date) => {
 const formatTime = (date) => {
   return dayjs(date).format("hh:mm A");
 };
+const teamLeadFormat = (number) => {
+  const numStr = number.toString().replace(/[^0-9-]/g, "");
+
+  if (numStr.startsWith("-051") || numStr.startsWith("-51")) return true;
+  if (numStr.startsWith("971-051") || numStr.startsWith("971-51")) return true;
+
+  return false;
+};
+function isValidNumber(number) {
+  // Define the valid prefixes
+  const validPrefixes = [
+    "971-50",
+    "971-51",
+    "971-52",
+    "971-53",
+    "971-54",
+    "971-55",
+    "971-56",
+    "971-57",
+    "971-58",
+    "971-59",
+    "971-050",
+    "971-051",
+    "971-052",
+    "971-053",
+    "971-054",
+    "971-055",
+    "971-056",
+    "971-057",
+    "971-058",
+    "971-059",
+    "-050",
+    "-051",
+    "-052",
+    "-053",
+    "-054",
+    "-055",
+    "-056",
+    "-057",
+    "-058",
+    "-059",
+    "-50",
+    "-51",
+    "-52",
+    "-53",
+    "-54",
+    "-55",
+    "-56",
+    "-57",
+    "-58",
+    "-59",
+  ];
+
+  // If the number starts with a country code, check if it is 971
+  if (number.startsWith("971-")) {
+    // If the country code is provided but is not "971", return false
+    if (
+      !number.startsWith("971-50") &&
+      !number.startsWith("971-51") &&
+      !number.startsWith("971-52") &&
+      !number.startsWith("971-53") &&
+      !number.startsWith("971-54") &&
+      !number.startsWith("971-55") &&
+      !number.startsWith("971-56") &&
+      !number.startsWith("971-57") &&
+      !number.startsWith("971-58") &&
+      !number.startsWith("971-59") &&
+      !number.startsWith("971-050") &&
+      !number.startsWith("971-051") &&
+      !number.startsWith("971-052") &&
+      !number.startsWith("971-053") &&
+      !number.startsWith("971-054") &&
+      !number.startsWith("971-055") &&
+      !number.startsWith("971-056") &&
+      !number.startsWith("971-057") &&
+      !number.startsWith("971-058") &&
+      !number.startsWith("971-059")
+    ) {
+      return false;
+    }
+  }
+
+  // Check if the number starts with a valid prefix
+  return validPrefixes.some((prefix) => number.startsWith(prefix));
+}
+
+function isLocalNumber(number) {
+  // Define the valid prefixes for UAE mobile numbers
+  const validPrefixes = [
+    "971-50",
+    "971-51",
+    "971-52",
+    "971-53",
+    "971-54",
+    "971-55",
+    "971-56",
+    "971-57",
+    "971-58",
+    "971-59",
+    "971-050",
+    "971-051",
+    "971-052",
+    "971-053",
+    "971-054",
+    "971-055",
+    "971-056",
+    "971-057",
+    "971-058",
+    "971-059",
+    "-050",
+    "-051",
+    "-052",
+    "-053",
+    "-054",
+    "-055",
+    "-056",
+    "-057",
+    "-058",
+    "-059",
+    "-50",
+    "-51",
+    "-52",
+    "-53",
+    "-54",
+    "-55",
+    "-56",
+    "-57",
+    "-58",
+    "-59",
+  ];
+
+  // Check if the number starts with any valid prefix
+  return validPrefixes.some((prefix) => number.startsWith(prefix));
+}
 
 module.exports = {
   generatePassword,
@@ -159,8 +293,10 @@ module.exports = {
   paginationKeys,
   findCommonIds,
   dayjs,
+  teamLeadFormat,
   formatDate,
   formatTime,
   calculateBookingPercentage,
   calculateBookingValues,
+  isLocalNumber,
 };
