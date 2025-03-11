@@ -46,7 +46,12 @@ const {
   paymentModeObj,
   leadTypeObj,
   paymentStatusKeys,
+  cancelbusinessArr,
+  eoiCanceledArr,
+  interestBusinessArr,
+  confirmBusinessArr,
 } = require("../utils/menuItems");
+
 const exceljs = require("exceljs");
 const {
   initialIncentive,
@@ -245,7 +250,9 @@ router.post(
       // Booking Amount: ${booking.bookingAmount}
       // Remarks: ${booking.remarks}`;
       let message = `
-  <p>Booking of <strong>${meeting.lead.clientName}</strong> created by <strong>${req.user.name}</strong>.</p>
+  <p>Booking of <strong>${
+    meeting.lead.clientName
+  }</strong> created by <strong>${req.user.name}</strong>.</p>
   
   <table border="1" cellpadding="5" cellspacing="0" style="border-collapse: collapse; width: 100%;">
     <tr>
@@ -268,10 +275,7 @@ router.post(
       <th>Total</th>
       <td>${booking.total}</td>
     </tr>
-    <tr>
-      <th>Passport Number</th>
-      <td>${booking.passportNumber}</td>
-    </tr>
+   
     <tr>
       <th>Booking Amount</th>
       <td>${booking.bookingAmount}</td>
@@ -284,6 +288,10 @@ router.post(
       <th>Commission</th>
       <td>${booking.commission}</td>
     </tr>
+     <tr>
+      <th>Net Commission</th>
+      <td>${booking.netCommission}</td>
+    </tr>
     <tr>
       <th>Client Loyalty</th>
       <td>${booking.clientLoyalty}</td>
@@ -293,6 +301,26 @@ router.post(
       <td>${booking.brokerReferral}</td>
     </tr>
   </table>
+ <h3 style="margin-top: 20px;">Agent Revenue</h3>
+<table border="1" cellpadding="5" cellspacing="0" style="border-collapse: collapse; width: 100%;">
+    <tr>
+        <th>Agent Name</th>
+        <th>Commission (%)</th>
+        <th>Commission Amount</th>
+    </tr>
+    ${booking.agents
+      .map(
+        (agent) => `
+    <tr>
+        <td>${agent.name}</td>
+        <td>${agent.commissionPerc}%</td>
+        <td>${agent.commission}</td>
+    </tr>`
+      )
+      .join("")}
+</table>
+
+
 `;
 
       console.log(message);
@@ -2696,20 +2724,38 @@ router.post(
   verifyToken,
   async (req, res) => {
     try {
-      const { startDate, endDate } = req.body;
+      const { startDate, endDate, value } = req.body;
 
-      if (!startDate || !endDate) {
+      if (!startDate || !endDate || !value) {
         return res.status(400).json({
           success: false,
-          message: "startDate and endDate are required",
+          message: "startDate, endDate, and value are required",
         });
       }
 
       const start = dayjs(startDate).startOf("day").toDate();
       const end = dayjs(endDate).endOf("day").toDate();
 
+      // Mapping value to the corresponding status array
+      const statusMapping = {
+        cancel_business: cancelbusinessArr,
+        interest_business: interestBusinessArr,
+        confirm_business: confirmBusinessArr,
+        eoi_canceled: eoiCanceledArr,
+      };
+
+      const statusArray = statusMapping[value] || [];
+
+      if (statusArray.length === 0) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid value provided",
+        });
+      }
+
       let match = {
         date: { $gte: start, $lte: end },
+        inputStatus: { $in: statusArray },
       };
 
       if (!supSubAdminArr.includes(req.user.role)) {
