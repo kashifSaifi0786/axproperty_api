@@ -2783,6 +2783,10 @@ router.post(
             countNetCommission: {
               $sum: { $cond: [{ $gt: ["$netRevenue", 0] }, 1, 0] },
             },
+            netBrokerReferral: { $sum: "$brokerReferral" },
+            countbrokerReferral: {
+              $sum: { $cond: [{ $gt: ["$brokerReferral", 0] }, 1, 0] },
+            },
           },
         },
         {
@@ -2798,6 +2802,10 @@ router.post(
               count: "$countNetCommission",
               total: "$netCommission",
             },
+            brokerReferral: {
+              count: "$countbrokerReferral",
+              total: "$netBrokerReferral",
+            },
           },
         },
       ]);
@@ -2809,6 +2817,7 @@ router.post(
           commission: { count: 0, total: 0 },
           clientLoyalty: { count: 0, total: 0 },
           netCommission: { count: 0, total: 0 },
+          brokerReferral: { count: 0, total: 0 },
         },
       });
     } catch (error) {
