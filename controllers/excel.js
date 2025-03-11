@@ -289,59 +289,101 @@ const userExcel = async (pipeline = [], res) => {
 };
 const bookingExcel = async (pipeline = [], res) => {
   try {
-    // Lookup Team Details for Assigned Agent
-    pipeline.push(
-      {
-        $lookup: {
-          from: "teams",
-          let: { agentId: "$assign._id" },
-          pipeline: [
-            {
-              $match: {
-                $expr: {
-                  $or: [
-                    { $eq: ["$srManager", "$$agentId"] },
-                    { $eq: ["$manager", "$$agentId"] },
-                    { $eq: ["$assistantManager", "$$agentId"] },
-                    { $eq: ["$teamLead", "$$agentId"] },
-                    { $in: ["$$agentId", "$agents"] },
-                  ],
-                },
-              },
-            },
-            { $limit: 1 },
-          ],
-          as: "teamDetails",
-        },
-      },
-      {
-        $unwind: {
-          path: "$teamDetails",
-          preserveNullAndEmptyArrays: true,
-        },
-      }
-    );
-
-    // Lookup Team Details for each agent in `agents` array
     pipeline.push({
       $lookup: {
         from: "teams",
-        let: { agentId: "$agents._id" },
+        let: {
+          agentIds: {
+            $ifNull: [
+              { $map: { input: "$agents", as: "agent", in: "$$agent._id" } },
+              [],
+            ],
+          },
+        },
+
         pipeline: [
           {
             $match: {
               $expr: {
                 $or: [
-                  { $eq: ["$srManager", "$$agentId"] },
-                  { $eq: ["$manager", "$$agentId"] },
-                  { $eq: ["$assistantManager", "$$agentId"] },
-                  { $eq: ["$teamLead", "$$agentId"] },
-                  { $in: ["$$agentId", "$agents"] },
+                  { $in: ["$srManager", "$$agentIds"] },
+                  { $in: ["$manager", "$$agentIds"] },
+                  { $in: ["$assistantManager", "$$agentIds"] },
+                  { $in: ["$teamLead", "$$agentIds"] },
+                  {
+                    $gt: [
+                      {
+                        $size: {
+                          $setIntersection: [
+                            "$$agentIds",
+                            { $ifNull: ["$agents", []] },
+                          ],
+                        },
+                      },
+                      0,
+                    ],
+                  },
                 ],
               },
             },
           },
-          { $limit: 1 },
+          {
+            $lookup: {
+              from: "users",
+              localField: "srManager",
+              foreignField: "_id",
+              as: "srManagerDetails",
+            },
+          },
+          {
+            $lookup: {
+              from: "users",
+              localField: "manager",
+              foreignField: "_id",
+              as: "managerDetails",
+            },
+          },
+          {
+            $lookup: {
+              from: "users",
+              localField: "assistantManager",
+              foreignField: "_id",
+              as: "assistantManagerDetails",
+            },
+          },
+          {
+            $lookup: {
+              from: "users",
+              localField: "teamLead",
+              foreignField: "_id",
+              as: "teamLeadDetails",
+            },
+          },
+          {
+            $project: {
+              _id: 1,
+              name: 1,
+              srManager: {
+                $ifNull: [
+                  { $arrayElemAt: ["$srManagerDetails.name", 0] },
+                  null,
+                ],
+              },
+              manager: {
+                $ifNull: [{ $arrayElemAt: ["$managerDetails.name", 0] }, null],
+              },
+              assistantManager: {
+                $ifNull: [
+                  { $arrayElemAt: ["$assistantManagerDetails.name", 0] },
+                  null,
+                ],
+              },
+              teamLead: {
+                $ifNull: [{ $arrayElemAt: ["$teamLeadDetails.name", 0] }, null],
+              },
+              agents: 1,
+            },
+          },
         ],
         as: "agentTeamDetails",
       },
@@ -409,60 +451,94 @@ const bookingExcel = async (pipeline = [], res) => {
       { header: "Contact Details", key: "clientMobile", width: 30 },
       { header: "Source of Closure", key: "source", width: 30 },
       { header: "Address", key: "address", width: 30 },
-      { header: "Commission Distribution", key: "distribute", width: 30 },
+      { header: "Commission Distribution", key: "Team_Details", width: 60 },
+      { header: "Team Details", key: "distribute", width: 180 },
     ];
 
     // Process Pipeline Data
     const cursor = booking.aggregate(pipeline).cursor({ batchSize: 1000 });
+    console.log("cursor aaya kya ", cursor);
 
     await cursor.eachAsync((doc) => {
       let assign = doc.assign || {};
 
-      let distribute = doc.agents
-        ? doc.agents
-            .map((ag) => {
-              let teamName = "";
-              let teamDetails = doc.agentTeamDetails?.find(
-                (team) =>
-                  team.srManager?.toString() === ag._id.toString() ||
-                  team.manager?.toString() === ag._id.toString() ||
-                  team.assistantManager?.toString() === ag._id.toString() ||
-                  team.teamLead?.toString() === ag._id.toString() ||
-                  team.agents?.some(
-                    (agentId) => agentId.toString() === ag._id.toString()
-                  )
-              );
+      if (doc.agents?.length > 0) {
+        // console.log(doc.agentTeamDetails);
+      }
+      let Team_Details = (doc.agents || [])
+        .map((ag) => {
+          let hierarchyDetails = {
+            srManager: "N/A",
+            manager: "N/A",
+            assistantManager: "N/A",
+            teamLead: "N/A",
+            team: "No Team Assigned",
+          };
 
-              if (teamDetails) {
-                if (teamDetails.srManager?.toString() === ag._id.toString()) {
-                  teamName = "Sr. Manager";
-                } else if (
-                  teamDetails.manager?.toString() === ag._id.toString()
-                ) {
-                  teamName = "Manager";
-                } else if (
-                  teamDetails.assistantManager?.toString() === ag._id.toString()
-                ) {
-                  teamName = "Assistant Manager";
-                } else if (
-                  teamDetails.teamLead?.toString() === ag._id.toString()
-                ) {
-                  teamName = "Team Lead";
-                } else if (
-                  teamDetails.agents?.some(
-                    (agentId) => agentId.toString() === ag._id.toString()
-                  )
-                ) {
-                  teamName = "Agent";
-                }
-              }
+          console.log("docdata", doc.agentTeamDetails, ag);
 
-              return `${ag.name} (${teamName || "Unknown Role"}): ${
-                ag.commission
-              }`;
-            })
-            .join("\n")
-        : "";
+          // Find the team where this agent belongs
+          let teamDetails = doc.agentTeamDetails?.find((team) =>
+            team.agents?.some((agentId) => String(agentId) === String(ag._id))
+          );
+
+          console.log("Found Team Details:", teamDetails);
+
+          if (teamDetails) {
+            Object.assign(hierarchyDetails, {
+              team: teamDetails.name || hierarchyDetails.team,
+              teamLead: teamDetails.teamLead || hierarchyDetails.teamLead,
+            });
+          }
+
+          return `${ag.name} : ${ag.commission}(${ag.commissionPerc}%) \n`;
+        })
+        .join("\n"); // Joins all agent details into a single formatted string
+
+      console.log(Team_Details);
+
+      let distribute = (doc.agents || [])
+        .map((ag) => {
+          let hierarchyDetails = {
+            srManager: "N/A",
+            manager: "N/A",
+            assistantManager: "N/A",
+            teamLead: "N/A",
+            team: "No Team Assigned",
+          };
+
+          console.log("docdata", doc.agentTeamDetails, ag);
+
+          // Find the team where this agent belongs
+          let teamDetails = doc.agentTeamDetails?.find((team) =>
+            team.agents?.some((agentId) => String(agentId) === String(ag._id))
+          );
+
+          console.log("Found Team Details:", teamDetails);
+
+          if (teamDetails) {
+            Object.assign(hierarchyDetails, {
+              team: teamDetails.name || hierarchyDetails.team,
+              srManager: teamDetails.srManager || hierarchyDetails.srManager,
+              manager: teamDetails.manager || hierarchyDetails.manager,
+              assistantManager:
+                teamDetails.assistantManager ||
+                hierarchyDetails.assistantManager,
+              teamLead: teamDetails.teamLead || hierarchyDetails.teamLead,
+            });
+          }
+
+          return `
+      ${ag.name} :${ag.commission}
+      Team: ${hierarchyDetails.team}
+      Sr. Manager: ${hierarchyDetails.srManager}
+      Manager: ${hierarchyDetails.manager}
+      Assistant Manager: ${hierarchyDetails.assistantManager}
+      Team Lead: ${hierarchyDetails.teamLead}\n
+     
+      ----- `;
+        })
+        .join("\n");
 
       let netRevenue =
         doc.commission - (doc.clientLoyalty ?? 0) - (doc.brokerReferral ?? 0);
@@ -498,6 +574,7 @@ const bookingExcel = async (pipeline = [], res) => {
         source: leadTypeObj[doc.type] || "",
         address: doc.address || "",
         distribute: distribute,
+        Team_Details: Team_Details,
       });
 
       num++;
