@@ -2820,7 +2820,7 @@ router.post(
         },
         {
           $project: {
-            _id: 0,
+            _id: 0, // Remove the null _id from aggregation
             total: { count: "$countTotal", total: "$total" },
             commission: { count: "$countCommission", total: "$commission" },
             clientLoyalty: {
@@ -2842,9 +2842,10 @@ router.post(
       res.status(200).json({
         success: true,
         data: summary
-          ? [summary]
+          ? [{ _id: new mongoose.Types.ObjectId(), ...summary }]
           : [
               {
+                _id: new mongoose.Types.ObjectId(),
                 total: { count: 0, total: 0 },
                 commission: { count: 0, total: 0 },
                 clientLoyalty: { count: 0, total: 0 },
