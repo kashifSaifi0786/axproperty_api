@@ -105,7 +105,7 @@ const confirmBusinessArr = [
   "awaiting_token_payment",
   "buyer_confirmation",
   "spa_signed",
-  "partial_dp_complete",
+  "204complete_spa_pending",
 ];
 
 const eoiCanceledArr = ["eoi_canceled"];
