@@ -2787,6 +2787,7 @@ router.post(
       let match = {
         date: { $gte: start, $lte: end },
         inputStatus: { $in: statusArray },
+        status: "approved", // Ensure only approved bookings are considered
       };
 
       if (!supSubAdminArr.includes(req.user.role)) {
