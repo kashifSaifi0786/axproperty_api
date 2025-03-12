@@ -230,7 +230,9 @@ router.post(
         booking.visa2 = secure_url;
       }
       if (bookingForm && bookingForm[0]) {
-        const secure_url = await uploadImage(bookingForm[0], { folder: "bookingForm" });
+        const secure_url = await uploadImage(bookingForm[0], {
+          folder: "bookingForm",
+        });
         booking.bookingForm = secure_url;
       }
 
@@ -1126,12 +1128,12 @@ router.post(
 
         const secure_url = booking.bookingForm
           ? await uploadImage(bookingForm[0], {
-            public_id: `${folder}/${publicId}`,
-            overwrite: true,
-          })
+              public_id: `${folder}/${publicId}`,
+              overwrite: true,
+            })
           : await uploadImage(bookingForm[0], {
-            folder: "bookingForm",
-          });
+              folder: "bookingForm",
+            });
 
         booking.bookingForm = secure_url;
       }
@@ -2800,17 +2802,17 @@ router.post(
             _id: null,
             total: { $sum: "$total" },
             countTotal: { $sum: { $cond: [{ $gt: ["$total", 0] }, 1, 0] } },
-            commission: { $sum: "$grossRevenue" },
+            commission: { $sum: "$commission" },
             countCommission: {
-              $sum: { $cond: [{ $gt: ["$grossRevenue", 0] }, 1, 0] },
+              $sum: { $cond: [{ $gt: ["$commission", 0] }, 1, 0] },
             },
             clientLoyalty: { $sum: "$clientLoyalty" },
             countClientLoyalty: {
               $sum: { $cond: [{ $gt: ["$clientLoyalty", 0] }, 1, 0] },
             },
-            netCommission: { $sum: "$netRevenue" },
+            netCommission: { $sum: "$netCommission" },
             countNetCommission: {
-              $sum: { $cond: [{ $gt: ["$netRevenue", 0] }, 1, 0] },
+              $sum: { $cond: [{ $gt: ["$netCommission", 0] }, 1, 0] },
             },
             netBrokerReferral: { $sum: "$brokerReferral" },
             countBrokerReferral: {
