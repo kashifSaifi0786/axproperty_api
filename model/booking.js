@@ -83,6 +83,7 @@ const bookingSchema = new mongoose.Schema(
     emiratesID2: String,
     visa: String,
     visa2: String,
+    bookingForm: String,
 
     updateCase: [
       {
