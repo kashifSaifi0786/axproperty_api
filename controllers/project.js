@@ -1,7 +1,7 @@
 const { default: mongoose } = require("mongoose");
 const Project = require("../model/projects");
 const { supSubAdminArr } = require("../utils/common");
-const { paginationKeys } = require("../utils/commonMethod");
+const { paginationKeys, isLocalNumber } = require("../utils/commonMethod");
 const { projectValidation } = require("../utils/validations");
 const User = require("../model/user");
 const Lead = require("../model/lead");
@@ -298,7 +298,7 @@ const leadDistribution = async (lead = {}, additionalMessage) => {
         additional = additional + "(Duplicate)";
       } else {
         // local leads to users
-        if (lead.clientMobile.startsWith("971")) {
+        if (isLocalNumber(lead.clientMobile)) {
           assignedMember = members[project.lastAssignedIndex];
 
           project.lastAssignedIndex =

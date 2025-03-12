@@ -9,6 +9,7 @@ const {
   leadStatus,
   bookingEntryStatusObj,
   paymentModeObj,
+  activeStatusObj,
 } = require("../utils/menuItems");
 const { formatDate, formatTime } = require("../utils/commonMethod");
 const { pipeline } = require("nodemailer/lib/xoauth2");
@@ -175,14 +176,13 @@ const leadExcel = async (pipeline = [], res) => {
 };
 // Auto generate USers Excel file for the GET API--------------------------
 
-const userExcel = async (pipeline = [], res) => {
+const userExcel = async (users = [], res) => {
   // try {
 
   //   router.get("/download-users", async (req, res) => {
   try {
     // Fetch all users from MongoDB
-    console.log(pipeline);
-    const users = await User.aggregate(pipeline);
+    // const users = await User.aggregate(pipeline);
 
     // Create a new Excel Workbook
     const workbook = new exceljs.Workbook();

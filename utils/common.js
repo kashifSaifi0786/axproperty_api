@@ -132,6 +132,7 @@ const bookingPipeline = [
             comments: 1,
             status: 1,
             statusInfo: 1,
+            self: 1,
           },
         },
       ], // The field in the User documents
@@ -143,7 +144,7 @@ const bookingPipeline = [
   },
   {
     // $sort: { updatedAt: -1 }, // Sort the documents by the createdAt field in descending order
-     $sort: { date: -1 }, 
+    $sort: { date: -1 },
   },
 ];
 
