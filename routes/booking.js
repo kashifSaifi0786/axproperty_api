@@ -40,12 +40,18 @@ const {
 const { verify } = require("jsonwebtoken");
 const { getStartOf } = require("./dashboard");
 const { bookingQuery } = require("../utils/commonQueries");
+const { bookingExcel } = require("../controllers/excel");
 const {
   bookingEntryStatusObj,
   paymentModeObj,
   leadTypeObj,
   paymentStatusKeys,
+  cancelbusinessArr,
+  eoiCanceledArr,
+  interestBusinessArr,
+  confirmBusinessArr,
 } = require("../utils/menuItems");
+
 const exceljs = require("exceljs");
 const {
   initialIncentive,
@@ -76,6 +82,7 @@ router.post(
       { name: "emiratesID2", maxCount: 1 },
       { name: "visa", maxCount: 1 },
       { name: "visa2", maxCount: 1 },
+      { name: "bookingForm", maxCount: 1 },
     ]),
     verifyToken,
   ],
@@ -94,6 +101,7 @@ router.post(
       emiratesID2,
       visa,
       visa2,
+      bookingForm,
     } = req.files;
     const parsedData = JSON.parse(data);
     console.log("parsedData", parsedData);
@@ -221,6 +229,12 @@ router.post(
         const secure_url = await uploadImage(visa2[0], { folder: "Visa" });
         booking.visa2 = secure_url;
       }
+      if (bookingForm && bookingForm[0]) {
+        const secure_url = await uploadImage(bookingForm[0], {
+          folder: "bookingForm",
+        });
+        booking.bookingForm = secure_url;
+      }
 
       //adding agent
       booking.agents = await populateAgentInfo(booking.agents, agentIds);
@@ -244,7 +258,9 @@ router.post(
       // Booking Amount: ${booking.bookingAmount}
       // Remarks: ${booking.remarks}`;
       let message = `
-  <p>Booking of <strong>${meeting.lead.clientName}</strong> created by <strong>${req.user.name}</strong>.</p>
+  <p>Booking of <strong>${
+    meeting.lead.clientName
+  }</strong> created by <strong>${req.user.name}</strong>.</p>
   
   <table border="1" cellpadding="5" cellspacing="0" style="border-collapse: collapse; width: 100%;">
     <tr>
@@ -267,10 +283,7 @@ router.post(
       <th>Total</th>
       <td>${booking.total}</td>
     </tr>
-    <tr>
-      <th>Passport Number</th>
-      <td>${booking.passportNumber}</td>
-    </tr>
+   
     <tr>
       <th>Booking Amount</th>
       <td>${booking.bookingAmount}</td>
@@ -283,6 +296,10 @@ router.post(
       <th>Commission</th>
       <td>${booking.commission}</td>
     </tr>
+     <tr>
+      <th>Net Commission</th>
+      <td>${booking.netCommission}</td>
+    </tr>
     <tr>
       <th>Client Loyalty</th>
       <td>${booking.clientLoyalty}</td>
@@ -292,6 +309,26 @@ router.post(
       <td>${booking.brokerReferral}</td>
     </tr>
   </table>
+ <h3 style="margin-top: 20px;">Agent Revenue</h3>
+<table border="1" cellpadding="5" cellspacing="0" style="border-collapse: collapse; width: 100%;">
+    <tr>
+        <th>Agent Name</th>
+        <th>Commission (%)</th>
+        <th>Commission Amount</th>
+    </tr>
+    ${booking.agents
+      .map(
+        (agent) => `
+    <tr>
+        <td>${agent.name}</td>
+        <td>${agent.commissionPerc}%</td>
+        <td>${agent.commission}</td>
+    </tr>`
+      )
+      .join("")}
+</table>
+
+
 `;
 
       console.log(message);
@@ -348,6 +385,7 @@ router.post(
 );
 
 router.get("/", verifyToken, async (req, res) => {
+  console.log("dekho data aaya kya");
   const pipeline = [];
   const {
     status,
@@ -726,152 +764,17 @@ router.get("/", verifyToken, async (req, res) => {
     // }
 
     if (downloadExcel === "true") {
-      let aggregate = Booking.aggregate(pipeline);
-      const data = await Booking.aggregatePaginate(aggregate, {
-        page,
-        limit,
-        pagination: false,
-        customLabels: paginationKeys(),
-      });
-
-      const workbook = new exceljs.Workbook();
-      const worksheet = workbook.addWorksheet("Bookings");
-      worksheet.columns = [
-        { header: "Closure Status", key: "entityStatus", width: 30 },
-        {
-          header: "Date of Closure / Booking Date",
-          key: "date",
-          width: 30,
-        },
-        { header: "PNL / Managers", key: "manager", width: 30 },
-        { header: "AM", key: "am", width: 30 },
-        { header: "Team Leaders", key: "teamLead", width: 15 },
-        { header: "Agent", key: "agent", width: 30 },
-        { header: "RM", key: "rm", width: 30 },
-        { header: "Name of Customer", key: "clientName", width: 30 },
-        { header: "Date of Birth", key: "dateOfBirth", width: 30 },
-        { header: "Passport No", key: "passport", width: 30 },
-        { header: "Developer", key: "developer", width: 30 },
-        { header: "Project Name", key: "projectName", width: 30 },
-        { header: "Payment Plan", key: "paymentPlan", width: 30 },
-        { header: "Type of Property", key: "typeOfProperty", width: 30 },
-        { header: "Unit No", key: "unit", width: 30 },
-        { header: "Super Area", key: "areaSQFT", width: 30 },
-        { header: "Value of Property", key: "total", width: 30 },
-        { header: "Slab %", key: "commissionPerc", width: 30 },
-        { header: "Client Loyalty", key: "clientLoyalty", width: 30 },
-        {
-          header: "Slab % (after discount)",
-          key: "netRevenueAfterDis",
-          width: 30,
-        },
-        { header: "Gross Revenue", key: "commission", width: 30 },
-        { header: "Net Revenue", key: "netRevenue", width: 30 },
-        { header: "Booking Status / Remarks", key: "remarks", width: 30 },
-        { header: "Mode of Payment", key: "paymentMode", width: 30 },
-        { header: "Email ID", key: "clientEmail", width: 30 },
-        { header: "Contact Details", key: "clientMobile", width: 30 },
-        { header: "Source of Closure", key: "source", width: 30 },
-        { header: "Address", key: "address", width: 30 },
-        { header: "Commission Distribution", key: "distribute", width: 30 },
-      ];
-      const addRowsToWorksheet = async (data, worksheet) => {
-        for (const doc of data?.data || []) {
-          let createdBy = doc.createdBy || "";
-          let createdByName = doc.createdByName || "";
-          // let createdByRole = doc.createdByRole || "";
-          let clientName = doc.clientName || doc.lead?.clientName || "";
-          let clientMobile = doc.clientName || doc.lead?.clientMobile || "";
-          let clientEmail = doc.clientEmail || doc.lead?.clientEmail || "";
-          let developerName = "";
-          let distribute = "";
-          let participants = doc.agents || [];
-
-          participants.forEach((ag) => {
-            distribute += ag.name + ": " + ag.commission + "\n";
-          });
-
-          // calculation
-          let clientLoyalty = doc.clientLoyalty ?? 0;
-          let brokerReferral = doc?.brokerReferral ?? 0;
-          let netRevenue = doc.commission - clientLoyalty - brokerReferral;
-          let netRevenueAfterDis = (netRevenue / doc.total) * 100;
-
-          const developer = doc.developer
-            ? await Developer.findById(doc.developer)
-            : "";
-          if (developer) developerName = developer.name;
-
-          const team = createdBy
-            ? await Team.findOne({
-                $or: [
-                  { srManager: createdBy },
-                  { manager: createdBy },
-                  { assistantManager: createdBy },
-                  { teamLead: createdBy },
-                  {
-                    agents: {
-                      $in: [createdBy],
-                    },
-                  },
-                ],
-              })
-                .populate("srManager", "name role")
-                .populate("manager", "name role")
-                .populate("assistantManager", "name role")
-                .populate("teamLead", "name role")
-            : {};
-
-          worksheet.addRow({
-            entityStatus: bookingEntryStatusObj[doc.inputStatus],
-            date: `${formatDate(doc.date)} ${formatTime(doc.date)}`,
-            manager: team ? team.manager?.name ?? "" : "",
-            am: team ? team.assistantManager?.name ?? "" : "",
-            teamLead: team ? team.teamLead?.name ?? "" : "",
-            agent: createdByName,
-            rm: doc.relationshipManager,
-            clientName: clientName,
-            dateOfBirth: formatDate(doc.dateOfBirth),
-            passport: doc.passportNumber,
-            developer: developerName,
-            projectName: doc.projectName,
-            paymentPlan: doc.paymentPlan,
-            typeOfProperty: doc.typeOfProperty,
-            unit: doc.unit,
-            areaSQFT: doc.areaSQFT,
-            total: doc.total,
-            commissionPerc: doc.commissionPerc,
-            clientLoyalty: clientLoyalty,
-            netRevenueAfterDis: netRevenueAfterDis,
-            commission: doc.commission,
-            netRevenue: netRevenue,
-            remarks: doc.remarks,
-            paymentMode: paymentModeObj[doc.paymentMode],
-            clientEmail: clientEmail,
-            clientMobile: clientMobile,
-            source: leadTypeObj[doc.type],
-            address: doc.address,
-            distribute: distribute,
-          });
-        }
-      };
-      await addRowsToWorksheet(data, worksheet);
-      res.setHeader(
-        "Content-Type",
-        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-      );
-      res.setHeader("Content-Disposition", "attachment; filename=leads.xlsx");
-      workbook.xlsx.write(res).then(() => {
-        res.end();
-      });
+      await bookingExcel(pipeline, res);
+      return;
     } else {
-      let aggregate = Booking.aggregate(pipeline);
+      let aggregate = Booking.aggregate(pipeline).allowDiskUse(true);
 
       const paginatedData = await Booking.aggregatePaginate(aggregate, {
         page,
         limit,
         pagination,
         customLabels: paginationKeys(),
+        allowDiskUse: true,
       });
       res.status(200).json(paginatedData);
     }
@@ -996,6 +899,7 @@ router.post(
       { name: "emiratesID2", maxCount: 1 },
       { name: "visa", maxCount: 1 },
       { name: "visa2", maxCount: 1 },
+      { name: "bookingForm", maxCount: 1 },
     ]),
     verifyToken,
   ],
@@ -1012,6 +916,7 @@ router.post(
       emiratesID2,
       visa,
       visa2,
+      bookingForm,
     } = req.files;
     const parsedData = JSON.parse(data);
     const imageIndexParsed = JSON.parse(imageIndex || "[]");
@@ -1211,6 +1116,26 @@ router.post(
             });
 
         booking.visa2 = secure_url;
+      }
+
+      //bookingForm update
+      if (bookingForm && bookingForm[0]) {
+        let folder, publicId;
+        if (booking.bookingForm) {
+          folder = publicIdGenerator(booking.bookingForm)[0];
+          publicId = publicIdGenerator(booking.bookingForm)[1];
+        }
+
+        const secure_url = booking.bookingForm
+          ? await uploadImage(bookingForm[0], {
+              public_id: `${folder}/${publicId}`,
+              overwrite: true,
+            })
+          : await uploadImage(bookingForm[0], {
+              folder: "bookingForm",
+            });
+
+        booking.bookingForm = secure_url;
       }
 
       //updating payment proof images
@@ -1647,6 +1572,7 @@ router.post("/deleteBookingsById", isSupAdmin, async (req, res) => {
       booking.emiratesID2,
       booking.visa,
       booking.visa2,
+      booking.bookingForm,
     ]);
 
     for (const image of imageUrls) {
@@ -2829,20 +2755,39 @@ router.post(
   verifyToken,
   async (req, res) => {
     try {
-      const { startDate, endDate } = req.body;
+      const { startDate, endDate, value } = req.body;
 
-      if (!startDate || !endDate) {
+      if (!startDate || !endDate || !value) {
         return res.status(400).json({
           success: false,
-          message: "startDate and endDate are required",
+          message: "startDate, endDate, and value are required",
         });
       }
 
       const start = dayjs(startDate).startOf("day").toDate();
       const end = dayjs(endDate).endOf("day").toDate();
 
+      // Mapping value to the corresponding status array
+      const statusMapping = {
+        cancel_business: cancelbusinessArr,
+        eoi: interestBusinessArr,
+        confirm_business: confirmBusinessArr,
+        eoi_canceled: eoiCanceledArr,
+      };
+
+      const statusArray = statusMapping[value] || [];
+
+      if (statusArray.length === 0) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid value provided",
+        });
+      }
+
       let match = {
         date: { $gte: start, $lte: end },
+        inputStatus: { $in: statusArray },
+        status: "approved", // Ensure only approved bookings are considered
       };
 
       if (!supSubAdminArr.includes(req.user.role)) {
@@ -2858,23 +2803,27 @@ router.post(
             _id: null,
             total: { $sum: "$total" },
             countTotal: { $sum: { $cond: [{ $gt: ["$total", 0] }, 1, 0] } },
-            commission: { $sum: "$grossRevenue" },
+            commission: { $sum: "$commission" },
             countCommission: {
-              $sum: { $cond: [{ $gt: ["$grossRevenue", 0] }, 1, 0] },
+              $sum: { $cond: [{ $gt: ["$commission", 0] }, 1, 0] },
             },
             clientLoyalty: { $sum: "$clientLoyalty" },
             countClientLoyalty: {
               $sum: { $cond: [{ $gt: ["$clientLoyalty", 0] }, 1, 0] },
             },
-            netCommission: { $sum: "$netRevenue" },
+            netCommission: { $sum: "$netCommission" },
             countNetCommission: {
-              $sum: { $cond: [{ $gt: ["$netRevenue", 0] }, 1, 0] },
+              $sum: { $cond: [{ $gt: ["$netCommission", 0] }, 1, 0] },
+            },
+            netBrokerReferral: { $sum: "$brokerReferral" },
+            countBrokerReferral: {
+              $sum: { $cond: [{ $gt: ["$brokerReferral", 0] }, 1, 0] },
             },
           },
         },
         {
           $project: {
-            _id: 0,
+            _id: 0, // Remove the null _id from aggregation
             total: { count: "$countTotal", total: "$total" },
             commission: { count: "$countCommission", total: "$commission" },
             clientLoyalty: {
@@ -2885,18 +2834,28 @@ router.post(
               count: "$countNetCommission",
               total: "$netCommission",
             },
+            brokerReferral: {
+              count: "$countBrokerReferral",
+              total: "$netBrokerReferral",
+            },
           },
         },
       ]);
 
       res.status(200).json({
         success: true,
-        data: summary || {
-          total: { count: 0, total: 0 },
-          commission: { count: 0, total: 0 },
-          clientLoyalty: { count: 0, total: 0 },
-          netCommission: { count: 0, total: 0 },
-        },
+        data: summary
+          ? [{ _id: new mongoose.Types.ObjectId(), ...summary }]
+          : [
+              {
+                _id: new mongoose.Types.ObjectId(),
+                total: { count: 0, total: 0 },
+                commission: { count: 0, total: 0 },
+                clientLoyalty: { count: 0, total: 0 },
+                netCommission: { count: 0, total: 0 },
+                brokerReferral: { count: 0, total: 0 },
+              },
+            ],
       });
     } catch (error) {
       console.error("Error fetching summary:", error);
@@ -2962,6 +2921,143 @@ router.post("/cancellationStatusBooking", verifyToken, async (req, res) => {
     res.status(500).json({ success: false, message: "Internal server error" });
   }
 });
+// router.get("/reportOfInActiveEmployee", verifyToken, async (req, res) => {
+//   try {
+//     const {
+//       page = 1,
+//       limit = 10,
+//       startDate,
+//       endDate,
+//       role = "agent",
+//       search, // Search query parameter
+//     } = req.query;
+
+//     const pageNumber = parseInt(page, 10);
+//     const pageSize = parseInt(limit, 10);
+
+//     if (pageNumber < 1 || pageSize < 1) {
+//       return res
+//         .status(400)
+//         .json({ success: false, message: "Invalid pagination parameters" });
+//     }
+
+//     let matchConditions = {
+//       status: "approved",
+//       inputStatus: { $in: confirm_status },
+//     };
+
+//     // Apply date filtering
+//     if (startDate || endDate) {
+//       matchConditions.date = {};
+//       if (startDate)
+//         matchConditions.date.$gte = dayjs(startDate).startOf("day").toDate();
+//       if (endDate)
+//         matchConditions.date.$lte = dayjs(endDate).endOf("day").toDate();
+//     }
+
+//     // Restrict data access based on user role
+//     if (!supSubAdminArr.includes(req.user.role)) {
+//       console.log("Applying team filter");
+//       const teamMembers = await getTeamUsers(req.user);
+//       matchConditions["agents._id"] = { $in: teamMembers };
+//     }
+
+//     // Define search conditions
+//     let searchConditions = {};
+//     if (search) {
+//       const searchRegex = new RegExp(search, "i"); // Case-insensitive search
+//       searchConditions = {
+//         $or: [
+//           { "agentDetails.name": searchRegex },
+//           { "agentDetails.email": searchRegex },
+//         ],
+//       };
+//     }
+
+//     const pipeline = [
+//       { $match: matchConditions },
+//       { $sort: { date: -1 } },
+//       { $unwind: "$agents" },
+//       {
+//         $group: {
+//           _id: "$agents._id",
+//           lastBookingDate: { $max: "$date" },
+//           lastBookingStatus: { $first: "$inputStatus" },
+//           totalCommission: { $sum: "$agents.commission" },
+//         },
+//       },
+//       {
+//         $lookup: {
+//           from: "users",
+//           localField: "_id",
+//           foreignField: "_id",
+//           as: "agentDetails",
+//         },
+//       },
+//       { $unwind: { path: "$agentDetails", preserveNullAndEmptyArrays: true } },
+//       // 🔥 Apply search conditions at the correct stage
+//       { $match: searchConditions },
+//       {
+//         $lookup: {
+//           from: "bookings",
+//           localField: "_id",
+//           foreignField: "agents._id",
+//           as: "clientDetails",
+//         },
+//       },
+//       { $unwind: { path: "$clientDetails", preserveNullAndEmptyArrays: true } },
+//       {
+//         $project: {
+//           _id: 0,
+//           agentId: "$_id",
+//           name: "$agentDetails.name",
+//           email: "$agentDetails.email",
+//           role: { $ifNull: ["$agentDetails.role", "agent"] },
+//           lastConfirmedBookingDate: "$lastBookingDate",
+//           lastConfirmedBookingStatus: "$lastBookingStatus",
+//           revenue: "$totalCommission",
+//           clientEmail: "$clientDetails.clientEmail",
+//           clientName: "$clientDetails.clientName",
+//           daysSinceLastBooking: {
+//             $round: [
+//               {
+//                 $divide: [
+//                   { $subtract: [new Date(), "$lastBookingDate"] },
+//                   1000 * 60 * 60 * 24,
+//                 ],
+//               },
+//               0,
+//             ],
+//           },
+//         },
+//       },
+//       { $match: { role } }, // Filter by role
+//       { $sort: { lastConfirmedBookingDate: -1 } },
+//       {
+//         $facet: {
+//           metadata: [{ $count: "total" }],
+//           data: [{ $skip: (pageNumber - 1) * pageSize }, { $limit: pageSize }],
+//         },
+//       },
+//     ];
+
+//     const result = await Booking.aggregate(pipeline);
+
+//     const total = result[0].metadata.length ? result[0].metadata[0].total : 0;
+//     const agents = result[0].data;
+
+//     res.json({
+//       success: true,
+//       total,
+//       page: pageNumber,
+//       limit: pageSize,
+//       data: agents,
+//     });
+//   } catch (error) {
+//     console.error("Error fetching last confirmed booking agents:", error);
+//     res.status(500).json({ success: false, message: "Internal server error" });
+//   }
+// });
 router.get("/reportOfInActiveEmployee", verifyToken, async (req, res) => {
   try {
     const {
@@ -2969,7 +3065,7 @@ router.get("/reportOfInActiveEmployee", verifyToken, async (req, res) => {
       limit = 10,
       startDate,
       endDate,
-      role = "agent",
+      role,
       search, // Search query parameter
     } = req.query;
 
@@ -3040,7 +3136,7 @@ router.get("/reportOfInActiveEmployee", verifyToken, async (req, res) => {
           role: { $ifNull: ["$agentDetails.role", "agent"] }, // Default role as "agent"
         },
       },
-      // :fire: Apply search conditions at the correct stage
+      // 🔥 Apply search conditions at the correct stage
       { $match: searchConditions },
       {
         $lookup: {
@@ -3081,7 +3177,7 @@ router.get("/reportOfInActiveEmployee", verifyToken, async (req, res) => {
         },
       },
       { $match: { role: role || "agent" } }, // Apply role filter with default "agent"
-      { $sort: { lastConfirmedBookingDate: -1 } },
+      { $sort: { lastConfirmedBookingDate: 1 } },
       {
         $facet: {
           metadata: [{ $count: "total" }],
@@ -3091,7 +3187,6 @@ router.get("/reportOfInActiveEmployee", verifyToken, async (req, res) => {
     ];
 
     const result = await Booking.aggregate(pipeline);
-
     const total = result[0].metadata.length ? result[0].metadata[0].total : 0;
     const agents = result[0].data;
 
