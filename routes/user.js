@@ -13,6 +13,7 @@ const mailService = require("../mailService");
 const mongoose = require("mongoose");
 const { supSubAdminArr } = require("../utils/common");
 const { getTeamUsers } = require("../controllers/common");
+const { updateUserInTeam } = require("../controllers/team");
 
 let userTypes = {
   manager: "manager",
@@ -202,6 +203,7 @@ router.post("/userUpdateById/:id", isSupAndSubAdmin, async (req, res) => {
 
   try {
     const user = await User.findById(req.params.id);
+    const previousRole = user.role;
 
     if (user.email !== email) {
       const genPas = generatePassword();
@@ -228,6 +230,10 @@ router.post("/userUpdateById/:id", isSupAndSubAdmin, async (req, res) => {
       user.role = role;
 
       await user.save();
+    }
+
+    if (previousRole !== user.role) {
+      await updateUserInTeam(user._id, previousRole, user.role);
     }
 
     return res.status(201).json("User updated succesfully");
