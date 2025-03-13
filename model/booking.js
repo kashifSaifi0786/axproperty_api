@@ -4,7 +4,12 @@ const {
   calculateBookingPercentage,
   calculateBookingValues,
 } = require("../utils/commonMethod");
-const { confirmBusinessArr, interestBusinessArr, cancelbusinessArr, eoiCanceledArr } = require("../utils/menuItems");
+const {
+  confirmBusinessArr,
+  interestBusinessArr,
+  cancelbusinessArr,
+  eoiCanceledArr,
+} = require("../utils/menuItems");
 
 const bookingSchema = new mongoose.Schema(
   {
@@ -94,7 +99,6 @@ const bookingSchema = new mongoose.Schema(
 
     businessStatus: String,
 
-
     createdBy: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
@@ -131,49 +135,46 @@ bookingSchema.pre("save", function (next) {
   const inputStatus = this.inputStatus;
 
   if (confirmBusinessArr.includes(inputStatus)) {
-    this.businessStatus = 'confirm_business'
+    this.businessStatus = "confirm_business";
   } else if (interestBusinessArr.includes(inputStatus)) {
-    this.businessStatus = 'eoi'
+    this.businessStatus = "eoi";
+  } else if (cancelbusinessArr.includes(inputStatus)) {
+    this.businessStatus = "canceled";
+  } else if (eoiCanceledArr.includes(inputStatus)) {
+    this.businessStatus = "eoi_canceled";
   }
-  else if (cancelbusinessArr.includes(inputStatus)) {
-    this.businessStatus = 'canceled'
-  }
-  else if (eoiCanceledArr.includes(inputStatus)) {
-    this.businessStatus = 'eoi_canceled'
-  }
-  next()
-
-})
+  next();
+});
 
 bookingSchema.pre("save", function (next) {
   console.log("pre", this);
   const {
     total,
-    // clientLoyalty,
-    clientLoyaltyPerc,
-    // brokerReferral,
-    brokerReferralPerc,
-    // commission,
-    commissionPerc,
+    clientLoyalty,
+    // clientLoyaltyPerc,
+    brokerReferral,
+    // brokerReferralPerc,
+    commission,
+    // commissionPerc,
     // netCommission,
     agents = [],
   } = this;
 
-  let clientLoyalty = calculateBookingValues(clientLoyaltyPerc, total);
-  let brokerReferral = calculateBookingValues(brokerReferralPerc, total);
-  let commission = calculateBookingValues(commissionPerc, total);
+  let clientLoyaltyPerc = calculateBookingPercentage(clientLoyalty, total);
+  let brokerReferralPerc = calculateBookingPercentage(brokerReferral, total);
+  let commissionPerc = calculateBookingPercentage(commission, total);
   let netCommission = commission - clientLoyalty - brokerReferral;
 
-  this.clientLoyalty = clientLoyalty;
-  this.brokerReferral = brokerReferral;
-  this.commission = commission;
+  this.clientLoyaltyPerc = clientLoyaltyPerc;
+  this.brokerReferralPerc = brokerReferralPerc;
+  this.commissionPerc = commissionPerc;
   this.netCommission = netCommission;
 
   console.log("agent", agents);
 
   this.agents = agents.map((agent) => {
-    agent.commission = calculateBookingValues(
-      agent.commissionPerc,
+    agent.commissionPerc = calculateBookingPercentage(
+      agent.commission,
       netCommission
     );
     return agent;
