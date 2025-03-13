@@ -59,13 +59,13 @@ const {
 } = require("../controllers/incentive");
 const { updateBookingPayment } = require("../controllers/booking");
 
-let confirm_status = [
-  "204complete_spa_pending",
-  "awaiting_token_payment",
-  "buyer_confirmation",
-  "executed",
-  "spa_signed",
-];
+// let confirmBusinessArr = [
+//   "204complete_spa_pending",
+//   "awaiting_token_payment",
+//   "buyer_confirmation",
+//   "executed",
+//   "spa_signed",
+// ];
 let cancellationStatus = ["deal_cancelled", "rejected", "reject_timeout"];
 
 router.post(
@@ -2727,7 +2727,7 @@ router.post("/confirmedBusinessBooking", verifyToken, async (req, res) => {
           count: { $sum: 1 },
         },
       },
-      { $match: { "_id.status": { $in: confirm_status } } },
+      { $match: { "_id.status": { $in: confirmBusinessArr } } },
       { $sort: { "_id.year": 1, "_id.month": 1 } }
     );
 
@@ -2943,7 +2943,7 @@ router.post("/cancellationStatusBooking", verifyToken, async (req, res) => {
 
 //     let matchConditions = {
 //       status: "approved",
-//       inputStatus: { $in: confirm_status },
+//       inputStatus: { $in: confirmBusinessArr },
 //     };
 
 //     // Apply date filtering
@@ -3080,7 +3080,7 @@ router.get("/reportOfInActiveEmployee", verifyToken, async (req, res) => {
 
     let matchConditions = {
       status: "approved",
-      inputStatus: { $in: confirm_status },
+      inputStatus: { $in: confirmBusinessArr },
     };
 
     // Apply date filtering
@@ -3287,7 +3287,7 @@ router.get("/topPerformance", verifyToken, async (req, res) => {
       status: "approved",
       date: { $gte: new Date(startDate), $lt: new Date(endDate) },
       inputStatus: {
-        $in: confirm_status,
+        $in: confirmBusinessArr,
       },
     };
 
@@ -3354,7 +3354,7 @@ router.get("/topDeveloper", verifyToken, async (req, res) => {
       status: "approved",
       date: { $gte: new Date(startDate), $lt: new Date(endDate) },
       inputStatus: {
-        $in: confirm_status,
+        $in: confirmBusinessArr,
       },
     };
 

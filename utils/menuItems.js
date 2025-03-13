@@ -100,12 +100,14 @@ const cancelbusinessArr = ["reject_timeout", "deal_cancelled", "rejected"];
 const interestBusinessArr = ["eoi_picked"];
 
 const confirmBusinessArr = [
-  // "awaiting_documents",
+  "awaiting_documents",
   "executed",
   "awaiting_token_payment",
   "buyer_confirmation",
   "spa_signed",
   "204complete_spa_pending",
+  "spa_signed",
+  "partial_dp_complete",
 ];
 
 const eoiCanceledArr = ["eoi_canceled"];
