@@ -2,6 +2,8 @@ const { dayjs, paginationKeys } = require("../utils/commonMethod");
 const Incentive = require("../model/incentive");
 const { monthlyIncentiveSlab } = require("../utils/incentiveSlabs");
 const { default: mongoose } = require("mongoose");
+const { supSubAdminArr } = require("../utils/common");
+const { getTeamUsers } = require("./common");
 
 const initialIncentive = async (booking = null) => {
   try {
@@ -214,6 +216,16 @@ const getIncentiveList = async (req, res) => {
     const limit = parseInt(req.query.limit) || 10;
     const search = req.query.search;
     const pipeline = [];
+
+    if (!supSubAdminArr.includes(req.user.role)) {
+      const users = await getTeamUsers(req.user);
+
+      pipeline.push({
+        $match: {
+          userId: { $in: users },
+        },
+      });
+    }
 
     pipeline.push(
       {
