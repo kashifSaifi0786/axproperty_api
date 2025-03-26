@@ -10,6 +10,7 @@ const {
   bookingEntryStatusObj,
   paymentModeObj,
   activeStatusObj,
+  buisnessObj,
 } = require("../utils/menuItems");
 const { formatDate, formatTime } = require("../utils/commonMethod");
 const { pipeline } = require("nodemailer/lib/xoauth2");
@@ -438,6 +439,8 @@ const bookingExcel = async (pipeline = [], res) => {
       { header: "Value of Property", key: "total", width: 30 },
       { header: "Slab %", key: "commissionPerc", width: 30 },
       { header: "Client Loyalty", key: "clientLoyalty", width: 30 },
+      { header: "Business Status", key: "businessStatus", width: 30 },
+      { header: "self", key: "self", width: 30 },
       {
         header: "Slab % (after discount)",
         key: "netRevenueAfterDis",
@@ -564,6 +567,9 @@ const bookingExcel = async (pipeline = [], res) => {
         total: doc.total || 0,
         commissionPerc: doc.commissionPerc || 0,
         clientLoyalty: doc.clientLoyalty || 0,
+        businessStatus:
+          buisnessObj[doc.businessStatus] || doc.businessStatus || "",
+        self: doc.lead?.self ? "Yes" : "",
         netRevenueAfterDis: netRevenueAfterDis.toFixed(2),
         commission: doc.commission || 0,
         netRevenue: netRevenue.toFixed(2),
