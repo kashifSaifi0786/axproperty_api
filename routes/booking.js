@@ -50,6 +50,7 @@ const {
   eoiCanceledArr,
   interestBusinessArr,
   confirmBusinessArr,
+  selfObj,
 } = require("../utils/menuItems");
 
 const exceljs = require("exceljs");
@@ -258,77 +259,99 @@ router.post(
       // Booking Amount: ${booking.bookingAmount}
       // Remarks: ${booking.remarks}`;
       let message = `
-  <p>Booking of <strong>${
-    meeting.lead.clientName
-  }</strong> created by <strong>${req.user.name}</strong>.</p>
-  
-  <table border="1" cellpadding="5" cellspacing="0" style="border-collapse: collapse; width: 100%;">
-    <tr>
-      <th>Project Name</th>
-      <td>${booking.projectName}</td>
-    </tr>
-    <tr>
-      <th>Unit</th>
-      <td>${booking.unit}</td>
-    </tr>
-    <tr>
-      <th>Area (SQFT)</th>
-      <td>${booking.areaSQFT}</td>
-    </tr>
-    <tr>
-      <th>Type of Property</th>
-      <td>${booking.typeOfProperty}</td>
-    </tr>
-    <tr>
-      <th>Total</th>
-      <td>${booking.total}</td>
-    </tr>
-   
-    <tr>
-      <th>Booking Amount</th>
-      <td>${booking.bookingAmount}</td>
-    </tr>
-    <tr>
-      <th>Remarks</th>
-      <td>${booking.remarks}</td>
-    </tr>
-    <tr>
-      <th>Commission</th>
-      <td>${booking.commission}</td>
-    </tr>
-     <tr>
-      <th>Net Commission</th>
-      <td>${booking.netCommission}</td>
-    </tr>
-    <tr>
-      <th>Client Loyalty</th>
-      <td>${booking.clientLoyalty}</td>
-    </tr>
-    <tr>
-      <th>Broker Referral</th>
-      <td>${booking.brokerReferral}</td>
-    </tr>
-  </table>
- <h3 style="margin-top: 20px;">Agent Revenue</h3>
-<table border="1" cellpadding="5" cellspacing="0" style="border-collapse: collapse; width: 100%;">
-    <tr>
-        <th>Agent Name</th>
-        <th>Commission (%)</th>
-        <th>Commission Amount</th>
-    </tr>
-    ${booking.agents
-      .map(
-        (agent) => `
-    <tr>
-        <td>${agent.name}</td>
-        <td>${agent.commissionPerc}%</td>
-        <td>${agent.commission}</td>
-    </tr>`
-      )
-      .join("")}
-</table>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Email Template</title>
+    <style>
+        body { font-family: Arial, sans-serif; padding: 20px; }
+        table { width: 100%; border-collapse: collapse; border: 1px solid #000; margin-bottom: 20px; }
+        td { border: 1px solid #000; padding: 10px; }
+        .section-title { font-size: 18px; font-weight: bold; text-align: center; padding: 10px; border-bottom: 1px solid #000; }
+        .bold { font-weight: bold; }
+    </style>
+</head>
+<body>
+
+    <p>Booking of <strong>${
+      meeting.lead.clientName
+    }</strong> created by <strong>${req.user.name}</strong>.</p>
+
+    <!-- Client Information -->
+    <table>
+        <tr><td colspan="2" class="section-title">Client Information</td></tr>
+        <tr><td class="bold">Source</td><td>${lead?.source || ""}</td></tr>
+        <tr><td class="bold">Client Name</td><td>${lead.clientName}</td></tr>
+        <tr><td class="bold">Mobile Number</td><td>${
+          lead.clientMobile
+        }</td></tr>
+        <tr><td class="bold">Email Address</td><td>${lead.clientEmail}</td></tr>
+        <tr><td class="bold">Type</td><td>${
+          leadTypeObj[lead.type] || lead.type
+        }</td></tr>
+
+        <tr><td class="bold">Address</td><td>${meeting.clientAddress}</td></tr>
+        <tr><td class="bold">Country</td><td>${meeting.clientCountry}</td></tr>
+      <tr><td class="bold">Date of Birth</td><td>${new Date(
+        booking.dateOfBirth
+      ).toLocaleDateString("en-GB", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+      })}</td></tr>
+
+       
+    </table>
 
 
+    <!-- Project Information -->
+    <table>
+        <tr><td colspan="2" class="section-title">Project Information</td></tr>
+        <tr><td class="bold">Project Name</td><td>${
+          booking.projectName
+        }</td></tr>
+        <tr><td class="bold">Unit Number</td><td>${booking.unit}</td></tr>
+        <tr><td class="bold">Area SQFT</td><td>${booking.areaSQFT}</td></tr>
+    </table>
+    <!-- Payment Plans -->
+    <table>
+        <tr><td colspan="2" class="section-title">Payment Plans</td></tr>
+        <tr><td class="bold">Payment Plan</td><td>${
+          booking.paymentPlan
+        }</td></tr>
+        <tr><td class="bold">Mode of Payment</td><td>${
+          booking.paymentMode
+        }</td></tr>
+      <tr><td class="bold">Token Paid</td><td>${
+        selfObj[booking.token]
+      }</td></tr>
+</td></tr>
+        <tr><td class="bold">Booking Amount</td><td>${
+          booking.bookingAmount
+        }</td></tr>
+    </table>
+
+    <!-- Commission Information -->
+    <table>
+        <tr><td colspan="2" class="section-title">Commission Information</td></tr>
+        <tr><td class="bold">Client Loyalty</td><td>${booking.clientLoyalty} (${
+        booking.clientLoyaltyPerc
+      }%)</td></tr>
+        <tr><td class="bold">Broker Referral</td><td>${
+          booking.brokerReferral
+        } (${booking.brokerReferralPerc}%)</td></tr>
+        <tr><td class="bold">Gross Revenue</td><td>${booking.commission} (${
+        booking.commissionPerc
+      }%)</td></tr>
+        <tr><td class="bold">Net Revenue</td><td>${
+          booking.netCommission
+        }</td></tr>
+    </table>
+
+</body>
+</html>
 `;
 
       console.log(message);

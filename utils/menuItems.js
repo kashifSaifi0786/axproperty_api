@@ -117,6 +117,12 @@ const paymentStatusObj = {
   received: "Received",
   not_received: "Not Received",
 };
+const buisnessObj = {
+  confirm_business: "Confirm Business",
+  eoi: "EOI",
+  canceled: "Cancelled",
+  eoi_canceled: "EOI Cancelled",
+};
 
 const paymentStatusKeys = {
   pending: "pending",
@@ -181,4 +187,5 @@ module.exports = {
   interestBusinessArr,
   confirmBusinessArr,
   eoiCanceledArr,
+  buisnessObj,
 };
