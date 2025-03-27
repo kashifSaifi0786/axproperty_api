@@ -71,7 +71,7 @@ router.post("/login", async (req, res) => {
 
     if (
       user.devices?.length > 0 &&
-      !supSubAdminArr.includes(req.user.role) &&
+      !supSubAdminArr.includes(user.role) &&
       !user.devices.includes(deviceId)
     ) {
       return res.status(401).json("Login not allowed from a new device");
