@@ -1,6 +1,8 @@
 const router = require("express").Router();
 const User = require("../model/user");
 const { validate } = require("../model/user");
+const { supSubAdminArr } = require("../utils/common");
+const userRoles = require("../utils/menuItems");
 const CryptoJs = require("crypto-js");
 
 router.post("/register/:type", async (req, res) => {
@@ -67,10 +69,17 @@ router.post("/login", async (req, res) => {
 
     const { password: pas, ...rest } = user._doc;
 
+    if (
+      user.devices?.length > 0 &&
+      !supSubAdminArr.includes(req.user.role) &&
+      !user.devices.includes(deviceId)
+    ) {
+      return res.status(401).json("Login not allowed from a new device");
+    }
+
     if (deviceId) {
       user.deviceId = deviceId;
     }
-
     await user.save();
 
     res.status(200).json({ ...rest, token });
