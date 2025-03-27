@@ -235,7 +235,7 @@ router.post("/sendInvitation/:id", isSupAndSubAdmin, async (req, res) => {
     res.status(500).json("Internal server error");
   }
 });
-router.post("/update-devices/:userId", async (req, res) => {
+router.post("/update-devices/:userId", isSupAndSubAdmin, async (req, res) => {
   const { userId } = req.params;
   const { devices } = req.body;
 
