@@ -43,7 +43,11 @@ const {
 
 const { leadProjectQuery, lowLevelLeadPipeline } = require("../utils/common");
 const { paginationKeys, dayjs, formatDate } = require("../utils/commonMethod");
-const { leadStatus, userTypes, activeStatusObj } = require("../utils/menuItems");
+const {
+  leadStatus,
+  userTypes,
+  activeStatusObj,
+} = require("../utils/menuItems");
 const {
   getStatusHistory,
   leadPoolList,
@@ -128,12 +132,13 @@ router.post("/", verifyToken, async (req, res) => {
     //if operation not successfull
     if (!lead) return res.status(401).json("Something went wrong");
 
-    const message = `${lead instanceof Array
-      ? lead.length > 1
-        ? lead.length + " " + "New Leads Assigned"
+    const message = `${
+      lead instanceof Array
+        ? lead.length > 1
+          ? lead.length + " " + "New Leads Assigned"
+          : "New Lead Assigned"
         : "New Lead Assigned"
-      : "New Lead Assigned"
-      }`;
+    }`;
 
     user.notifications.unshift({
       message,
@@ -182,14 +187,14 @@ router.get("/", verifyToken, async (req, res) => {
   const role = agent
     ? "agent"
     : teamLead
-      ? "team_lead"
-      : assistantManager
-        ? "assistant_manager"
-        : manager
-          ? "manager"
-          : srManager
-            ? "sr_manager"
-            : null;
+    ? "team_lead"
+    : assistantManager
+    ? "assistant_manager"
+    : manager
+    ? "manager"
+    : srManager
+    ? "sr_manager"
+    : null;
 
   try {
     //filter by type
@@ -299,10 +304,10 @@ router.get("/", verifyToken, async (req, res) => {
       const role = agent
         ? "agent"
         : teamLead
-          ? "team_lead"
-          : assistantManager
-            ? "assistant_manager"
-            : null;
+        ? "team_lead"
+        : assistantManager
+        ? "assistant_manager"
+        : null;
 
       //self query for requesting user
       let selfQuery = {
@@ -484,8 +489,9 @@ async function assignLeads(assign, leads, assignBy) {
   );
 
   const lds = await Lead.find({ _id: { $in: leads } });
-  const message = `${lds.length > 1 ? lds.length + " New Leads" : "New Leads"
-    } Assigned`;
+  const message = `${
+    lds.length > 1 ? lds.length + " New Leads" : "New Leads"
+  } Assigned`;
 
   const user = await User.findById(assign).select(
     "name email notifications deviceId"
@@ -1064,6 +1070,85 @@ router.post("/addNotes/:id", verifyToken, async (req, res) => {
   } catch (err) {
     console.error("Error Add Notes:", err);
     res.status(500).json("Internal server error");
+  }
+});
+router.put("/notes/:leadId/:notesId", isSupAndSubAdmin, async (req, res) => {
+  try {
+    const { leadId, notesId } = req.params;
+    const { note } = req.body;
+
+    if (![leadId, notesId].every(mongoose.Types.ObjectId.isValid)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid leadId or notesId format",
+      });
+    }
+
+    if (!note?.trim()) {
+      return res
+        .status(400)
+        .json({ success: false, message: "Note content is required" });
+    }
+
+    const updatedLead = await Lead.findOneAndUpdate(
+      { _id: leadId, "notes._id": notesId },
+      {
+        $set: {
+          "notes.$.note": note.trim(),
+          "notes.$.createdAt": new Date(),
+        },
+      },
+      { new: true }
+    );
+
+    if (!updatedLead) {
+      return res
+        .status(404)
+        .json({ success: false, message: "Lead or note not found" });
+    }
+
+    res.status(200).json({
+      success: true,
+      message: "Note updated successfully",
+      data: updatedLead,
+    });
+  } catch (error) {
+    console.error("Error updating note:", error);
+    res.status(500).json({ success: false, message: "Internal server error" });
+  }
+});
+
+router.delete("/notes/:leadId/:notesId", isSupAndSubAdmin, async (req, res) => {
+  try {
+    const { leadId, notesId } = req.params;
+
+    if (![leadId, notesId].every(mongoose.Types.ObjectId.isValid)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid leadId or notesId format",
+      });
+    }
+
+    const updatedLead = await Lead.findByIdAndUpdate(
+      leadId,
+      { $pull: { notes: { _id: notesId } } },
+      { new: true }
+    );
+
+    if (!updatedLead) {
+      return res
+        .status(404)
+        .json({ success: false, message: "Lead or note not found" });
+    }
+
+    res.status(200).json({
+      success: true,
+      message: "Note deleted successfully",
+      data: updatedLead,
+    });
+  } catch (error) {
+    console.error("Error deleting note:", error);
+    res.status(500).json({ success: false, message: "Internal server error" });
   }
 });
 

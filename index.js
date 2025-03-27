@@ -44,6 +44,7 @@ const PORT = process.env.PORT || 5000;
 
 app.use(cors());
 app.use(express.json());
+app.set("trust proxy", true);
 app.use("/api/auth", authRouter);
 app.use("/api/user", userRouter);
 app.use("/api/team", teamRouter);

@@ -148,6 +148,7 @@ router.post("/remotePunch", verifyToken, async (req, res) => {
   let type = req.body.type || "punchIn";
   let developerId = req.body.developerId || "";
   let meetingId = req.body.meetingId || "";
+  let deviceIP = req.ip.replace(/^::ffff:/, "");
   let lat = req.body.coor?.lat || 0;
   let lng = req.body.coor?.lng || 0;
   let selected = req.body.selected || "meeting";
@@ -188,6 +189,8 @@ router.post("/remotePunch", verifyToken, async (req, res) => {
         role: us.role,
         email: us.email,
         mobile: us.mobile,
+        deviceToken: us.deviceToken,
+        deviceIP,
       });
     }
 
