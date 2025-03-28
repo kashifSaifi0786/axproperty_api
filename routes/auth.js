@@ -100,7 +100,7 @@ router.post("/logout/:id", async (req, res) => {
     // await user.save();
     if (!!user) {
       user.deviceId = "";
-      user.devices = [];
+      // user.devices = [];
 
       await user.save();
     }
