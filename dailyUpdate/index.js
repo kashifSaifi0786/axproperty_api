@@ -285,6 +285,46 @@ const sendPunchNotification = async () => {
   ]);
 };
 
+const sendBirthdayGreetings = async () => {
+  const expo = new Expo();
+  const messages = [];
+  const today = new Date();
+  const todayStr = `${today.getMonth() + 1}-${today.getDate()}`; // Format: MM-DD
+
+  const users = await User.find({
+    activeStatus: "onboard",
+    DOB: { $exists: true },
+  });
+
+  const birthdayUsers = users.filter((user) => {
+    const dob = new Date(user.DOB);
+    return `${dob.getMonth() + 1}-${dob.getDate()}` === todayStr;
+  });
+
+  if (birthdayUsers.length === 0) return; // No birthdays today
+
+  // Send email greetings to birthday users
+  birthdayUsers.forEach(async (user) => {
+    const emailText = `Dear ${user.name},\n\n🎉 Happy Birthday! 🎂🎈 Wishing you a fantastic year ahead.`;
+
+    // Send notification to all users about the birthday
+    users.forEach((u) => {
+      if (u.deviceId && Expo.isExpoPushToken(u.deviceId)) {
+        messages.push({
+          to: u.deviceId,
+          title: "🎉 Birthday Notification",
+          body: `Today is ${user.name}'s birthday! 🎂🎈 Wish them a great day!`,
+        });
+      }
+    });
+  });
+
+  // Send push notifications if there are any messages
+  if (messages.length > 0) {
+    await expo.sendPushNotificationsAsync(messages);
+  }
+};
+
 // cron.schedule("*/20 * * * * *", leaveCredit);
 cron.schedule("0 6 * * *", accrueLeaves);
 cron.schedule("10 6 * * *", resetLeadClaimLimit, {

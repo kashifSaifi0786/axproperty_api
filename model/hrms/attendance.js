@@ -31,6 +31,8 @@ const attendanceSchema = new mongoose.Schema(
     remarks: {
       type: String,
     },
+    deviceIP: String,
+    deviceToken: String,
     resolveRemarks: String,
     status: {
       type: String,
