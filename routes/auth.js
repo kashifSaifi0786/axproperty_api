@@ -79,8 +79,12 @@ router.post("/login", async (req, res) => {
 
     if (deviceId) {
       user.deviceId = deviceId;
-      user.devices.push(deviceId);
+
+      if (!user.devices.includes(deviceId)) {
+        user.devices.push(deviceId);
+      }
     }
+
     await user.save();
 
     res.status(200).json({ ...rest, token });
