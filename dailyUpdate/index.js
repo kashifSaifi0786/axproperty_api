@@ -286,42 +286,63 @@ const sendPunchNotification = async () => {
 };
 
 const sendBirthdayGreetings = async () => {
-  const expo = new Expo();
-  const messages = [];
-  const today = new Date();
-  const todayStr = `${today.getMonth() + 1}-${today.getDate()}`; // Format: MM-DD
+  try {
+    const expo = new Expo();
+    const today = new Date();
+    const todayStr = `${today.getMonth() + 1}-${today.getDate()}`; // Format: MM-DD
 
-  const users = await User.find({
-    activeStatus: "onboard",
-    DOB: { $exists: true },
-  });
+    const users = await User.find(
+      {
+        activeStatus: "onboard",
+        DOB: { $exists: true },
+        deviceId: { $ne: null },
+      },
+      { name: 1, DOB: 1, deviceId: 1 }
+    );
 
-  const birthdayUsers = users.filter((user) => {
-    const dob = new Date(user.DOB);
-    return `${dob.getMonth() + 1}-${dob.getDate()}` === todayStr;
-  });
+    if (!users.length) return; // No users found
 
-  if (birthdayUsers.length === 0) return; // No birthdays today
+    let birthdayUsers = new Map();
+    let birthdayMessages = [];
+    let otherUserMessages = [];
 
-  // Send email greetings to birthday users
-  birthdayUsers.forEach(async (user) => {
-    const emailText = `Dear ${user.name},\n\n🎉 Happy Birthday! 🎂🎈 Wishing you a fantastic year ahead.`;
+    users.forEach(({ name, DOB, deviceId }) => {
+      const [month, day] = new Date(DOB)
+        .toISOString()
+        .split("T")[0]
+        .split("-")
+        .slice(1);
+      if (`${parseInt(month)}-${parseInt(day)}` === todayStr) {
+        birthdayUsers.set(deviceId, name);
 
-    // Send notification to all users about the birthday
-    users.forEach((u) => {
-      if (u.deviceId && Expo.isExpoPushToken(u.deviceId)) {
-        messages.push({
-          to: u.deviceId,
-          title: "🎉 Birthday Notification",
-          body: `Today is ${user.name}'s birthday! 🎂🎈 Wish them a great day!`,
+        birthdayMessages.push({
+          to: deviceId,
+          title: "🎉 Happy Birthday!",
+          body: `🎂🎈 Happy Birthday, ${name}! Wishing you a fantastic day ahead! 🎊`,
         });
       }
     });
-  });
 
-  // Send push notifications if there are any messages
-  if (messages.length > 0) {
-    await expo.sendPushNotificationsAsync(messages);
+    if (!birthdayUsers.size) return;
+
+    users.forEach(({ deviceId }) => {
+      if (!birthdayUsers.has(deviceId)) {
+        birthdayUsers.forEach((name) => {
+          otherUserMessages.push({
+            to: deviceId,
+            title: "🎉 Birthday Notification",
+            body: `Today is ${name}'s birthday! 🎂🎈 Wish them a great day!`,
+          });
+        });
+      }
+    });
+
+    const messages = [...birthdayMessages, ...otherUserMessages];
+    if (messages.length) {
+      await expo.sendPushNotificationsAsync(messages);
+    }
+  } catch (error) {
+    console.error("Error in sendBirthdayGreetings:", error);
   }
 };
 
