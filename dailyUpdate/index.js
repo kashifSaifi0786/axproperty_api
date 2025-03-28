@@ -345,4 +345,4 @@ cron.schedule("30 10,12,14,16,18 * * *", meetingUpdatingReminder);
 // cron.schedule("*/20 * * * * *", accrueLeaves);
 // cron.schedule("*/20 * * * * *", meetingUpdatingReminder);
 
-module.exports = { sendBirthdayGreetings, cron };
+module.exports = cron;
