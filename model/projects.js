@@ -13,6 +13,7 @@ const projectSchema = new mongoose.Schema(
     formId: { type: Types.String },
     pageName: { type: Types.String },
     source: { type: Types.String },
+    isRoadShow: { type: Boolean, default: false },
     lastAssignedIndex: { type: Number, default: 0 },
   },
   { timestamps: true }

@@ -8,6 +8,9 @@ const Lead = require("../model/lead");
 const { userRoles } = require("../utils/menuItems");
 
 const addProject = async (req, res) => {
+  console.log("Request Body:", req.body);
+  console.log("Request Body isRoadShow Type:", typeof req.body.isRoadShow);
+
   try {
     const { error } = projectValidation.validate(req.body);
     if (error) return res.status(400).json(error.details[0].message);
@@ -16,10 +19,15 @@ const addProject = async (req, res) => {
     // arr.push(req.body.srManager);
     let values = { ...req.body };
     // delete values.srManager;
+    values.isRoadShow = Boolean(req.body.isRoadShow);
+    console.log("values333", values.isRoadShow);
+
     values.members = arr;
 
     const project = new Project(values);
-    await project.save();
+
+    const saved = await project.save();
+    console.log("838383", saved);
 
     res.status(200).json("Project saved successfully");
   } catch (err) {
@@ -170,6 +178,7 @@ const selectQuery = (extraFields = {}) => {
       srManager: 1,
       source: 1,
       pageName: 1,
+      isRoadShow: 1,
       ...extraFields,
     },
   };
@@ -297,16 +306,16 @@ const leadDistribution = async (lead = {}, additionalMessage) => {
         }
         additional = additional + "(Duplicate)";
       } else {
-        // local leads to users
-        if (isLocalNumber(lead.clientMobile)) {
+        if (!isLocalNumber(lead.clientMobile) && !project.isRoadShow) {
+          //International leads to sr manager
+          const assigningUser = await User.findOne({ role: assigningRole });
+          assignedMember = assigningUser;
+        } else {
+          // local leads to users
           assignedMember = members[project.lastAssignedIndex];
 
           project.lastAssignedIndex =
             (project.lastAssignedIndex + 1) % members.length;
-        } else {
-          //International leads to sr manager
-          const assigningUser = await User.findOne({ role: assigningRole });
-          assignedMember = assigningUser;
         }
       }
 
@@ -374,6 +383,8 @@ const editProject = async (req, res) => {
     let values = { ...req.body };
     // delete values.srManager;
     values.members = arr;
+    values.isRoadShow = req.body.isRoadShow ?? false;
+    console.log("values aaya kya", values);
 
     const project = await Project.findByIdAndUpdate(id, {
       $set: values,

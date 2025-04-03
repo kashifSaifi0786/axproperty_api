@@ -23,6 +23,7 @@ const projectValidation = Joi.object({
   formId: Joi.string().required().label("Form Id"),
   pageName: Joi.string().allow("").label("Page Name"),
   source: Joi.string().required().label("Source"),
+  isRoadShow: Joi.boolean().optional().label("Is Road Show"),
 });
 
 module.exports = {
