@@ -306,16 +306,16 @@ const leadDistribution = async (lead = {}, additionalMessage) => {
         }
         additional = additional + "(Duplicate)";
       } else {
-        // local leads to users
-        if (isLocalNumber(lead.clientMobile)) {
+        if (!isLocalNumber(lead.clientMobile) && !project.isRoadShow) {
+          //International leads to sr manager
+          const assigningUser = await User.findOne({ role: assigningRole });
+          assignedMember = assigningUser;
+        } else {
+          // local leads to users
           assignedMember = members[project.lastAssignedIndex];
 
           project.lastAssignedIndex =
             (project.lastAssignedIndex + 1) % members.length;
-        } else {
-          //International leads to sr manager
-          const assigningUser = await User.findOne({ role: assigningRole });
-          assignedMember = assigningUser;
         }
       }
 
