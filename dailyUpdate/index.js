@@ -286,42 +286,81 @@ const sendPunchNotification = async () => {
 };
 
 const sendBirthdayGreetings = async () => {
-  const expo = new Expo();
-  const messages = [];
-  const today = new Date();
-  const todayStr = `${today.getMonth() + 1}-${today.getDate()}`; // Format: MM-DD
+  try {
+    const expo = new Expo();
+    const today = new Date();
+    const todayStr = `${today.getMonth() + 1}-${today.getDate()}`; // Format: MM-DD
+    console.log("📅 Today:", todayStr);
 
-  const users = await User.find({
-    activeStatus: "onboard",
-    DOB: { $exists: true },
-  });
+    // Fetch onboard users with DOB and deviceId
+    const users = await User.find(
+      {
+        activeStatus: "onboard",
+        DOB: { $exists: true },
+        deviceId: { $ne: null },
+      },
+      { name: 1, DOB: 1, deviceId: 1 }
+    );
 
-  const birthdayUsers = users.filter((user) => {
-    const dob = new Date(user.DOB);
-    return `${dob.getMonth() + 1}-${dob.getDate()}` === todayStr;
-  });
+    if (!users.length) {
+      console.log("🚫 No onboard users found.");
+      return;
+    }
 
-  if (birthdayUsers.length === 0) return; // No birthdays today
+    const messages = [];
+    const birthdayUsers = [];
 
-  // Send email greetings to birthday users
-  birthdayUsers.forEach(async (user) => {
-    const emailText = `Dear ${user.name},\n\n🎉 Happy Birthday! 🎂🎈 Wishing you a fantastic year ahead.`;
+    // 1️⃣ Identify birthday users and send personal greeting
+    users.forEach((user) => {
+      const dob = new Date(user.DOB);
+      const dobStr = `${dob.getMonth() + 1}-${dob.getDate()}`;
+      const isValidToken = Expo.isExpoPushToken(user.deviceId);
 
-    // Send notification to all users about the birthday
-    users.forEach((u) => {
-      if (u.deviceId && Expo.isExpoPushToken(u.deviceId)) {
+      if (dobStr === todayStr && isValidToken) {
+        birthdayUsers.push(user);
         messages.push({
-          to: u.deviceId,
-          title: "🎉 Birthday Notification",
-          body: `Today is ${user.name}'s birthday! 🎂🎈 Wish them a great day!`,
+          to: user.deviceId,
+          title: "🎉 Happy Birthday!",
+          body: `🎂🎈 Happy Birthday, ${user.name}! Wishing you a fantastic day ahead! 🎊`,
         });
       }
     });
-  });
 
-  // Send push notifications if there are any messages
-  if (messages.length > 0) {
-    await expo.sendPushNotificationsAsync(messages);
+    if (!birthdayUsers.length) {
+      console.log("🎂 No birthdays today.");
+      return;
+    }
+
+    // 2️⃣ Notify everyone about the birthday(s) (including birthday users about other birthday users)
+    const birthdayNames = birthdayUsers.map((u) => u.name);
+
+    users.forEach((user) => {
+      const isValidToken = Expo.isExpoPushToken(user.deviceId);
+      if (!isValidToken) return;
+
+      birthdayNames.forEach((name) => {
+        if (user.name !== name) {
+          messages.push({
+            to: user.deviceId,
+            title: "🎉 Birthday Notification",
+            body: `Today is ${name}'s birthday! 🎂🎈 Wish them a great day!`,
+          });
+        }
+      });
+    });
+
+    // 3️⃣ Send notifications in chunks
+    if (messages.length) {
+      const chunks = expo.chunkPushNotifications(messages);
+      for (const chunk of chunks) {
+        await expo.sendPushNotificationsAsync(chunk);
+      }
+      console.log(`✅ Sent ${messages.length} notifications.`);
+    } else {
+      console.log("⚠️ No valid messages to send.");
+    }
+  } catch (error) {
+    console.error("❌ Error in sendBirthdayGreetings:", error);
   }
 };
 
@@ -341,6 +380,9 @@ cron.schedule("59 7 * * *", deleteTodayAtt, {
 });
 cron.schedule("0 10  * * *", meetingsCheck);
 cron.schedule("30 10,12,14,16,18 * * *", meetingUpdatingReminder);
+cron.schedule("0 1 * * *", sendBirthdayGreetings, {
+  timezone,
+});
 
 // cron.schedule("*/20 * * * * *", accrueLeaves);
 // cron.schedule("*/20 * * * * *", meetingUpdatingReminder);
