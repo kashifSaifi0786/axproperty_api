@@ -390,10 +390,6 @@ router.post("/V2", verifyToken, async (req, res) => {
     expo.sendPushNotificationsAsync(messages);
 
     res.status(200).json("Booking saved successfully");
-    return res.status(200).json({
-      message: "Files uploaded successfully",
-      urls,
-    });
   } catch (error) {
     console.log(error);
     res.status(500).json("Internal server error");
