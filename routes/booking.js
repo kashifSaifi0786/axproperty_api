@@ -191,10 +191,10 @@ router.post("/V2", verifyToken, async (req, res) => {
     let lead = meeting.lead;
     // console.log("Line n71", booking);
     booking.lead = meeting.lead;
-    booking.clientName = booking.clientName;
-    booking.clientEmail = booking.clientEmail;
-    booking.clientMobile = booking.clientMobile;
-    booking.ownership = booking.ownership;
+    booking.clientName = clientName;
+    booking.clientEmail = clientEmail;
+    booking.clientMobile = clientMobile;
+    booking.ownership = ownership;
     booking.type = lead.type;
     booking.whatsapp = lead.whatsapp;
     booking.createdByName = req.user.name;
