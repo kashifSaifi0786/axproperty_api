@@ -69,7 +69,7 @@ const { updateBookingPayment } = require("../controllers/booking");
 // ];
 let cancellationStatus = ["deal_cancelled", "rejected", "reject_timeout"];
 
-router.post("/", verifyToken, async (req, res) => {
+router.post("/V2", verifyToken, async (req, res) => {
   console.log("hjkjkjkkj");
 
   const {
@@ -389,16 +389,356 @@ router.post("/", verifyToken, async (req, res) => {
 
     expo.sendPushNotificationsAsync(messages);
 
-    // res.status(200).json("Booking saved successfully");
-    res.status(200).json({
-      message: "Booking saved successfully",
-      booking,
+    res.status(200).json("Booking saved successfully");
+    return res.status(200).json({
+      message: "Files uploaded successfully",
+      urls,
     });
   } catch (error) {
     console.log(error);
     res.status(500).json("Internal server error");
   }
 });
+router.post(
+  "/",
+  [
+    upload.fields([
+      { name: "paymentProof", maxCount: 1 },
+      { name: "paymentProofArr", maxCount: 8 },
+      { name: "otherDocs", maxCount: 4 },
+      { name: "paymentProof2", maxCount: 1 },
+      { name: "passport", maxCount: 1 },
+      { name: "passport2", maxCount: 1 },
+      { name: "emiratesID", maxCount: 1 },
+      { name: "emiratesID2", maxCount: 1 },
+      { name: "visa", maxCount: 1 },
+      { name: "visa2", maxCount: 1 },
+      { name: "bookingForm", maxCount: 1 },
+    ]),
+    verifyToken,
+  ],
+  async (req, res) => {
+    console.log("hjkjkjkkj");
+    const { data } = req.body;
+    console.log("req.body", req.body);
+    const {
+      paymentProofArr,
+      otherDocs,
+      paymentProof,
+      paymentProof2,
+      passport,
+      passport2,
+      emiratesID,
+      emiratesID2,
+      visa,
+      visa2,
+      bookingForm,
+    } = req.files;
+    const parsedData = JSON.parse(data);
+    console.log("parsedData", parsedData);
+    const connection = socket.connection();
+    //users for notifications
+    const notifyUsers = [];
+    const expo = new Expo();
+    const messages = [];
+
+    try {
+      const booking = new Booking(parsedData);
+      console.log("booking aaya kya??????????????????????????? ", booking);
+      booking.createdBy = req.user._id;
+      const meeting = await Meeting.findOne({ _id: booking.meeting }).populate(
+        "lead"
+      );
+
+      if (!meeting) {
+        return res.status(404).json("Meeting not found");
+      }
+      if (!meeting.lead) {
+        return res.status(404).json("Lead not found");
+      }
+
+      let lead = meeting.lead;
+      // console.log("Line n71", booking);
+      booking.lead = meeting.lead;
+      booking.clientName = booking.clientName;
+      booking.clientEmail = booking.clientEmail;
+      booking.clientMobile = booking.clientMobile;
+      booking.ownership = booking.ownership;
+      booking.type = lead.type;
+      booking.whatsapp = lead.whatsapp;
+      booking.createdByName = req.user.name;
+
+      const team =
+        req.user.role !== "sup_admin" && req.user.role !== "sub_admin"
+          ? await Team.findOne({
+              $or: [
+                { srManager: req.user._id },
+                { manager: req.user._id },
+                { assistantManager: req.user._id },
+                { teamLead: req.user._id },
+                {
+                  agents: {
+                    $in: [req.user._id],
+                  },
+                },
+              ],
+            })
+          : null;
+
+      let agentIds = booking.agents.map((agent) => agent._id);
+      const users = team
+        ? await User.find({
+            $or: [
+              { _id: req.user._id },
+              { _id: team.srManager },
+              {
+                _id: {
+                  $in: agentIds,
+                },
+              },
+            ],
+          })
+        : await User.find({
+            $or: [
+              { _id: req.user._id },
+              {
+                _id: {
+                  $in: agentIds,
+                },
+              },
+            ],
+          });
+
+      if (paymentProofArr && paymentProofArr.length > 0) {
+        const uploadPromises = paymentProofArr.map(async (item) => {
+          const res = await uploadImage(item, {
+            folder: "Payment_Proof",
+          });
+          return res;
+        });
+        let resolve = await Promise.all(uploadPromises);
+        booking.paymentProofArr = resolve;
+      }
+
+      if (otherDocs && otherDocs.length > 0) {
+        const uploadPromises = otherDocs.map(async (item) => {
+          const res = await uploadImage(item, {
+            folder: "Other_Docs",
+          });
+          return res;
+        });
+        let resolve = await Promise.all(uploadPromises);
+        booking.otherDocs = resolve;
+      }
+      if (passport && passport[0]) {
+        const secure_url = await uploadImage(passport[0], {
+          folder: "Passport",
+        });
+        booking.passport = secure_url;
+      }
+      if (passport2 && passport2[0]) {
+        const secure_url = await uploadImage(passport2[0], {
+          folder: "Passport",
+        });
+        booking.passport2 = secure_url;
+      }
+      if (emiratesID && emiratesID[0]) {
+        const secure_url = await uploadImage(emiratesID[0], {
+          folder: "Emirates_ID",
+        });
+        booking.emiratesID = secure_url;
+      }
+      if (emiratesID2 && emiratesID2[0]) {
+        const secure_url = await uploadImage(emiratesID2[0], {
+          folder: "Emirates_ID",
+        });
+        booking.emiratesID2 = secure_url;
+      }
+      if (visa && visa[0]) {
+        const secure_url = await uploadImage(visa[0], { folder: "Visa" });
+        booking.visa = secure_url;
+      }
+      if (visa2 && visa2[0]) {
+        const secure_url = await uploadImage(visa2[0], { folder: "Visa" });
+        booking.visa2 = secure_url;
+      }
+      if (bookingForm && bookingForm[0]) {
+        const secure_url = await uploadImage(bookingForm[0], {
+          folder: "bookingForm",
+        });
+        booking.bookingForm = secure_url;
+      }
+
+      //adding agent
+      booking.agents = await populateAgentInfo(booking.agents, agentIds);
+      console.log("booking save hua ki nahi 34332333333", booking);
+
+      await booking.save();
+
+      let emails = [];
+      // emails.push("ahilsaif573@gmail.com");
+
+      //       let message = `Booking of ${meeting.lead.clientName} created by ${req.user.name}.\n
+      // Project Name: ${booking.projectName}
+      // Unit: ${booking.unit}
+      // Area (SQFT): ${booking.areaSQFT}
+      // Remarks: ${booking.remarks}
+      // Total: ${booking.total}
+      // Type of Property: ${booking.typeOfProperty}
+      // `;
+
+      //       // Booking Amount and Remarks
+      //       message += `Passport Number: ${booking.passportNumber}
+      // Booking Amount: ${booking.bookingAmount}
+      // Remarks: ${booking.remarks}`;
+      let message = `
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Email Template</title>
+    <style>
+        body { font-family: Arial, sans-serif; padding: 20px; }
+        table { width: 100%; border-collapse: collapse; border: 1px solid #000; margin-bottom: 20px; }
+        td { border: 1px solid #000; padding: 10px; }
+        .section-title { font-size: 18px; font-weight: bold; text-align: center; padding: 10px; border-bottom: 1px solid #000; }
+        .bold { font-weight: bold; }
+    </style>
+</head>
+<body>
+
+    <p>Booking of <strong>${
+      meeting.lead.clientName
+    }</strong> created by <strong>${req.user.name}</strong>.</p>
+
+    <!-- Client Information -->
+    <table>
+        <tr><td colspan="2" class="section-title">Client Information</td></tr>
+        <tr><td class="bold">Source</td><td>${lead?.source || ""}</td></tr>
+        <tr><td class="bold">Client Name</td><td>${lead.clientName}</td></tr>
+        <tr><td class="bold">Mobile Number</td><td>${
+          lead.clientMobile
+        }</td></tr>
+        <tr><td class="bold">Email Address</td><td>${lead.clientEmail}</td></tr>
+        <tr><td class="bold">Type</td><td>${
+          leadTypeObj[lead.type] || lead.type
+        }</td></tr>
+
+        <tr><td class="bold">Address</td><td>${meeting.clientAddress}</td></tr>
+        <tr><td class="bold">Country</td><td>${meeting.clientCountry}</td></tr>
+      <tr><td class="bold">Date of Birth</td><td>${new Date(
+        booking.dateOfBirth
+      ).toLocaleDateString("en-GB", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+      })}</td></tr>
+
+       
+    </table>
+
+
+    <!-- Project Information -->
+    <table>
+        <tr><td colspan="2" class="section-title">Project Information</td></tr>
+        <tr><td class="bold">Project Name</td><td>${
+          booking.projectName
+        }</td></tr>
+        <tr><td class="bold">Unit Number</td><td>${booking.unit}</td></tr>
+        <tr><td class="bold">Area SQFT</td><td>${booking.areaSQFT}</td></tr>
+    </table>
+    <!-- Payment Plans -->
+    <table>
+        <tr><td colspan="2" class="section-title">Payment Plans</td></tr>
+        <tr><td class="bold">Payment Plan</td><td>${
+          booking.paymentPlan
+        }</td></tr>
+        <tr><td class="bold">Mode of Payment</td><td>${
+          booking.paymentMode
+        }</td></tr>
+      <tr><td class="bold">Token Paid</td><td>${
+        selfObj[booking.token]
+      }</td></tr>
+</td></tr>
+        <tr><td class="bold">Booking Amount</td><td>${
+          booking.bookingAmount
+        }</td></tr>
+    </table>
+
+    <!-- Commission Information -->
+    <table>
+        <tr><td colspan="2" class="section-title">Commission Information</td></tr>
+        <tr><td class="bold">Client Loyalty</td><td>${booking.clientLoyalty} (${
+        booking.clientLoyaltyPerc
+      }%)</td></tr>
+        <tr><td class="bold">Broker Referral</td><td>${
+          booking.brokerReferral
+        } (${booking.brokerReferralPerc}%)</td></tr>
+        <tr><td class="bold">Gross Revenue</td><td>${booking.commission} (${
+        booking.commissionPerc
+      }%)</td></tr>
+        <tr><td class="bold">Net Revenue</td><td>${
+          booking.netCommission
+        }</td></tr>
+    </table>
+
+</body>
+</html>
+`;
+
+      console.log(message);
+
+      users.forEach(async (user) => {
+        emails.push(user.email);
+        notifyUsers.push(user._id);
+
+        if (user.deviceId) {
+          if (Expo.isExpoPushToken(user.deviceId)) {
+            messages.push({
+              to: user.deviceId,
+              title: "New Booking",
+              body: message,
+            });
+          }
+        }
+
+        user.notifications.unshift({
+          message: "New Booking",
+          type: "Booking",
+          dataId: booking._id.toString(),
+        });
+        await user.save();
+      });
+
+      const mailOptions = {
+        from: process.env.SMTP_EMAIL, // Sender's email address
+        to: `${emails.join(", ")}`, // Recipient's email address
+        subject: "Booking",
+        html: message,
+      };
+
+      if (connection) {
+        connection.emit("Add Booking", {
+          actionBy: req.user._id,
+          type: "Booking",
+          id: booking._id,
+          participents: [],
+          notifyUsers,
+          message,
+        });
+      }
+      mailService(mailOptions);
+
+      expo.sendPushNotificationsAsync(messages);
+
+      res.status(200).json("Booking saved successfully");
+    } catch (error) {
+      console.log(error);
+      res.status(500).json("Internal server error");
+    }
+  }
+);
 
 router.get("/", verifyToken, async (req, res) => {
   console.log("dekho data aaya kya");
@@ -902,7 +1242,7 @@ router.get("/getBookingDetailsById/:id", verifyToken, async (req, res) => {
   }
 });
 
-router.post("/updateBookingById/:id", verifyToken, async (req, res) => {
+router.post("/updateBookingByIdV2/:id", verifyToken, async (req, res) => {
   try {
     const booking = await Booking.findById(req.params.id);
     if (!booking) return res.status(404).json("Booking not found");
@@ -1056,6 +1396,355 @@ router.post("/updateBookingById/:id", verifyToken, async (req, res) => {
     res.status(500).json("Internal server error");
   }
 });
+router.post(
+  "/updateBookingById/:id",
+  [
+    upload.fields([
+      { name: "paymentProofArr", maxCount: 8 },
+      { name: "otherDocs", maxCount: 4 },
+      { name: "paymentProof", maxCount: 1 },
+      { name: "paymentProof2", maxCount: 1 },
+      { name: "passport", maxCount: 1 },
+      { name: "passport2", maxCount: 1 },
+      { name: "emiratesID", maxCount: 1 },
+      { name: "emiratesID2", maxCount: 1 },
+      { name: "visa", maxCount: 1 },
+      { name: "visa2", maxCount: 1 },
+      { name: "bookingForm", maxCount: 1 },
+    ]),
+    verifyToken,
+  ],
+  async (req, res) => {
+    const { data, imageIndex, otherDocsIndex } = req.body;
+    const {
+      paymentProofArr,
+      otherDocs,
+      paymentProof,
+      paymentProof2,
+      passport,
+      passport2,
+      emiratesID,
+      emiratesID2,
+      visa,
+      visa2,
+      bookingForm,
+    } = req.files;
+    const parsedData = JSON.parse(data);
+    const imageIndexParsed = JSON.parse(imageIndex || "[]");
+    const otherDocsIndexParsed = JSON.parse(otherDocsIndex || "[]");
+    const connection = socket.connection();
+    const participents = [];
+
+    try {
+      const booking = await Booking.findById(req.params.id);
+      if (!booking) return res.status(404).json("Booking not found");
+      let paymentStatus = booking.paymentStatus;
+
+      console.log("parsedData", parsedData, "\\n");
+      console.log("booking", booking), "\\n";
+      if (
+        req.user.role === "sup_admin" ||
+        req.user.role === "sub_admin" ||
+        req.user.role === "sr_manager" ||
+        (booking.createdBy && booking.createdBy.toString() === req.user._id)
+      ) {
+        if (req.user.role !== "sup_admin" && booking.status === "approved") {
+          return res.status(403).json("You are not allowed to do that");
+        }
+      } else {
+        return res.status(403).json("You are not allowed to do that");
+      }
+
+      let meetingId = parsedData.meeting;
+
+      if (meetingId !== booking.meeting?.toString()) {
+        console.log("inside", meetingId);
+        const meeting = await Meeting.findOne({
+          _id: meetingId,
+        }).populate("lead", "-callLogs");
+
+        if (!meeting) {
+          return res.status(404).json("Meeting not found");
+        }
+        if (!meeting.lead) {
+          return res.status(404).json("Lead not found");
+        }
+
+        let lead = meeting.lead;
+
+        parsedData.lead = meeting.lead;
+        parsedData.clientName = lead.clientName;
+        parsedData.clientEmail = lead.clientEmail;
+        parsedData.clientMobile = lead.clientMobile;
+        parsedData.type = lead.type;
+        parsedData.whatsapp = lead.whatsapp;
+      }
+
+      booking.$set(parsedData);
+
+      if (req.user.role !== "sup_admin") {
+        booking.status = "pending";
+      }
+
+      const team = await Team.findOne({
+        $or: [
+          { srManager: booking.createdBy },
+          { manager: booking.createdBy },
+          { assistantManager: booking.createdBy },
+          { teamLead: booking.createdBy },
+          {
+            agents: {
+              $in: [booking.createdBy],
+            },
+          },
+        ],
+      });
+
+      let agentIds = booking.agents.map((agent) => agent._id);
+      if (team) {
+        participents.push(team.srManager);
+      }
+      participents.push(booking.createdBy);
+      booking.agents.forEach((ag) => {
+        participents.push(ag._id);
+      });
+
+      //passport update
+      if (passport && passport[0]) {
+        let folder, publicId;
+        if (booking.passport) {
+          folder = publicIdGenerator(booking.passport)[0];
+          publicId = publicIdGenerator(booking.passport)[1];
+        }
+
+        const secure_url = booking.passport
+          ? await uploadImage(passport[0], {
+              public_id: `${folder}/${publicId}`,
+              overwrite: true,
+            })
+          : await uploadImage(passport[0], {
+              folder: "Passport",
+            });
+
+        booking.passport = secure_url;
+      }
+
+      //passport2 update
+      if (passport2 && passport2[0]) {
+        let folder, publicId;
+        if (booking.passport2) {
+          folder = publicIdGenerator(booking.passport2)[0];
+          publicId = publicIdGenerator(booking.passport2)[1];
+        }
+
+        const secure_url = booking.passport2
+          ? await uploadImage(passport2[0], {
+              public_id: `${folder}/${publicId}`,
+              overwrite: true,
+            })
+          : await uploadImage(passport2[0], {
+              folder: "Passport",
+            });
+
+        booking.passport2 = secure_url;
+      }
+
+      //emiratesID update
+      if (emiratesID && emiratesID[0]) {
+        let folder, publicId;
+        if (booking.emiratesID) {
+          folder = publicIdGenerator(booking.emiratesID)[0];
+          publicId = publicIdGenerator(booking.emiratesID)[1];
+        }
+
+        const secure_url = booking.emiratesID
+          ? await uploadImage(emiratesID[0], {
+              public_id: `${folder}/${publicId}`,
+              overwrite: true,
+            })
+          : await uploadImage(emiratesID[0], {
+              folder: "Emirates_ID",
+            });
+
+        booking.emiratesID = secure_url;
+      }
+
+      //emiratesID2 update
+      if (emiratesID2 && emiratesID2[0]) {
+        let folder, publicId;
+        if (booking.emiratesID2) {
+          folder = publicIdGenerator(booking.emiratesID2)[0];
+          publicId = publicIdGenerator(booking.emiratesID2)[1];
+        }
+
+        const secure_url = booking.emiratesID2
+          ? await uploadImage(emiratesID2[0], {
+              public_id: `${folder}/${publicId}`,
+              overwrite: true,
+            })
+          : await uploadImage(emiratesID2[0], {
+              folder: "Emirates_ID",
+            });
+
+        booking.emiratesID2 = secure_url;
+      }
+
+      //visa update
+      if (visa && visa[0]) {
+        let folder, publicId;
+        if (booking.visa) {
+          folder = publicIdGenerator(booking.visa)[0];
+          publicId = publicIdGenerator(booking.visa)[1];
+        }
+
+        const secure_url = booking.visa
+          ? await uploadImage(visa[0], {
+              public_id: `${folder}/${publicId}`,
+              overwrite: true,
+            })
+          : await uploadImage(visa[0], {
+              folder: "Visa",
+            });
+
+        booking.visa = secure_url;
+      }
+
+      //visa2 update
+      if (visa2 && visa2[0]) {
+        let folder, publicId;
+        if (booking.visa2) {
+          folder = publicIdGenerator(booking.visa2)[0];
+          publicId = publicIdGenerator(booking.visa2)[1];
+        }
+
+        const secure_url = booking.visa2
+          ? await uploadImage(visa2[0], {
+              public_id: `${folder}/${publicId}`,
+              overwrite: true,
+            })
+          : await uploadImage(visa2[0], {
+              folder: "Visa",
+            });
+
+        booking.visa2 = secure_url;
+      }
+
+      //bookingForm update
+      if (bookingForm && bookingForm[0]) {
+        let folder, publicId;
+        if (booking.bookingForm) {
+          folder = publicIdGenerator(booking.bookingForm)[0];
+          publicId = publicIdGenerator(booking.bookingForm)[1];
+        }
+
+        const secure_url = booking.bookingForm
+          ? await uploadImage(bookingForm[0], {
+              public_id: `${folder}/${publicId}`,
+              overwrite: true,
+            })
+          : await uploadImage(bookingForm[0], {
+              folder: "bookingForm",
+            });
+
+        booking.bookingForm = secure_url;
+      }
+
+      //updating payment proof images
+
+      if (
+        imageIndexParsed &&
+        paymentProofArr &&
+        imageIndexParsed.length === paymentProofArr.length
+      ) {
+        await Promise.all(
+          imageIndexParsed.map(async (ind, index) => {
+            let folder, publicId;
+            let isExist = ind < booking.paymentProofArr.length;
+            if (!paymentProofArr[index]) return false;
+
+            if (isExist) {
+              folder = publicIdGenerator(booking.paymentProofArr[ind])[0];
+              publicId = publicIdGenerator(booking.paymentProofArr[ind])[1];
+            }
+
+            const secure_url = isExist
+              ? await uploadImage(paymentProofArr[index], {
+                  public_id: `${folder}/${publicId}`,
+                  overwrite: true,
+                })
+              : await uploadImage(paymentProofArr[index], {
+                  folder: "Payment_Proof",
+                });
+
+            if (isExist) {
+              booking.paymentProofArr[ind] = secure_url;
+            } else {
+              booking.paymentProofArr.push(secure_url);
+            }
+          })
+        );
+      }
+
+      //updating other docs images
+      if (
+        otherDocsIndexParsed &&
+        otherDocs &&
+        otherDocsIndexParsed.length === otherDocs.length
+      ) {
+        await Promise.all(
+          otherDocsIndexParsed.map(async (ind, index) => {
+            let folder, publicId;
+            let isExist = ind < booking.otherDocs.length;
+            if (!otherDocs[index]) return false;
+
+            if (isExist) {
+              folder = publicIdGenerator(booking.otherDocs[ind])[0];
+              publicId = publicIdGenerator(booking.otherDocs[ind])[1];
+            }
+
+            const secure_url = isExist
+              ? await uploadImage(otherDocs[index], {
+                  public_id: `${folder}/${publicId}`,
+                  overwrite: true,
+                })
+              : await uploadImage(otherDocs[index], {
+                  folder: "Other_Docs",
+                });
+
+            if (isExist) {
+              booking.otherDocs[ind] = secure_url;
+            } else {
+              booking.otherDocs.push(secure_url);
+            }
+          })
+        );
+      }
+
+      booking.agents = await populateAgentInfo(booking.agents, agentIds);
+
+      // return;
+      const result = await booking.save();
+
+      if (connection) {
+        connection.emit("Update Booking", {
+          actionBy: req.user._id,
+          type: "Booking",
+          id: booking._id,
+          participents,
+          notifyUsers: [],
+          message: "Update Booking",
+        });
+      }
+
+      //logic to move pending incentive to incentive
+
+      res.status(200).json("Booking updated successfully");
+    } catch (err) {
+      console.log(err);
+      res.status(500).json("Internal server error");
+    }
+  }
+);
 
 router.post(
   "/bookingApprovedById/:id",
