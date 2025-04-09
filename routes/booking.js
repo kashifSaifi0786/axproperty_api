@@ -81,6 +81,7 @@ router.post("/V2", verifyToken, async (req, res) => {
     clientMobile,
     clientEmail,
     ownership,
+    ownerShipDetails = [],
     unit,
     areaSQFT,
     total,
@@ -152,6 +153,7 @@ router.post("/V2", verifyToken, async (req, res) => {
     typeOfProperty,
     address,
     agents,
+    ownerShipDetails,
 
     // file URLs
     paymentProofArr,
@@ -1291,6 +1293,7 @@ router.post("/updateBookingByIdV2/:id", verifyToken, async (req, res) => {
       typeOfProperty,
       address,
       agents = [],
+      ownerShipDetails = [],
     } = req.body;
 
     // Meeting update logic
@@ -1345,6 +1348,7 @@ router.post("/updateBookingByIdV2/:id", verifyToken, async (req, res) => {
       dateOfBirth,
       typeOfProperty,
       address,
+      ownerShipDetails,
     });
 
     if (req.user.role !== "sup_admin") {
