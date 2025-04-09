@@ -89,6 +89,7 @@ const bookingSchema = new mongoose.Schema(
     visa: String,
     visa2: String,
     bookingForm: String,
+    ownership: String,
 
     ownerShipDetails: [
       {

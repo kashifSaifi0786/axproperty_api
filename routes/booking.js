@@ -69,6 +69,332 @@ const { updateBookingPayment } = require("../controllers/booking");
 // ];
 let cancellationStatus = ["deal_cancelled", "rejected", "reject_timeout"];
 
+router.post("/V2", verifyToken, async (req, res) => {
+  console.log("hjkjkjkkj");
+
+  const {
+    developer,
+    relationshipManager,
+    meeting,
+    projectName,
+    clientName,
+    clientMobile,
+    clientEmail,
+    ownership,
+    unit,
+    areaSQFT,
+    total,
+    propertyDetails,
+    paymentPlan,
+    paymentMode,
+    token,
+    bookingAmount,
+    clientLoyalty,
+    clientLoyaltyPerc,
+    brokerReferral,
+    brokerReferralPerc,
+    commission,
+    commissionPerc,
+    netCommission,
+    date,
+    inputStatus,
+    paymentStatus,
+    remarks,
+    passportNumber,
+    dateOfBirth,
+    typeOfProperty,
+    address,
+    agents = [],
+
+    paymentProofArr = [],
+    otherDocs = [],
+    paymentProof = "",
+    paymentProof2 = "",
+    passport = "",
+    passport2 = "",
+    emiratesID = "",
+    emiratesID2 = "",
+    visa = "",
+    visa2 = "",
+    bookingForm = "",
+  } = req.body;
+
+  const booking = new Booking({
+    developer,
+    relationshipManager,
+    meeting,
+    projectName,
+    clientName,
+    clientMobile,
+    clientEmail,
+    ownership,
+    unit,
+    areaSQFT,
+    total,
+    propertyDetails,
+    paymentPlan,
+    paymentMode,
+    token,
+    bookingAmount,
+    clientLoyalty,
+    clientLoyaltyPerc,
+    brokerReferral,
+    brokerReferralPerc,
+    commission,
+    commissionPerc,
+    netCommission,
+    date,
+    inputStatus,
+    paymentStatus,
+    remarks,
+    passportNumber,
+    dateOfBirth,
+    typeOfProperty,
+    address,
+    agents,
+
+    // file URLs
+    paymentProofArr,
+    otherDocs,
+    paymentProof,
+    paymentProof2,
+    passport,
+    passport2,
+    emiratesID,
+    emiratesID2,
+    visa,
+    visa2,
+    bookingForm,
+  });
+
+  const connection = socket.connection();
+  //users for notifications
+  const notifyUsers = [];
+  const expo = new Expo();
+  const messages = [];
+
+  try {
+    // const booking = new Booking(parsedData);
+    console.log("booking aaya kya??????????????????????????? ", booking);
+    booking.createdBy = req.user._id;
+    const meeting = await Meeting.findOne({ _id: booking.meeting }).populate(
+      "lead"
+    );
+
+    if (!meeting) {
+      return res.status(404).json("Meeting not found");
+    }
+    if (!meeting.lead) {
+      return res.status(404).json("Lead not found");
+    }
+
+    let lead = meeting.lead;
+    // console.log("Line n71", booking);
+    booking.lead = meeting.lead;
+    booking.clientName = clientName;
+    booking.clientEmail = clientEmail;
+    booking.clientMobile = clientMobile;
+    booking.ownership = ownership;
+    booking.type = lead.type;
+    booking.whatsapp = lead.whatsapp;
+    booking.createdByName = req.user.name;
+
+    const team =
+      req.user.role !== "sup_admin" && req.user.role !== "sub_admin"
+        ? await Team.findOne({
+            $or: [
+              { srManager: req.user._id },
+              { manager: req.user._id },
+              { assistantManager: req.user._id },
+              { teamLead: req.user._id },
+              {
+                agents: {
+                  $in: [req.user._id],
+                },
+              },
+            ],
+          })
+        : null;
+
+    let agentIds = booking.agents.map((agent) => agent._id);
+    const users = team
+      ? await User.find({
+          $or: [
+            { _id: req.user._id },
+            { _id: team.srManager },
+            {
+              _id: {
+                $in: agentIds,
+              },
+            },
+          ],
+        })
+      : await User.find({
+          $or: [
+            { _id: req.user._id },
+            {
+              _id: {
+                $in: agentIds,
+              },
+            },
+          ],
+        });
+
+    //adding agent
+    booking.agents = await populateAgentInfo(booking.agents, agentIds);
+    console.log("booking save hua ki nahi 34332333333", booking);
+
+    await booking.save();
+
+    let emails = [];
+
+    let message = `
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Email Template</title>
+    <style>
+        body { font-family: Arial, sans-serif; padding: 20px; }
+        table { width: 100%; border-collapse: collapse; border: 1px solid #000; margin-bottom: 20px; }
+        td { border: 1px solid #000; padding: 10px; }
+        .section-title { font-size: 18px; font-weight: bold; text-align: center; padding: 10px; border-bottom: 1px solid #000; }
+        .bold { font-weight: bold; }
+    </style>
+</head>
+<body>
+
+    <p>Booking of <strong>${
+      meeting.lead.clientName
+    }</strong> created by <strong>${req.user.name}</strong>.</p>
+
+    <!-- Client Information -->
+    <table>
+        <tr><td colspan="2" class="section-title">Client Information</td></tr>
+        <tr><td class="bold">Source</td><td>${lead?.source || ""}</td></tr>
+        <tr><td class="bold">Client Name</td><td>${lead.clientName}</td></tr>
+        <tr><td class="bold">Mobile Number</td><td>${
+          lead.clientMobile
+        }</td></tr>
+        <tr><td class="bold">Email Address</td><td>${lead.clientEmail}</td></tr>
+        <tr><td class="bold">Type</td><td>${
+          leadTypeObj[lead.type] || lead.type
+        }</td></tr>
+
+        <tr><td class="bold">Address</td><td>${meeting.clientAddress}</td></tr>
+        <tr><td class="bold">Country</td><td>${meeting.clientCountry}</td></tr>
+      <tr><td class="bold">Date of Birth</td><td>${new Date(
+        booking.dateOfBirth
+      ).toLocaleDateString("en-GB", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+      })}</td></tr>
+
+       
+    </table>
+
+
+    <!-- Project Information -->
+    <table>
+        <tr><td colspan="2" class="section-title">Project Information</td></tr>
+        <tr><td class="bold">Project Name</td><td>${
+          booking.projectName
+        }</td></tr>
+        <tr><td class="bold">Unit Number</td><td>${booking.unit}</td></tr>
+        <tr><td class="bold">Area SQFT</td><td>${booking.areaSQFT}</td></tr>
+    </table>
+    <!-- Payment Plans -->
+    <table>
+        <tr><td colspan="2" class="section-title">Payment Plans</td></tr>
+        <tr><td class="bold">Payment Plan</td><td>${
+          booking.paymentPlan
+        }</td></tr>
+        <tr><td class="bold">Mode of Payment</td><td>${
+          booking.paymentMode
+        }</td></tr>
+      <tr><td class="bold">Token Paid</td><td>${
+        selfObj[booking.token]
+      }</td></tr>
+</td></tr>
+        <tr><td class="bold">Booking Amount</td><td>${
+          booking.bookingAmount
+        }</td></tr>
+    </table>
+
+    <!-- Commission Information -->
+    <table>
+        <tr><td colspan="2" class="section-title">Commission Information</td></tr>
+        <tr><td class="bold">Client Loyalty</td><td>${booking.clientLoyalty} (${
+      booking.clientLoyaltyPerc
+    }%)</td></tr>
+        <tr><td class="bold">Broker Referral</td><td>${
+          booking.brokerReferral
+        } (${booking.brokerReferralPerc}%)</td></tr>
+        <tr><td class="bold">Gross Revenue</td><td>${booking.commission} (${
+      booking.commissionPerc
+    }%)</td></tr>
+        <tr><td class="bold">Net Revenue</td><td>${
+          booking.netCommission
+        }</td></tr>
+    </table>
+
+</body>
+</html>
+`;
+
+    console.log(message);
+
+    users.forEach(async (user) => {
+      emails.push(user.email);
+      notifyUsers.push(user._id);
+
+      if (user.deviceId) {
+        if (Expo.isExpoPushToken(user.deviceId)) {
+          messages.push({
+            to: user.deviceId,
+            title: "New Booking",
+            body: message,
+          });
+        }
+      }
+
+      user.notifications.unshift({
+        message: "New Booking",
+        type: "Booking",
+        dataId: booking._id.toString(),
+      });
+      await user.save();
+    });
+
+    const mailOptions = {
+      from: process.env.SMTP_EMAIL, // Sender's email address
+      to: `${emails.join(", ")}`, // Recipient's email address
+      subject: "Booking",
+      html: message,
+    };
+
+    if (connection) {
+      connection.emit("Add Booking", {
+        actionBy: req.user._id,
+        type: "Booking",
+        id: booking._id,
+        participents: [],
+        notifyUsers,
+        message,
+      });
+    }
+    mailService(mailOptions);
+
+    expo.sendPushNotificationsAsync(messages);
+
+    res.status(200).json("Booking saved successfully");
+  } catch (error) {
+    console.log(error);
+    res.status(500).json("Internal server error");
+  }
+});
 router.post(
   "/",
   [
@@ -114,6 +440,7 @@ router.post(
 
     try {
       const booking = new Booking(parsedData);
+      console.log("booking aaya kya??????????????????????????? ", booking);
       booking.createdBy = req.user._id;
       const meeting = await Meeting.findOne({ _id: booking.meeting }).populate(
         "lead"
@@ -129,9 +456,10 @@ router.post(
       let lead = meeting.lead;
       // console.log("Line n71", booking);
       booking.lead = meeting.lead;
-      booking.clientName = lead.clientName;
-      booking.clientEmail = lead.clientEmail;
-      booking.clientMobile = lead.clientMobile;
+      booking.clientName = booking.clientName;
+      booking.clientEmail = booking.clientEmail;
+      booking.clientMobile = booking.clientMobile;
+      booking.ownership = booking.ownership;
       booking.type = lead.type;
       booking.whatsapp = lead.whatsapp;
       booking.createdByName = req.user.name;
@@ -239,6 +567,7 @@ router.post(
 
       //adding agent
       booking.agents = await populateAgentInfo(booking.agents, agentIds);
+      console.log("booking save hua ki nahi 34332333333", booking);
 
       await booking.save();
 
@@ -909,6 +1238,160 @@ router.get("/getBookingDetailsById/:id", verifyToken, async (req, res) => {
   }
 });
 
+router.post("/updateBookingByIdV2/:id", verifyToken, async (req, res) => {
+  try {
+    const booking = await Booking.findById(req.params.id);
+    if (!booking) return res.status(404).json("Booking not found");
+
+    // Access Control
+    if (
+      req.user.role === "sup_admin" ||
+      req.user.role === "sub_admin" ||
+      req.user.role === "sr_manager" ||
+      (booking.createdBy && booking.createdBy.toString() === req.user._id)
+    ) {
+      if (req.user.role !== "sup_admin" && booking.status === "approved") {
+        return res.status(403).json("You are not allowed to do that");
+      }
+    } else {
+      return res.status(403).json("You are not allowed to do that");
+    }
+
+    // Destructure input
+    const {
+      developer,
+      relationshipManager,
+      meeting,
+      projectName,
+      clientName,
+      clientMobile,
+      clientEmail,
+      ownership,
+      unit,
+      areaSQFT,
+      total,
+      propertyDetails,
+      paymentPlan,
+      paymentMode,
+      token,
+      bookingAmount,
+      clientLoyalty,
+      clientLoyaltyPerc,
+      brokerReferral,
+      brokerReferralPerc,
+      commission,
+      commissionPerc,
+      netCommission,
+      date,
+      inputStatus,
+      paymentStatus,
+      remarks,
+      passportNumber,
+      dateOfBirth,
+      typeOfProperty,
+      address,
+      agents = [],
+    } = req.body;
+
+    // Meeting update logic
+    if (meeting !== booking.meeting?.toString()) {
+      const meetingData = await Meeting.findById(meeting).populate(
+        "lead",
+        "-callLogs"
+      );
+      if (!meetingData || !meetingData.lead) {
+        return res.status(404).json("Meeting or Lead not found");
+      }
+
+      booking.meeting = meeting;
+      booking.lead = meetingData.lead._id;
+      booking.clientName = clientName;
+      booking.clientEmail = clientEmail;
+      booking.clientMobile = clientMobile;
+      booking.ownership = ownership;
+      booking.type = meetingData.lead.type;
+      booking.whatsapp = meetingData.lead.whatsapp;
+    }
+
+    // Set fields
+    booking.set({
+      developer,
+      relationshipManager,
+      projectName,
+      clientName,
+      clientMobile,
+      clientEmail,
+      ownership,
+      unit,
+      areaSQFT,
+      total,
+      propertyDetails,
+      paymentPlan,
+      paymentMode,
+      token,
+      bookingAmount,
+      clientLoyalty,
+      clientLoyaltyPerc,
+      brokerReferral,
+      brokerReferralPerc,
+      commission,
+      commissionPerc,
+      netCommission,
+      date,
+      status: inputStatus,
+      paymentStatus,
+      remarks,
+      passportNumber,
+      dateOfBirth,
+      typeOfProperty,
+      address,
+    });
+
+    if (req.user.role !== "sup_admin") {
+      booking.status = "pending";
+    }
+
+    // Agent logic
+    const team = await Team.findOne({
+      $or: [
+        { srManager: booking.createdBy },
+        { manager: booking.createdBy },
+        { assistantManager: booking.createdBy },
+        { teamLead: booking.createdBy },
+        { agents: { $in: [booking.createdBy] } },
+      ],
+    });
+
+    const participents = [];
+    if (team) participents.push(team.srManager);
+    participents.push(booking.createdBy);
+    agents.forEach((ag) => participents.push(ag._id));
+
+    booking.agents = await populateAgentInfo(
+      agents,
+      agents.map((a) => a._id)
+    );
+
+    await booking.save();
+
+    const connection = socket.connection();
+    if (connection) {
+      connection.emit("Update Booking", {
+        actionBy: req.user._id,
+        type: "Booking",
+        id: booking._id,
+        participents,
+        notifyUsers: [],
+        message: "Update Booking",
+      });
+    }
+
+    res.status(200).json("Booking updated successfully");
+  } catch (err) {
+    console.log(err);
+    res.status(500).json("Internal server error");
+  }
+});
 router.post(
   "/updateBookingById/:id",
   [
