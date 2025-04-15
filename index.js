@@ -1,4 +1,5 @@
 const express = require("express");
+
 const app = express();
 const cors = require("cors");
 const dotenv = require("dotenv");
@@ -7,6 +8,7 @@ const mongoose = require("mongoose");
 const authRouter = require("./routes/auth");
 const userRouter = require("./routes/user");
 const teamRouter = require("./routes/team");
+const mediaRouter = require("./routes/media");
 const leadRouter = require("./routes/lead");
 const meetingRouter = require("./routes/meeting");
 const bookingRouter = require("./routes/booking");
@@ -52,6 +54,7 @@ app.use("/api/lead", leadRouter);
 app.use("/api/meeting", meetingRouter);
 app.use("/api/booking", bookingRouter);
 app.use("/api/developer", developerRouter);
+app.use("/api/media", mediaRouter);
 app.use("/api/dashboard", dashboardRouter);
 app.use("/api/project", projectRouter);
 app.use("/api/leadgen", leadGen);

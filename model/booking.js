@@ -89,6 +89,25 @@ const bookingSchema = new mongoose.Schema(
     visa: String,
     visa2: String,
     bookingForm: String,
+    ownership: String,
+
+    ownerShipDetails: [
+      {
+        clientName: String,
+        clientMobile: String,
+        clientEmail: String,
+        passport: String,
+        passport2: String,
+        emiratesID: String,
+        emiratesID2: String,
+        visa: String,
+        visa2: String,
+        passportNumber: String,
+        dateOfBirth: Date,
+        address: String,
+        primary: Boolean,
+      },
+    ],
 
     updateCase: [
       {
