@@ -224,6 +224,7 @@ router.post("/V2", verifyToken, async (req, res) => {
           $or: [
             { _id: req.user._id },
             { _id: team.srManager },
+            { _id: team.manager },
             {
               _id: {
                 $in: agentIds,
