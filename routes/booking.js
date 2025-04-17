@@ -51,6 +51,7 @@ const {
   interestBusinessArr,
   confirmBusinessArr,
   selfObj,
+  userRoles,
 } = require("../utils/menuItems");
 
 const exceljs = require("exceljs");
@@ -70,8 +71,6 @@ const { updateBookingPayment } = require("../controllers/booking");
 let cancellationStatus = ["deal_cancelled", "rejected", "reject_timeout"];
 
 router.post("/V2", verifyToken, async (req, res) => {
-  console.log("hjkjkjkkj");
-
   const {
     developer,
     relationshipManager,
@@ -177,7 +176,6 @@ router.post("/V2", verifyToken, async (req, res) => {
 
   try {
     // const booking = new Booking(parsedData);
-    console.log("booking aaya kya??????????????????????????? ", booking);
     booking.createdBy = req.user._id;
     const meeting = await Meeting.findOne({ _id: booking.meeting }).populate(
       "lead"
@@ -191,7 +189,6 @@ router.post("/V2", verifyToken, async (req, res) => {
     }
 
     let lead = meeting.lead;
-    // console.log("Line n71", booking);
     booking.lead = meeting.lead;
     booking.clientName = clientName;
     booking.clientEmail = clientEmail;
@@ -201,55 +198,64 @@ router.post("/V2", verifyToken, async (req, res) => {
     booking.whatsapp = lead.whatsapp;
     booking.createdByName = req.user.name;
 
-    const team =
-      req.user.role !== "sup_admin" && req.user.role !== "sub_admin"
-        ? await Team.findOne({
-            $or: [
-              { srManager: req.user._id },
-              { manager: req.user._id },
-              { assistantManager: req.user._id },
-              { teamLead: req.user._id },
-              {
-                agents: {
-                  $in: [req.user._id],
-                },
-              },
-            ],
-          })
-        : null;
-
     let agentIds = booking.agents.map((agent) => agent._id);
-    const users = team
-      ? await User.find({
+    //populating agents, adding name, role and more
+    booking.agents = await populateAgentInfo(booking.agents, agentIds);
+
+    let lineManagerIds = [];
+
+    await Promise.all(
+      booking.agents?.map(async (ag) => {
+        const team = await Team.findOne({
           $or: [
-            { _id: req.user._id },
-            { _id: team.srManager },
-            { _id: team.manager },
+            { srManager: ag._id },
+            { manager: ag._id },
+            { assistantManager: ag._id },
+            { teamLead: ag._id },
             {
-              _id: {
-                $in: agentIds,
-              },
-            },
-          ],
-        })
-      : await User.find({
-          $or: [
-            { _id: req.user._id },
-            {
-              _id: {
-                $in: agentIds,
+              agents: {
+                $in: [ag._id],
               },
             },
           ],
         });
 
-    //adding agent
-    booking.agents = await populateAgentInfo(booking.agents, agentIds);
-    console.log("booking save hua ki nahi 34332333333", booking);
+        if (ag.role === userRoles.agent) {
+          lineManagerIds.push(team.teamLead);
+        } else if (ag.role === userRoles.team_lead) {
+          lineManagerIds.push(team.assistantManager);
+        } else if (ag.role === userRoles.assistant_manager) {
+          lineManagerIds.push(team.manager);
+        }
+      })
+    );
+
+    const users = await User.find({
+      $or: [
+        {
+          _id: {
+            $in: lineManagerIds,
+          },
+        },
+        {
+          _id: {
+            $in: agentIds,
+          },
+        },
+      ],
+    });
 
     await booking.save();
 
     let emails = [];
+
+    //static emails add by clients requiest
+    emails.push(
+      "syed.umair@axproperty.com",
+      "hr@axproperty.com",
+      "suraj@axproperty.com",
+      "nadeem@axproperty.com"
+    );
 
     let message = `
 <!DOCTYPE html>
@@ -347,8 +353,7 @@ router.post("/V2", verifyToken, async (req, res) => {
 </html>
 `;
 
-    console.log(message);
-
+    emails.push("mohdkashif1008@gmail.com");
     users.forEach(async (user) => {
       emails.push(user.email);
       notifyUsers.push(user._id);
@@ -388,7 +393,7 @@ router.post("/V2", verifyToken, async (req, res) => {
         message,
       });
     }
-    mailService(mailOptions);
+    // mailService(mailOptions);
 
     expo.sendPushNotificationsAsync(messages);
 
