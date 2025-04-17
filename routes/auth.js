@@ -69,15 +69,15 @@ router.post("/login", async (req, res) => {
 
     const { password: pas, ...rest } = user._doc;
 
-    if (
-      user.devices?.length > 0 &&
-      !supSubAdminArr.includes(user.role) &&
-      !user.devices.includes(deviceId)
-    ) {
-      return res.status(401).json("Login not allowed from a new device");
-    }
-
     if (deviceId) {
+      if (
+        user.devices?.length > 0 &&
+        !supSubAdminArr.includes(user.role) &&
+        !user.devices.includes(deviceId)
+      ) {
+        return res.status(401).json("Login not allowed from a new device");
+      }
+
       user.deviceId = deviceId;
 
       if (!user.devices.includes(deviceId)) {
