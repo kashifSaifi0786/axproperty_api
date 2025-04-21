@@ -1,4 +1,5 @@
 const router = require("express").Router();
+const schedule = require("node-schedule");
 const Lead = require("../model/lead");
 const Team = require("../model/team");
 const User = require("../model/user");
@@ -613,7 +614,7 @@ router.put("/leadUpdateById/:id", isSupAndSubAdmin, async (req, res) => {
 router.post("/statusUpdateById/:id", verifyToken, async (req, res) => {
   const connection = socket.connection();
   const participents = [];
-  let { status, comments } = req.body;
+  let { status, comments, followUpTime } = req.body;
 
   try {
     const lead = await Lead.findById(req.params.id);
@@ -641,6 +642,7 @@ router.post("/statusUpdateById/:id", verifyToken, async (req, res) => {
     if (status && status !== lead.status) {
       let from = lead.status;
       let to = status;
+      let date = dayjs(followUpTime);
 
       lead.statusHistory = [
         ...lead.statusHistory,
@@ -648,6 +650,23 @@ router.post("/statusUpdateById/:id", verifyToken, async (req, res) => {
       ];
       lead.status = to;
       lead.statusChangedAt = dayjs().toDate();
+
+      if (lead.status === "followUp_required") {
+        schedule.scheduleJob(date, async function () {
+          const expo = new Expo();
+          const user = await User.findById(lead.assign);
+          if (User && user.deviceId && Expo.isExpoPushToken(user.deviceId)) {
+            console.log("run");
+            expo.sendPushNotificationsAsync([
+              {
+                to: user.deviceId,
+                title: "leads",
+                body: `Follow Up Notification for ${lead.name}`,
+              },
+            ]);
+          }
+        });
+      }
     }
     lead.statusInfo = req.body.statusInfo;
 
