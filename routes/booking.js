@@ -221,9 +221,11 @@ router.post("/V2", verifyToken, async (req, res) => {
         });
 
         if (ag.role === userRoles.agent) {
-          lineManagerIds.push(team.teamLead);
+          lineManagerIds.push(
+            ...[team.teamLead, team.assistantManager, team.manager]
+          );
         } else if (ag.role === userRoles.team_lead) {
-          lineManagerIds.push(team.assistantManager);
+          lineManagerIds.push(...[team.assistantManager, team.manager]);
         } else if (ag.role === userRoles.assistant_manager) {
           lineManagerIds.push(team.manager);
         }
@@ -393,7 +395,7 @@ router.post("/V2", verifyToken, async (req, res) => {
         message,
       });
     }
-    // mailService(mailOptions);
+    mailService(mailOptions);
 
     expo.sendPushNotificationsAsync(messages);
 
