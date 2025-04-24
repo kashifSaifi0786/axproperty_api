@@ -252,12 +252,14 @@ router.post("/V2", verifyToken, async (req, res) => {
     let emails = [];
 
     //static emails add by clients requiest
-    emails.push(
-      "syed.umair@axproperty.com",
-      "hr@axproperty.com",
-      "suraj@axproperty.com",
-      "nadeem@axproperty.com"
-    );
+    if (process.env.NODE_ENV === "production") {
+      emails.push(
+        "syed.umair@axproperty.com",
+        "hr@axproperty.com",
+        "suraj@axproperty.com",
+        "nadeem@axproperty.com"
+      );
+    }
 
     let message = `
 <!DOCTYPE html>
