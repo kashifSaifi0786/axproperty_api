@@ -1304,6 +1304,8 @@ router.post("/updateBookingByIdV2/:id", verifyToken, async (req, res) => {
       address,
       agents = [],
       ownerShipDetails = [],
+      bookingForm,
+      otherDocs = [],
     } = req.body;
 
     // Meeting update logic
@@ -1359,6 +1361,8 @@ router.post("/updateBookingByIdV2/:id", verifyToken, async (req, res) => {
       typeOfProperty,
       address,
       ownerShipDetails,
+      bookingForm,
+      otherDocs,
     });
 
     if (req.user.role !== "sup_admin") {
