@@ -1306,6 +1306,7 @@ router.post("/updateBookingByIdV2/:id", verifyToken, async (req, res) => {
       ownerShipDetails = [],
       bookingForm,
       otherDocs = [],
+      paymentProofArr = [],
     } = req.body;
 
     // Meeting update logic
@@ -1363,6 +1364,7 @@ router.post("/updateBookingByIdV2/:id", verifyToken, async (req, res) => {
       ownerShipDetails,
       bookingForm,
       otherDocs,
+      paymentProofArr,
     });
 
     if (req.user.role !== "sup_admin") {
