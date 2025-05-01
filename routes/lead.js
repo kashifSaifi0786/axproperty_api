@@ -655,7 +655,7 @@ router.post("/statusUpdateById/:id", verifyToken, async (req, res) => {
         schedule.scheduleJob(date, async function () {
           const expo = new Expo();
           const user = await User.findById(lead.assign);
-          if (User && user.deviceId && Expo.isExpoPushToken(user.deviceId)) {
+          if (user && user.deviceId && Expo.isExpoPushToken(user.deviceId)) {
             console.log("run");
             expo.sendPushNotificationsAsync([
               {
