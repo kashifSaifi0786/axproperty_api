@@ -252,12 +252,14 @@ router.post("/V2", verifyToken, async (req, res) => {
     let emails = [];
 
     //static emails add by clients requiest
-    emails.push(
-      "syed.umair@axproperty.com",
-      "hr@axproperty.com",
-      "suraj@axproperty.com",
-      "nadeem@axproperty.com"
-    );
+    if (process.env.NODE_ENV === "production") {
+      emails.push(
+        "syed.umair@axproperty.com",
+        "hr@axproperty.com",
+        "suraj@axproperty.com",
+        "nadeem@axproperty.com"
+      );
+    }
 
     let message = `
 <!DOCTYPE html>
@@ -1302,6 +1304,9 @@ router.post("/updateBookingByIdV2/:id", verifyToken, async (req, res) => {
       address,
       agents = [],
       ownerShipDetails = [],
+      bookingForm,
+      otherDocs = [],
+      paymentProofArr = [],
     } = req.body;
 
     // Meeting update logic
@@ -1357,6 +1362,9 @@ router.post("/updateBookingByIdV2/:id", verifyToken, async (req, res) => {
       typeOfProperty,
       address,
       ownerShipDetails,
+      bookingForm,
+      otherDocs,
+      paymentProofArr,
     });
 
     if (req.user.role !== "sup_admin") {
