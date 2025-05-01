@@ -25,6 +25,7 @@ const leadSchema = new mongoose.Schema(
     leadgenId: String,
     formId: String,
     projectId: mongoose.Schema.Types.ObjectId,
+    cliamTime:{type:"date",default:Date.now},
     callLogs: [
       {
         duration: String,

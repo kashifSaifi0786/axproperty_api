@@ -1,7 +1,7 @@
 const { default: mongoose } = require("mongoose");
 const Project = require("../model/projects");
 const { supSubAdminArr } = require("../utils/common");
-const { paginationKeys, isLocalNumber } = require("../utils/commonMethod");
+const { paginationKeys, isLocalNumber, dayjs } = require("../utils/commonMethod");
 const { projectValidation } = require("../utils/validations");
 const User = require("../model/user");
 const Lead = require("../model/lead");
@@ -326,6 +326,7 @@ const leadDistribution = async (lead = {}, additionalMessage) => {
       lead.projectId = project._id;
       lead.name = project.projectName;
       lead.isSocial = true;
+      lead.claimTime=dayjs.now()
       lead.assignedUsers?.push({
         userId: assignedMember,
         additional: additional,
