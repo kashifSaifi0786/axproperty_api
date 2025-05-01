@@ -159,6 +159,11 @@ router.post("/remotePunch", verifyToken, async (req, res) => {
   let self = false;
 
   try {
+    // Punch in stoped for sometime due to client requirement at 1 May
+    return res.status(403)
+      .json(`Please note that check-in and check-out must be done from the office.
+ If you have an external meeting, you are required to email your Manager and Team Leader with the meeting details, including the location, date, and time.`);
+
     if (!lat && !lng) return res.status(403).json("Please send location");
 
     if (selected === "developer" && !developerId) {
