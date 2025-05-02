@@ -180,7 +180,7 @@ router.get("/", verifyToken, async (req, res) => {
   const skipType = req.query.skipType || false;
   const pagination = Boolean(req.query.pagination) || true;
   const downloadExcel = req.query.downloadExcel || false;
-
+const source=req.query.source||""
   // stoing id
   const id = agent || teamLead || assistantManager || manager || srManager;
 
@@ -366,6 +366,13 @@ router.get("/", verifyToken, async (req, res) => {
     }
     //this search is put here because of searching in embedded obj.
     //filter by search
+    if (source) {
+      pipeline.push({
+        $match: {
+          source: source,
+        },
+      });
+    }
     if (search) {
       const regex = { $regex: search, $options: "i" };
 
