@@ -180,7 +180,6 @@ router.get("/", verifyToken, async (req, res) => {
   const skipType = req.query.skipType || false;
   const pagination = Boolean(req.query.pagination) || true;
   const downloadExcel = req.query.downloadExcel || false;
-
   // stoing id
   const id = agent || teamLead || assistantManager || manager || srManager;
 
@@ -364,8 +363,7 @@ router.get("/", verifyToken, async (req, res) => {
       pipeline.push(...commonGetLeadQuery);
       pipeline.push(leadProjectQuery(req.user._id));
     }
-    //this search is put here because of searching in embedded obj.
-    //filter by search
+
     if (search) {
       const regex = { $regex: search, $options: "i" };
 
@@ -373,6 +371,7 @@ router.get("/", verifyToken, async (req, res) => {
         $match: {
           $or: [
             { name: regex },
+            { source: regex },
             { clientName: regex },
             { clientEmail: regex },
             { email: regex },
