@@ -5,7 +5,7 @@ const { paginationKeys, isLocalNumber } = require("../utils/commonMethod");
 const { projectValidation } = require("../utils/validations");
 const User = require("../model/user");
 const Lead = require("../model/lead");
-const { userRoles } = require("../utils/menuItems");
+const { userRoles, leadStatus } = require("../utils/menuItems");
 
 const addProject = async (req, res) => {
   console.log("Request Body:", req.body);
@@ -256,7 +256,11 @@ const getProjectDetails = async (req, res) => {
   }
 };
 
-const leadDistribution = async (lead = {}, additionalMessage) => {
+const leadDistribution = async (
+  lead = {},
+  additionalMessage,
+  duplicateCheck = true
+) => {
   const assigningRole = "sr_manager";
   // Logic to calculate lead distribution based on project status and sr manager
   try {
@@ -267,9 +271,11 @@ const leadDistribution = async (lead = {}, additionalMessage) => {
       //commented due to client wants to disable this functionality for some time
       // console.log("Adding Meta Lead Without Project");
       // lead.name = "Anonymous";
-      // lead.status = "new";
-      // const assigningUser = await User.findOne({ role: assigningRole });
-      // lead.assign = assigningUser;
+      lead.status = leadStatus.assign;
+      const assigningUser = await User.findOne({
+        email: "yazdan@axproperty.com",
+      });
+      lead.assign = assigningUser;
     } else {
       console.log("project", project);
       const members = project.members;
@@ -294,7 +300,7 @@ const leadDistribution = async (lead = {}, additionalMessage) => {
 
       let assignedMember;
       let additional = additionalMessage;
-      if (existingLead) {
+      if (existingLead && duplicateCheck) {
         const hr = await User.findOne({ email: "hr@axproperty.com" });
         if (hr) {
           assignedMember = hr._id;
@@ -325,7 +331,7 @@ const leadDistribution = async (lead = {}, additionalMessage) => {
       lead.assign = assignedMember;
       lead.projectId = project._id;
       lead.name = project.projectName;
-      lead.isSocial = true;
+      // lead.isSocial = true;
       lead.assignedUsers?.push({
         userId: assignedMember,
         additional: additional,
