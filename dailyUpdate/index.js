@@ -12,6 +12,9 @@ const {
 } = require("../controllers/attendance");
 const { accrueLeaves } = require("../controllers/leave");
 const { resetLeadClaimLimit } = require("../controllers/user");
+const { leadStatus } = require("../utils/menuItems");
+const Lead = require("../model/lead");
+const { leadDistribution } = require("../controllers/project");
 
 const timezone = "Asia/Dubai";
 
@@ -363,6 +366,69 @@ const sendBirthdayGreetings = async () => {
     console.error("❌ Error in sendBirthdayGreetings:", error);
   }
 };
+
+const WORK_START = 10;
+const WORK_END = 20; // Updated to 8 PM
+
+const REQUIRED_WORK_HOURS = 8;
+
+function calculateWorkingHours(start, end) {
+  let totalHours = 0;
+  let current = dayjs(start);
+  const endTime = dayjs(end);
+
+  while (current.isBefore(endTime)) {
+    const workStart = current.hour(WORK_START).minute(0).second(0);
+    const workEnd = current.hour(WORK_END).minute(0).second(0);
+
+    if (endTime.isBefore(workStart)) break;
+
+    const from = current.isAfter(workStart) ? current : workStart;
+    const to = endTime.isBefore(workEnd) ? endTime : workEnd;
+
+    if (from.isBefore(to)) {
+      totalHours += to.diff(from, "minute") / 60;
+    }
+
+    current = current.add(1, "day").hour(WORK_START).minute(0).second(0);
+  }
+
+  return totalHours;
+}
+
+const autoAssign = async () => {
+  const currentHour = new Date().getHours();
+  if (currentHour < 10 || currentHour >= 20) return;
+
+  try {
+    const leads = await Lead.find({
+      status: leadStatus.assign,
+    });
+    console.log(leads.length);
+
+    await Promise.all(
+      leads.map(async (lead) => {
+        const hoursElapsed = calculateWorkingHours(
+          dayjs(lead.statusChangedAt),
+          dayjs()
+        );
+        if (hoursElapsed < REQUIRED_WORK_HOURS) return;
+
+        //3rd argument is check duplicate
+        await leadDistribution(lead, "Forwarded by TAT", false);
+        lead.statusChangedAt = dayjs().toDate();
+
+        await lead.save();
+        console.log(lead.name + " pass\n\n");
+      })
+    );
+    console.log("Leads Auto assign completed");
+  } catch (error) {
+    console.error("❌ Reassignment job failed:", error);
+  }
+};
+
+cron.schedule("0 10-20 * * *", autoAssign);
 
 // cron.schedule("*/20 * * * * *", leaveCredit);
 cron.schedule("0 6 * * *", accrueLeaves);

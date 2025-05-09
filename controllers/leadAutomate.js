@@ -303,6 +303,7 @@ const postWebhook = async (req, res) => {
                   whatsapp,
                   source,
                   status: leadStatus.assign,
+                  isSocial: true,
                 };
 
                 const newLead = new Lead(data);
@@ -409,6 +410,7 @@ const getTikTokData = async (req, res) => {
         clientMobile,
         whatsapp,
         source,
+        isSocial: true,
         status: leadStatus.assign,
       };
 
