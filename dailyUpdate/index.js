@@ -428,7 +428,7 @@ const autoAssign = async () => {
   }
 };
 
-cron.schedule("0 10-20 * * *", autoAssign);
+// cron.schedule("0 10-20 * * *", autoAssign);
 
 // cron.schedule("*/20 * * * * *", leaveCredit);
 cron.schedule("0 6 * * *", accrueLeaves);
