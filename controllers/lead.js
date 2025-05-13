@@ -191,6 +191,7 @@ const claimLead = async (req, res) => {
     user.dailyClaim++;
 
     lead.status = leadStatus.assign;
+    lead.statusChangedAt = dayjs().toDate();
     lead.assign = user._id;
     lead.assignedUsers.push({
       userId: user._id,
