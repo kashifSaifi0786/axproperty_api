@@ -56,6 +56,7 @@ const {
 } = require("../controllers/lead");
 const { commonGetLeadQuery } = require("../utils/commonQueries");
 const { leadExcel } = require("../controllers/excel");
+const { sendMetaConversion } = require("../controllers/leadAutomate");
 
 router.post("/", verifyToken, async (req, res) => {
   let lead;
@@ -680,6 +681,7 @@ router.post("/statusUpdateById/:id", verifyToken, async (req, res) => {
     }
 
     await lead.save();
+    await sendMetaConversion(lead.toObject())
 
     if (team) {
       participents.push(team.srManager);
