@@ -378,7 +378,6 @@ const getTikTokData = async (req, res) => {
 
     const { event, content, user_openid, client_key, create_time } = req.body;
 
-    // For now, we'll only handle ping or lead events
     if (event === "tiktok.ping") {
       const parsedContent = JSON.parse(content || "{}");
       console.log("TikTok Ping Event:", parsedContent);
@@ -422,16 +421,17 @@ const getTikTokData = async (req, res) => {
 
       const newLead = new Lead(data);
       await leadDistribution(newLead, "Automatic Lead assigned by TikTok.");
-      // await newLead.save();
+      await newLead.save();
 
       const message = `New Lead (${clientName}) assigned to you`;
+      console.log("lead assigned");
 
       const user = await User.findById(newLead.assign).select(
         "name email deviceId"
       );
 
       const expo = new Expo();
-      if (user.deviceId && Expo.isExpoPushToken(user.deviceId) && false) {
+      if (user.deviceId && Expo.isExpoPushToken(user.deviceId)) {
         expo.sendPushNotificationsAsync([
           {
             to: user.deviceId,
