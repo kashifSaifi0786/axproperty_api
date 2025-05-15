@@ -239,7 +239,7 @@ const postWebhook = async (req, res) => {
             if (change.field === "leadgen") {
               const leadId = change.value.leadgen_id;
               const formId = change.value.form_id;
-              const pageId = change.value.page_id;
+              const pageId = change.value?.page_id || '';
               // const leadgenId = change.value.leadgen_id;
 
               console.log(
@@ -465,7 +465,7 @@ function getAllNumbers(str) {
 }
 
 const sendMetaConversion = async (leadData) => {
-  const phoneNumber = getAllNumbers(leadData.clientMobile)
+  const phoneNumber = getAllNumbers(leadData?.clientMobile)
   const leadStatus = {
     "active_hot": "Qualified",
     "meeting_scheduled": "Qualified",
@@ -476,7 +476,7 @@ const sendMetaConversion = async (leadData) => {
     "broker": "Not qualified",
   };
 
-  const sources = ["meta", "facebook", "instagram", "whatsapp"]
+  const sources = ["meta", "facebook", "instagram", "whatsapp", "tiktok"]
   if ( !leadStatus.hasOwnProperty(leadData?.status) || 
   !sources.includes(String(leadData?.source || '').toLowerCase()) ||
 leadData?.isMetaConversionsAPICalled) {
@@ -488,21 +488,21 @@ leadData?.isMetaConversionsAPICalled) {
     data: [{
       event_name: "Lead",
       event_time: eventTime,
-      event_id: `lead_${leadData._id}_${leadData?.leadgenId || eventTime}`,
-      // action_source: leadData.source,
-      action_source: "other",
+      event_id: `lead_${leadData._id}_${leadData?.leadgenId ?? eventTime}`,
+      action_source: "system_generated",
       user_data: {
-        em: leadData.clientEmail ? hashSHA256(leadData.clientEmail.toLowerCase()) : undefined,
+        em: leadData?.clientEmail ? hashSHA256(leadData.clientEmail.toLowerCase()) : undefined,
         ph: phoneNumber ? hashSHA256(phoneNumber) : undefined,
-        // leadgen_id: leadData.leadgenId ? leadData.leadgenId : undefined,
+        // lead_id: leadData?.leadgenId ? leadData.leadgenId : undefined,
         lead_id: "1429004645218132",  // for testing
-        page_id: leadData.pageId ? leadData.pageId : undefined,
+        page_id: leadData?.pageId ? leadData.pageId : undefined,
         external_id: leadData._id,
       },
       custom_data: {
-        form_id: leadData.formId ? leadData.formId : undefined,
-        lead_source: leadData.source,
-        lead_status: leadStatus?.[leadData.status]
+        event_source: "crm",
+        lead_event_source: leadData?.source,
+        form_id: leadData?.formId ? leadData.formId : undefined,
+        lead_status: leadStatus?.[leadData.status],
       }
     }],
     access_token: "EAAHKGrkJu3QBO4M3V4QtxZATAJkRa0Oz8ZCRhixtP7boaREd5cn3nY3yyBWnbbnaxFGeW0Ev1MRwjg797ZBvQZCZAGVriURle63XM9lB3ruBrz7tvorKiWCAjHndfJFXIc7moaOWfFZBg9vZAO8FoYJjWMhZCwHHAsjRJ4XxydIfWrbl6X1XPFuI7QPkaWlasFAkWAZDZD"
@@ -510,7 +510,7 @@ leadData?.isMetaConversionsAPICalled) {
 
   try {
     const response = await axios.post(
-      `https://graph.facebook.com/v12.0/500781749465576/events`,
+      `https://graph.facebook.com/v22.0/500781749465576/events`,
       payload
     );
     console.log("sendMetaConversion: ", JSON.stringify(response.data));
