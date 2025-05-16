@@ -493,8 +493,8 @@ leadData?.isMetaConversionsAPICalled) {
       user_data: {
         em: leadData?.clientEmail ? hashSHA256(leadData.clientEmail.toLowerCase()) : undefined,
         ph: phoneNumber ? hashSHA256(phoneNumber) : undefined,
-        // lead_id: leadData?.leadgenId ? leadData.leadgenId : undefined,
-        lead_id: "1429004645218132",  // for testing
+        lead_id: leadData?.leadgenId ? leadData.leadgenId : undefined,
+        // lead_id: "1429004645218132",  // for testing
         page_id: leadData?.pageId ? leadData.pageId : undefined,
         external_id: leadData._id,
       },
