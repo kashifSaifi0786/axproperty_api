@@ -113,12 +113,15 @@ router.get("/", verifyToken, async (req, res) => {
 
     //logic for pagination
     const skip = (page - 1) * per_page;
-    const count = await Att.countDocuments(query); //count total items
+    const count = await Att.countDocuments({
+      ...query,
+      isApproved: { $ne: false },
+    }); //count total items
     const pageCount = Math.ceil(count / per_page);
     const isNextPage = page != pageCount;
     const isPrevPage = page != 1;
 
-    const leaves = await Att.find(query)
+    const leaves = await Att.find({ ...query, isApproved: { $ne: false } })
       .sort({ [issue ? "updatedAt" : "createdAt"]: -1 })
       .limit(page === "all" ? null : per_page)
       .skip(page === "all" ? null : skip);
@@ -160,9 +163,9 @@ router.post("/remotePunch", verifyToken, async (req, res) => {
 
   try {
     // Punch in stoped for sometime due to client requirement at 1 May
-    return res.status(403)
-      .json(`Please note that check-in and check-out must be done from the office.
- If you have an external meeting, you are required to email your Manager and Team Leader with the meeting details, including the location, date, and time.`);
+    //     return res.status(403)
+    //       .json(`Please note that check-in and check-out must be done from the office.
+    //  If you have an external meeting, you are required to email your Manager and Team Leader with the meeting details, including the location, date, and time.`);
 
     if (!lat && !lng) return res.status(403).json("Please send location");
 
@@ -429,5 +432,130 @@ router.post("/issueRaiseById/:id", verifyToken, async (req, res) => {
 //     res.status(500).json("Internal server error");
 //   }
 // });
+
+// approve attendance route
+router.post("/approve-attendance/:id", isSupAndSubAdmin, async (req, res) => {
+  try {
+    const attendanceId = req.params?.id;
+
+    if (!attendanceId) {
+      return res.status(404).json("Required fields are missing");
+    }
+
+    let attendance = await Att.findById(attendanceId);
+
+    if (attendance.isApproved) {
+      return res.status(400).json("Attendance is already aproved");
+    }
+
+    attendance.isApproved = true;
+
+    attendance.save();
+
+    return res.status(200).json("Attendance aproved successfully");
+  } catch (err) {
+    console.log(err);
+    return res.status(500).json("Internal server error");
+  }
+});
+
+// get un-approved attendances
+router.get(
+  "/get-notapproved-attendance",
+  isSupAndSubAdmin,
+  async (req, res) => {
+    try {
+      const search = req?.query?.search;
+      // const sort = req.query.sort || "";
+      const page = req?.query?.page || 1;
+      const today = req?.query?.today || false;
+      // const issue = req?.query?.issue || false;
+      const userId = req.query.userId || null;
+      const startDate = req.query.startDate || null;
+      const endDate = req.query.endDate || null;
+      const per_page = 10;
+      let query = {};
+
+      if (today) {
+        const today = dayjs().startOf("day"); // Get the start of today
+        const endOf = today.add(1, "day");
+
+        query.$and = query.$and ?? [];
+        query.$and.push({
+          createdAt: { $gte: today.toDate(), $lt: endOf.toDate() },
+        });
+      }
+
+      if (startDate) {
+        const date = dayjs(startDate).startOf("day");
+        query.$and = query.$and ?? [];
+        query.$and.push({
+          createdAt: { $gte: date },
+        });
+      }
+
+      if (endDate) {
+        const date = dayjs(endDate).endOf("day");
+        query.$and = query.$and ?? [];
+        query.$and.push({
+          createdAt: { $lte: date },
+        });
+      }
+
+      if (userId) {
+        const ids = supSubAdmin.includes(req.user.role)
+          ? [userId]
+          : await checkInTeam(req.user, userId);
+
+        query.$and = query.$and ?? [];
+        query.$and.push({
+          user: { $in: ids },
+        });
+      }
+
+      if (search) {
+        let regex = { $regex: search, $options: "i" };
+        query.$and = query.$and ?? [];
+        query.$and.push({
+          $or: [
+            { name: regex },
+            { lastName: regex },
+            { role: regex },
+            { email: regex },
+            { status: regex },
+          ],
+        });
+      }
+
+      //logic for pagination
+      const skip = (page - 1) * per_page;
+      const count = await Att.countDocuments({ ...query, isApproved: false }); //count total items
+      const pageCount = Math.ceil(count / per_page);
+      const isNextPage = page != pageCount;
+      const isPrevPage = page != 1;
+
+      let attendances = await Att.find({ isApproved: false, ...query })
+        .limit(page === "all" ? null : per_page)
+        .skip(page === "all" ? null : skip);
+
+      res.status(200).json({
+        data: attendances,
+        ...(page !== "all" && {
+          pagination: {
+            isNextPage,
+            isPrevPage,
+            currentPage: parseInt(page),
+            totalPage: pageCount,
+            per_page,
+            totalItem: count,
+          },
+        }),
+      });
+    } catch (err) {
+      console.log(err);
+      return res.status(500).json("Internal server error");
+    }
+  }
+);
 
 module.exports = router;
