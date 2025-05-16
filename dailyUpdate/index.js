@@ -400,9 +400,13 @@ const autoAssign = async () => {
   const currentHour = new Date().getHours();
   if (currentHour < 10 || currentHour >= 20) return;
 
+  const tenDaysAgo = dayjs().subtract(10, "day").toDate();
+
   try {
+    //Find lead for assign only and no longer 10 days
     const leads = await Lead.find({
       status: leadStatus.assign,
+      createdAt: { $gte: tenDaysAgo },
     });
     console.log(leads.length);
 
