@@ -3585,6 +3585,9 @@ router.post("/cancellationStatusBooking", verifyToken, async (req, res) => {
 //     res.status(500).json({ success: false, message: "Internal server error" });
 //   }
 // });
+
+
+
 router.get("/reportOfInActiveEmployee", verifyToken, async (req, res) => {
   try {
     const {
@@ -3605,115 +3608,138 @@ router.get("/reportOfInActiveEmployee", verifyToken, async (req, res) => {
         .json({ success: false, message: "Invalid pagination parameters" });
     }
 
-    let matchConditions = {
-      status: "approved",
-      inputStatus: { $in: confirmBusinessArr },
-    };
+    let userMatchConditions = { };
 
-    // Apply date filtering
-    if (startDate || endDate) {
-      matchConditions.date = {};
-      if (startDate)
-        matchConditions.date.$gte = dayjs(startDate).startOf("day").toDate();
-      if (endDate)
-        matchConditions.date.$lte = dayjs(endDate).endOf("day").toDate();
-    }
-
-    // Restrict data access based on user role
+    // Restrict based on user role
     if (!supSubAdminArr.includes(req.user.role)) {
-      console.log("Applying team filter");
-      const teamMembers = await getTeamUsers(req.user);
-      matchConditions["agents._id"] = { $in: teamMembers };
+        const teamMembers = await getTeamUsers(req.user);
+        userMatchConditions._id = { $in: teamMembers };
     }
 
-    // Define search conditions
+    // Date filtering for bookings
+    let bookingDateConditions = {};
+    if (startDate || endDate) {
+        bookingDateConditions.date = {};
+        if (startDate) bookingDateConditions.date.$gte = dayjs(startDate).startOf("day").toDate();
+        if (endDate) bookingDateConditions.date.$lte = dayjs(endDate).endOf("day").toDate();
+    }
+
+    // Search conditions
     let searchConditions = {};
     if (search) {
-      const searchRegex = new RegExp(search, "i"); // Case-insensitive search
-      searchConditions = {
-        $or: [
-          { "agentDetails.name": searchRegex },
-          { "agentDetails.email": searchRegex },
-        ],
-      };
+        const searchRegex = new RegExp(search, "i");
+        searchConditions = {
+            $or: [
+                { name: searchRegex },
+                { email: searchRegex }
+            ]
+        };
     }
 
-    const pipeline = [
-      { $match: matchConditions },
-      { $unwind: "$agents" },
-      {
-        $group: {
-          _id: "$agents._id",
-          lastBookingDate: { $max: "$date" },
-          lastBookingStatus: { $first: "$inputStatus" },
-          totalCommission: { $sum: "$agents.commission" },
-        },
-      },
-      {
-        $lookup: {
-          from: "users",
-          localField: "_id",
-          foreignField: "_id",
-          as: "agentDetails",
-        },
-      },
-      { $unwind: { path: "$agentDetails", preserveNullAndEmptyArrays: true } },
-      {
-        $addFields: {
-          role: { $ifNull: ["$agentDetails.role", "agent"] }, // Default role as "agent"
-        },
-      },
-      // 🔥 Apply search conditions at the correct stage
-      { $match: searchConditions },
-      {
-        $lookup: {
-          from: "bookings",
-          let: { agentId: "$_id" },
-          pipeline: [
-            { $match: { $expr: { $eq: ["$agents._id", "$$agentId"] } } },
-            { $sort: { date: -1 } },
-            { $limit: 1 },
-          ],
-          as: "latestClient",
-        },
-      },
-      { $unwind: { path: "$latestClient", preserveNullAndEmptyArrays: true } },
-      {
-        $project: {
-          _id: 0,
-          agentId: "$_id",
-          name: "$agentDetails.name",
-          email: "$agentDetails.email",
-          role: 1,
-          lastConfirmedBookingDate: "$lastBookingDate",
-          lastConfirmedBookingStatus: "$lastBookingStatus",
-          revenue: "$totalCommission",
-          clientEmail: "$latestClient.clientEmail",
-          clientName: "$latestClient.clientName",
-          daysSinceLastBooking: {
-            $round: [
-              {
-                $divide: [
-                  { $subtract: [new Date(), "$lastBookingDate"] },
-                  1000 * 60 * 60 * 24,
+
+        const pipeline = [
+        { $match: userMatchConditions },
+        {
+            $lookup: {
+                from: "bookings",
+                let: { userId: "$_id" },
+                pipeline: [
+                    {
+                        $match: {
+                            $expr: {
+                                $and: [
+                                    { $eq: ["$status", "approved"] },
+                                    { $in: ["$inputStatus", confirmBusinessArr] },
+                                    ...(startDate || endDate ? [bookingDateConditions] : [])
+                                ]
+                            }
+                        }
+                    },
+                    { $unwind: "$agents" },
+                    { $match: { $expr: { $eq: ["$agents._id", "$$userId"] } } },
+                    {
+                        $project: {
+                            commission: "$agents.commission",
+                            date: 1,
+                            inputStatus: 1,
+                            clientEmail: 1,
+                            clientName: 1
+                        }
+                    }
                 ],
-              },
-              0,
-            ],
-          },
+                as: "userBookings"
+            }
         },
-      },
-      { $match: { role: role || "agent" } }, // Apply role filter with default "agent"
-      { $sort: { lastConfirmedBookingDate: 1 } },
-      {
-        $facet: {
-          metadata: [{ $count: "total" }],
-          data: [{ $skip: (pageNumber - 1) * pageSize }, { $limit: pageSize }],
+        {
+            $addFields: {
+                totalCommission: { $sum: "$userBookings.commission" },
+                lastBookingDate: { $max: "$userBookings.date" },
+                lastBookingStatus: {
+                    $let: {
+                        vars: {
+                            sortedBookings: {
+                                $sortArray: {
+                                    input: "$userBookings",
+                                    sortBy: { date: -1 }
+                                }
+                            }
+                        },
+                        in: { $arrayElemAt: ["$$sortedBookings.inputStatus", 0] }
+                    }
+                },
+                latestClient: {
+                    $cond: {
+                        if: { $gt: [{ $size: "$userBookings" }, 0] },
+                        then: { $arrayElemAt: [{ $sortArray: { input: "$userBookings", sortBy: { date: -1 } } }, 0] },
+                        else: null
+                    }
+                },
+                daysSinceLastBooking: {
+                    $round: [
+                        {
+                            $divide: [
+                                {
+                                    $subtract: [
+                                        new Date(),
+                                        { $ifNull: ["$lastBookingDate", "$createdAt"] }
+                                    ]
+                                },
+                                1000 * 60 * 60 * 24
+                            ]
+                        },
+                        0
+                    ]
+                }
+            }
         },
-      },
+        { $match: searchConditions },
+        {
+            $project: {
+                _id: 0,
+                agentId: "$_id",
+                name: 1,
+                email: 1,
+                role: 1,
+                lastConfirmedBookingDate: "$lastBookingDate",
+                lastConfirmedBookingStatus: "$lastBookingStatus",
+                revenue: "$totalCommission",
+                clientEmail: "$latestClient.clientEmail",
+                clientName: "$latestClient.clientName",
+                daysSinceLastBooking: 1
+            }
+        },
+        { $match: { role: role || "agent" } },
+        { $sort: { daysSinceLastBooking: -1 } },
+        {
+            $facet: {
+                metadata: [{ $count: "total" }],
+                data: [{ $skip: (pageNumber - 1) * pageSize }, { $limit: pageSize }]
+            }
+        }
     ];
 
-    const result = await Booking.aggregate(pipeline);
+    const result = await User.aggregate(pipeline);
+    console.log(result)
     const total = result[0].metadata.length ? result[0].metadata[0].total : 0;
     const agents = result[0].data;
 
