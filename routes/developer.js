@@ -62,20 +62,25 @@ router.get("/getDeveloperOptions", verifyToken, async (req, res) => {
   try {
     const options = await Developer.aggregate([
       {
+        $match: {
+          location: { $exists: true, $ne: null },
+        },
+      },
+      {
         $addFields: {
-          value: '$_id',
-          label: '$name'
-        }
+          value: "$_id",
+          label: "$name",
+        },
       },
       {
         $project: {
           value: 1,
-          label: 1
-        }
-      }
-    ])
+          label: 1,
+        },
+      },
+    ]);
 
-  res.status(200).json({ options });
+    res.status(200).json({ options });
   } catch (err) {
     console.log(err);
     res.status(500).json("Internal server error");
