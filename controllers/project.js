@@ -276,6 +276,10 @@ const leadDistribution = async (
         email: "yazdan@axproperty.com",
       });
       lead.assign = assigningUser;
+      lead.assignedUsers?.push({
+        userId: assigningUser?._id,
+        additional: additionalMessage,
+      });
     } else {
       console.log("project", project);
       const members = project.members;

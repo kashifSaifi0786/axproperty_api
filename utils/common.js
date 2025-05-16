@@ -1,5 +1,6 @@
 const mongoose = require("mongoose");
 const { getTeamUsers } = require("../controllers/common");
+const { leadStatus } = require("./menuItems");
 
 const supSubAdminArr = ["sup_admin", "sub_admin"];
 
@@ -11,7 +12,10 @@ const leadProjectQuery = (id) => {
       clientEmail: {
         $cond: {
           if: {
-            $eq: ["$assign._id", new mongoose.Types.ObjectId(id)],
+            $and: [
+              { $ne: ["$status", leadStatus.assign] },
+              { $eq: ["$assign._id", new mongoose.Types.ObjectId(id)] },
+            ],
           },
           then: "$clientEmail",
           else: null,
@@ -20,7 +24,10 @@ const leadProjectQuery = (id) => {
       clientMobile: {
         $cond: {
           if: {
-            $eq: ["$assign._id", new mongoose.Types.ObjectId(id)],
+            $and: [
+              { $ne: ["$status", leadStatus.assign] },
+              { $eq: ["$assign._id", new mongoose.Types.ObjectId(id)] },
+            ],
           },
           then: "$clientMobile",
           else: null,
@@ -29,7 +36,10 @@ const leadProjectQuery = (id) => {
       whatsapp: {
         $cond: {
           if: {
-            $eq: ["$assign._id", new mongoose.Types.ObjectId(id)],
+            $and: [
+              { $ne: ["$status", leadStatus.assign] },
+              { $eq: ["$assign._id", new mongoose.Types.ObjectId(id)] },
+            ],
           },
           then: "$whatsapp",
           else: null,
