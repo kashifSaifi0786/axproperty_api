@@ -446,7 +446,7 @@ const getTikTokData = async (req, res) => {
     }
 
     return res
-      .status(400)
+      .status(200)
       .json({ status: "ignored", message: "Unsupported event type" });
   } catch (err) {
     console.error("Error in TikTok webhook handler:", err);
