@@ -22,6 +22,8 @@ const getStartOf = (unit) => {
       return now.startOf("month").toDate();
     case "year":
       return now.startOf("year").toDate();
+    case "yesterday":
+      return now.subtract(1, "day").startOf("day").toDate();
     default:
       return now.toDate();
   }
@@ -245,6 +247,461 @@ router.get("/bookings", verifyToken, async (req, res) => {
     });
   } catch (error) {
     res.status(500).json({ error: error.message });
+  }
+});
+
+
+
+
+router.get("/lead-quality", verifyToken, async (req, res) => {
+  const leadPipeline = [];
+  const yesterdayDate = getStartOf("yesterday");
+  const startOfWeek = getStartOf("week");
+  const startOfMonth = getStartOf("month");
+  const startOfYear = getStartOf("year");
+
+  try {
+    if (supSubAdminArr.includes(req.user.role)) {
+    } else if (req.user.role === "sr_manager") {
+      const ids = await getTeamUsers(req.user);
+
+      leadPipeline.push({
+        $match: {
+          assign: { $in: ids },
+        },
+      });
+    } else {
+      const ids = await getTeamUsers(req.user);
+      leadPipeline.push(lowLevelLeadPipeline(req.user, ids));
+    }
+
+    const categories = ["Qualified", "Disqualified", "Pending", "Lost"];
+
+    leadPipeline.push([
+      {
+        $addFields: {
+          yesterday: { $gte: ["$createdAt", yesterdayDate] },
+          week: { $gte: ["$createdAt", startOfWeek] },
+          month: { $gte: ["$createdAt", startOfMonth] },
+          year: { $gte: ["$createdAt", startOfYear] },
+          statusCategory: {
+            $switch: {
+              branches: [
+                {
+                  case: {
+                    $in: [
+                      "$status",
+                      [
+                        "active_cold",
+                        "active_hot",
+                        "meeting_scheduled",
+                        "followUp_required",
+                        "deal_booked",
+                      ],
+                    ],
+                  },
+                  then: "Qualified",
+                },
+                {
+                  case: {
+                    $in: [
+                      "$status",
+                      [
+                        "wrong_details",
+                        "broker",
+                        "disqualified",
+                        "not_interested",
+                      ],
+                    ],
+                  },
+                  then: "Disqualified",
+                },
+                {
+                  case: {
+                    $in: [
+                      "$status",
+                      [
+                        "assign",
+                        "claimed",
+                        "not_able_to_connect",
+                        "no_response",
+                        "nr_event",
+                      ],
+                    ],
+                  },
+                  then: "Pending",
+                },
+                {
+                  case: {
+                    $in: ["$status", ["lost"]],
+                  },
+                  then: "Lost",
+                },
+              ],
+              default: null,
+            },
+          },
+        },
+      },
+      {
+        $match: { statusCategory: { $ne: null } },
+      },
+      {
+        $facet: {
+          yesterday: [
+            { $match: { yesterday: true } },
+            { $group: { _id: "$statusCategory", count: { $sum: 1 } } },
+            {
+              $group: {
+                _id: null,
+                counts: {
+                  $push: { k: "$_id", v: "$count" },
+                },
+              },
+            },
+            {
+              $addFields: {
+                counts: {
+                  $arrayToObject: {
+                    $concatArrays: [
+                      categories.map((c) => ({ k: c, v: 0 })),
+                      "$counts",
+                    ],
+                  },
+                },
+              },
+            },
+            {
+              $project: {
+                _id: 0,
+                counts: {
+                  $mergeObjects: categories
+                    .map((c) => ({ [c]: 0 }))
+                    .reduce((a, b) => Object.assign(a, b), {}),
+                },
+                merged: "$counts",
+              },
+            },
+            {
+              $replaceRoot: {
+                newRoot: {
+                  $mergeObjects: [
+                    "$merged",
+                    {
+                      Total: {
+                        $sum: categories.map((c) => `$merged.${c}`),
+                      },
+                    },
+                  ],
+                },
+              },
+            },
+          ],
+          weekly: [
+            { $match: { week: true } },
+            { $group: { _id: "$statusCategory", count: { $sum: 1 } } },
+            {
+              $group: {
+                _id: null,
+                counts: {
+                  $push: { k: "$_id", v: "$count" },
+                },
+              },
+            },
+            {
+              $addFields: {
+                counts: {
+                  $arrayToObject: {
+                    $concatArrays: [
+                      categories.map((c) => ({ k: c, v: 0 })),
+                      "$counts",
+                    ],
+                  },
+                },
+              },
+            },
+            {
+              $project: {
+                _id: 0,
+                counts: {
+                  $mergeObjects: categories
+                    .map((c) => ({ [c]: 0 }))
+                    .reduce((a, b) => Object.assign(a, b), {}),
+                },
+                merged: "$counts",
+              },
+            },
+            {
+              $replaceRoot: {
+                newRoot: {
+                  $mergeObjects: [
+                    "$merged",
+                    {
+                      Total: {
+                        $sum: categories.map((c) => `$merged.${c}`),
+                      },
+                    },
+                  ],
+                },
+              },
+            },
+          ],
+          monthly: [
+            { $match: { month: true } },
+            { $group: { _id: "$statusCategory", count: { $sum: 1 } } },
+            {
+              $group: {
+                _id: null,
+                counts: {
+                  $push: { k: "$_id", v: "$count" },
+                },
+              },
+            },
+            {
+              $addFields: {
+                counts: {
+                  $arrayToObject: {
+                    $concatArrays: [
+                      categories.map((c) => ({ k: c, v: 0 })),
+                      "$counts",
+                    ],
+                  },
+                },
+              },
+            },
+            {
+              $project: {
+                _id: 0,
+                counts: {
+                  $mergeObjects: categories
+                    .map((c) => ({ [c]: 0 }))
+                    .reduce((a, b) => Object.assign(a, b), {}),
+                },
+                merged: "$counts",
+              },
+            },
+            {
+              $replaceRoot: {
+                newRoot: {
+                  $mergeObjects: [
+                    "$merged",
+                    {
+                      Total: {
+                        $sum: categories.map((c) => `$merged.${c}`),
+                      },
+                    },
+                  ],
+                },
+              },
+            },
+          ],
+          yearly: [
+            { $match: { year: true } },
+            { $group: { _id: "$statusCategory", count: { $sum: 1 } } },
+            {
+              $group: {
+                _id: null,
+                counts: {
+                  $push: { k: "$_id", v: "$count" },
+                },
+              },
+            },
+            {
+              $addFields: {
+                counts: {
+                  $arrayToObject: {
+                    $concatArrays: [
+                      categories.map((c) => ({ k: c, v: 0 })),
+                      "$counts",
+                    ],
+                  },
+                },
+              },
+            },
+            {
+              $project: {
+                _id: 0,
+                counts: {
+                  $mergeObjects: categories
+                    .map((c) => ({ [c]: 0 }))
+                    .reduce((a, b) => Object.assign(a, b), {}),
+                },
+                merged: "$counts",
+              },
+            },
+            {
+              $replaceRoot: {
+                newRoot: {
+                  $mergeObjects: [
+                    "$merged",
+                    {
+                      Total: {
+                        $sum: categories.map((c) => `$merged.${c}`),
+                      },
+                    },
+                  ],
+                },
+              },
+            },
+          ],
+        },
+      },
+    ]);
+
+    const [results] = await Lead.aggregate(leadPipeline);
+
+    res.status(200).json({
+      yesterday: results.yesterday[0],
+      weekly: results.weekly[0],
+      monthly: results.monthly[0],
+      yearly: results.yearly[0],
+    });
+  } catch (err) {
+    console.log(err);
+    res.status(500).json("Internal server error");
+  }
+});
+
+router.get("/lead-project-wise", verifyToken, async (req, res) => {
+  const { startDate, endDate } = req.query;
+  const leadPipeline = [];
+
+  if (startDate || endDate) {
+    const start = dayjs(startDate).startOf("day").toDate();
+    const end = dayjs(endDate).endOf("day").toDate();
+    leadPipeline.push({
+      $match: {
+        createdAt: {
+          $gte: start,
+          $lte: end,
+        },
+      },
+    });
+  }
+
+  try {
+    if (supSubAdminArr.includes(req.user.role)) {
+    } else if (req.user.role === "sr_manager") {
+      const ids = await getTeamUsers(req.user);
+
+      leadPipeline.push({
+        $match: {
+          assign: { $in: ids },
+        },
+      });
+    } else {
+      const ids = await getTeamUsers(req.user);
+      leadPipeline.push(lowLevelLeadPipeline(req.user, ids));
+    }
+
+    leadPipeline.push(...[
+      {
+        $lookup: {
+          from: "projects",
+          localField: "projectId",
+          foreignField: "_id",
+          as: "project",
+        },
+      },
+      {
+        $unwind: "$project",
+      },
+      {
+        $group: {
+          _id: "$project.projectName",
+          count: { $sum: 1 },
+        },
+      },
+      {
+        $project: {
+          _id: 0,
+          projectName: "$_id",
+          count: 1,
+        },
+      },
+    ]);
+
+    const results = await Lead.aggregate(leadPipeline);
+    res.status(200).json({
+      leadCount: results,
+    });
+  } catch (err) {
+    console.log(err);
+    res.status(500).json("Internal server error");
+  }
+});
+
+router.get("/closing-lead-project-wise", verifyToken, async (req, res) => {
+  const { startDate, endDate } = req.query;
+  const leadPipeline = [];
+
+  if (startDate || endDate) {
+    const start = dayjs(startDate).startOf("day").toDate();
+    const end = dayjs(endDate).endOf("day").toDate();
+    leadPipeline.push({
+      $match: {
+        createdAt: {
+          $gte: start,
+          $lte: end,
+        },
+      },
+    });
+  }
+
+  try {
+    if (supSubAdminArr.includes(req.user.role)) {
+    } else if (req.user.role === "sr_manager") {
+      const ids = await getTeamUsers(req.user);
+
+      leadPipeline.push({
+        $match: {
+          assign: { $in: ids },
+        },
+      });
+    } else {
+      const ids = await getTeamUsers(req.user);
+      leadPipeline.push(lowLevelLeadPipeline(req.user, ids));
+    }
+
+    leadPipeline.push(...[
+      {
+        $match: {
+          status: "deal_booked",
+        },
+      },
+      {
+        $lookup: {
+          from: "projects",
+          localField: "projectId",
+          foreignField: "_id",
+          as: "project",
+        },
+      },
+      {
+        $unwind: "$project",
+      },
+      {
+        $group: {
+          _id: "$project.projectName",
+          count: { $sum: 1 },
+        },
+      },
+      {
+        $project: {
+          _id: 0,
+          projectName: "$_id",
+          count: 1,
+        },
+      },
+    ]);
+
+    const results = await Lead.aggregate(leadPipeline);
+    res.status(200).json({
+      leadCount: results,
+    });
+  } catch (err) {
+    console.log(err);
+    res.status(500).json("Internal server error");
   }
 });
 

@@ -24,6 +24,12 @@ const leadSchema = new mongoose.Schema(
     type: String,
     leadgenId: String,
     formId: String,
+    pageId: String,
+    isMetaConversionsAPICalled: {
+      type: mongoose.Schema.Types.Boolean,
+      required: false,
+      default: false
+    },
     projectId: mongoose.Schema.Types.ObjectId,
     callLogs: [
       {
