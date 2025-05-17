@@ -22,6 +22,8 @@ const getStartOf = (unit) => {
       return now.startOf("month").toDate();
     case "year":
       return now.startOf("year").toDate();
+    case "yesterday":
+      return now.subtract(1, "day").startOf("day").toDate();
     default:
       return now.toDate();
   }
@@ -248,8 +250,12 @@ router.get("/bookings", verifyToken, async (req, res) => {
   }
 });
 
+
+
+
 router.get("/lead-quality", verifyToken, async (req, res) => {
   const leadPipeline = [];
+  const yesterdayDate = getStartOf("yesterday");
   const startOfWeek = getStartOf("week");
   const startOfMonth = getStartOf("month");
   const startOfYear = getStartOf("year");
@@ -269,102 +275,12 @@ router.get("/lead-quality", verifyToken, async (req, res) => {
       leadPipeline.push(lowLevelLeadPipeline(req.user, ids));
     }
 
-    // leadPipeline.push([
-    //   {
-    //     $addFields: {
-    //       week: { $gte: ["$createdAt", startOfWeek] },
-    //       month: { $gte: ["$createdAt", startOfMonth] },
-    //       year: { $gte: ["$createdAt", startOfYear] },
-    //       statusCategory: {
-    //         $switch: {
-    //           branches: [
-    //             {
-    //               case: {
-    //                 $in: [
-    //                   "$status",
-    //                   [
-    //                     "active_cold",
-    //                     "active_hot",
-    //                     "meeting_scheduled",
-    //                     "followUp_required",
-    //                     "deal_booked",
-    //                   ],
-    //                 ],
-    //               },
-    //               then: "Qualified",
-    //             },
-    //             {
-    //               case: {
-    //                 $in: [
-    //                   "$status",
-    //                   [
-    //                     "wrong_details",
-    //                     "broker",
-    //                     "disqualified",
-    //                     "not_interested",
-    //                   ],
-    //                 ],
-    //               },
-    //               then: "Disqualified",
-    //             },
-    //             {
-    //               case: {
-    //                 $in: [
-    //                   "$status",
-    //                   [
-    //                     "assign",
-    //                     "claimed",
-    //                     "not_able_to_connect",
-    //                     "no_response",
-    //                     "nr_event",
-    //                   ],
-    //                 ],
-    //               },
-    //               then: "Pending",
-    //             },
-    //             {
-    //               case: {
-    //                 $in: [
-    //                   "$status",
-    //                   [
-    //                     "lost",
-    //                   ],
-    //                 ],
-    //               },
-    //               then: "Lost",
-    //             },
-    //           ],
-    //           default: null,
-    //         },
-    //       },
-    //     },
-    //   },
-    //   {
-    //     $match: { statusCategory: { $ne: null } }
-    //   },
-    //   {
-    //     $facet: {
-    //       weekly: [
-    //         { $match: { week: true } },
-    //         { $group: { _id: "$statusCategory", count: { $sum: 1 } } },
-    //       ],
-    //       monthly: [
-    //         { $match: { month: true } },
-    //         { $group: { _id: "$statusCategory", count: { $sum: 1 } } },
-    //       ],
-    //       yearly: [
-    //         { $match: { year: true } },
-    //         { $group: { _id: "$statusCategory", count: { $sum: 1 } } },
-    //       ],
-    //     },
-    //   },
-    // ]);
-
     const categories = ["Qualified", "Disqualified", "Pending", "Lost"];
 
     leadPipeline.push([
       {
         $addFields: {
+          yesterday: { $gte: ["$createdAt", yesterdayDate] },
           week: { $gte: ["$createdAt", startOfWeek] },
           month: { $gte: ["$createdAt", startOfMonth] },
           year: { $gte: ["$createdAt", startOfYear] },
@@ -432,6 +348,55 @@ router.get("/lead-quality", verifyToken, async (req, res) => {
       },
       {
         $facet: {
+          yesterday: [
+            { $match: { yesterday: true } },
+            { $group: { _id: "$statusCategory", count: { $sum: 1 } } },
+            {
+              $group: {
+                _id: null,
+                counts: {
+                  $push: { k: "$_id", v: "$count" },
+                },
+              },
+            },
+            {
+              $addFields: {
+                counts: {
+                  $arrayToObject: {
+                    $concatArrays: [
+                      categories.map((c) => ({ k: c, v: 0 })),
+                      "$counts",
+                    ],
+                  },
+                },
+              },
+            },
+            {
+              $project: {
+                _id: 0,
+                counts: {
+                  $mergeObjects: categories
+                    .map((c) => ({ [c]: 0 }))
+                    .reduce((a, b) => Object.assign(a, b), {}),
+                },
+                merged: "$counts",
+              },
+            },
+            {
+              $replaceRoot: {
+                newRoot: {
+                  $mergeObjects: [
+                    "$merged",
+                    {
+                      Total: {
+                        $sum: categories.map((c) => `$merged.${c}`),
+                      },
+                    },
+                  ],
+                },
+              },
+            },
+          ],
           weekly: [
             { $match: { week: true } },
             { $group: { _id: "$statusCategory", count: { $sum: 1 } } },
@@ -586,6 +551,7 @@ router.get("/lead-quality", verifyToken, async (req, res) => {
     const [results] = await Lead.aggregate(leadPipeline);
 
     res.status(200).json({
+      yesterday: results.yesterday[0],
       weekly: results.weekly[0],
       monthly: results.monthly[0],
       yearly: results.yearly[0],
@@ -628,7 +594,7 @@ router.get("/lead-project-wise", verifyToken, async (req, res) => {
       leadPipeline.push(lowLevelLeadPipeline(req.user, ids));
     }
 
-    leadPipeline.push([
+    leadPipeline.push(...[
       {
         $lookup: {
           from: "projects",
@@ -697,7 +663,7 @@ router.get("/closing-lead-project-wise", verifyToken, async (req, res) => {
       leadPipeline.push(lowLevelLeadPipeline(req.user, ids));
     }
 
-    leadPipeline.push([
+    leadPipeline.push(...[
       {
         $match: {
           status: "deal_booked",
