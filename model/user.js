@@ -17,6 +17,7 @@ const userSchema = new mongoose.Schema(
     salary: String,
     dateOfJoining: Date,
     DOB: Date,
+    exitDate: Date,
     notifications: [
       {
         message: { type: String },

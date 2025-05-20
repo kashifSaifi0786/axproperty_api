@@ -65,6 +65,14 @@ app.use("/api/hrms/att", hrmsAttRouter);
 app.use("/api/hrms/dashboard", hrmsDashboardRouter);
 app.use("/api", leadRouter);
 
+app.get("/health", (req, res) => {
+  res.status(200).json({
+    status: "ok",
+    message: "Server is healthy 🚀",
+    timestamp: new Date().toISOString(),
+  });
+});
+
 const server = app.listen(PORT, () => {
   console.log(`Server running on PORT:${PORT}`);
 });

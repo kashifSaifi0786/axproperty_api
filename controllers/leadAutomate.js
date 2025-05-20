@@ -373,38 +373,43 @@ const formatData = (arr) => {
 
 const getTikTokData = async (req, res) => {
   const source = "TikTok";
-  const notificationTitle = "Lead from Tik Tok";
+  const notificationTitle = "Lead from TikTok";
 
   try {
-    console.log("body", req.body);
-    // const data = JSON.parse(req.body || "{}");
-    const data = req.body;
+    console.log("Raw TikTok Webhook Body:", req.body);
 
-    console.log("TIk Tok Lead Capture: ", JSON.stringify(data, null, 2));
+    const { event, content, user_openid, client_key, create_time } = req.body;
 
-    for (const entry of data.entry) {
-      const leadId = entry.id;
-      const formId = entry.page_id;
+    if (event === "tiktok.ping") {
+      const parsedContent = JSON.parse(content || "{}");
+      console.log("TikTok Ping Event:", parsedContent);
 
-      // for (change of entry.changes) {
-      const formattedLead = formatData(entry.changes);
-      const clientName = formattedLead?.name || "N/A";
-      const clientEmail = formattedLead?.email || "N/A";
+      return res.status(200).json({
+        status: "ok",
+        message: "Ping received",
+        content: parsedContent,
+      });
+    }
 
-      // Fetch and parse the client's phone number
-      const mobile = formattedLead?.phone_number || "N/A";
+    if (event === "tiktok.lead") {
+      const parsedContent = JSON.parse(content || "{}");
+      console.log("TikTok Lead Content:", parsedContent);
+
+      const leadId = parsedContent?.lead_id || "N/A";
+      const formId = parsedContent?.form_id || "N/A";
+      const clientName = parsedContent?.name || "N/A";
+      const clientEmail = parsedContent?.email || "N/A";
+      const mobile = parsedContent?.phone_number || "N/A";
 
       const pn = parsePhoneNumber(mobile);
-
-      const countryCode = pn.countryCode;
-      const number = pn.number?.significant;
+      const countryCode = pn?.countryCode || "91";
+      const number = pn?.number?.significant || "0000000000";
 
       const clientMobile = `${countryCode}-${number}`;
       const whatsapp = `${config.whatsappPrefix}${countryCode}${number}`;
 
-      // Save lead data to MongoDB
       const data = {
-        formId: formId,
+        formId,
         leadgenId: leadId,
         type: "lead",
         clientName,
@@ -417,17 +422,16 @@ const getTikTokData = async (req, res) => {
       };
 
       const newLead = new Lead(data);
-
-      await leadDistribution(newLead, "Automatic Lead assigned by Tik Tok.");
+      await leadDistribution(newLead, "Automatic Lead assigned by TikTok.");
       await newLead.save();
 
       const message = `New Lead (${clientName}) assigned to you`;
+      console.log("lead assigned");
 
       const user = await User.findById(newLead.assign).select(
         "name email deviceId"
       );
 
-      //Notification
       const expo = new Expo();
       if (user.deviceId && Expo.isExpoPushToken(user.deviceId)) {
         expo.sendPushNotificationsAsync([
@@ -438,11 +442,17 @@ const getTikTokData = async (req, res) => {
           },
         ]);
       }
-      console.log("Lead added from tiktok", newLead);
-      // }
+
+      console.log("Lead successfully added from TikTok:", newLead);
+      return res.status(200).json({ status: "success", leadId });
     }
+
+    return res
+      .status(400)
+      .json({ status: "ignored", message: "Unsupported event type" });
   } catch (err) {
-    console.error("Tit Tok Lead Automation:", err);
+    console.error("Error in TikTok webhook handler:", err);
+    return res.status(500).json({ status: "error", message: err.message });
   }
 };
 
