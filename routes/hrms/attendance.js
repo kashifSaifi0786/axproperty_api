@@ -20,6 +20,7 @@ const utc = require("dayjs/plugin/utc");
 const timezone = require("dayjs/plugin/timezone");
 const { deductLeaves } = require("../../controllers/leave");
 const { leavePayTypes, leaveTypes } = require("../../utils/menuItems");
+const HrmsAdminSettings = require("../../model/hrms/hrmsAdminSettings");
 
 //timezone update
 dayjs.extend(utc);
@@ -283,6 +284,17 @@ router.post("/remotePunch", verifyToken, async (req, res) => {
       }
       // att.status =
       //   att.status === "halfDay" || time.hour() < 19 ? "halfDay" : "present";
+    }
+
+    // dynamically setting
+    let hrmsSettings = await HrmsAdminSettings.findOne();
+    if (hrmsSettings && hrmsSettings?.approveBasedAttendance) {
+      att.isApproved = !hrmsSettings?.approveBasedAttendance;
+    }
+
+    // check the status to update isApproved
+    if (att.status == "absent") {
+      att.isApproved = true;
     }
 
     await att.save();
