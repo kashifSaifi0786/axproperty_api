@@ -681,7 +681,7 @@ router.post("/statusUpdateById/:id", verifyToken, async (req, res) => {
     }
 
     await lead.save();
-    await sendMetaConversion(lead.toObject())
+    await sendMetaConversion(lead.toObject());
 
     if (team) {
       participents.push(team.srManager);
@@ -1050,16 +1050,30 @@ router.post("/updateCallLogById/:id", verifyToken, async (req, res) => {
   }
 });
 
-router.get("/getLeadById/:id", async (req, res) => {
+router.get("/getLeadById/:id", verifyToken, async (req, res) => {
   try {
     const lead = await Lead.findById(req.params.id)
       .populate(leadStatus.assign, "name role")
       .populate("team");
 
-    console.log(req.params);
     if (!lead) return res.status(404).json("Lead not found");
 
-    res.status(200).json(lead);
+    // Extract user ID from somewhere (e.g., logged-in user or query param)
+    const userId = req.user?._id; // Make sure to pass this in request
+
+    // Apply the same logic as aggregation $cond
+    const isAssignedToUser =
+      lead.status !== leadStatus.assign &&
+      lead.assign?._id?.toString() === userId;
+
+    const responseLead = {
+      ...lead.toObject(),
+      clientEmail: isAssignedToUser ? lead.clientEmail : null,
+      clientMobile: isAssignedToUser ? lead.clientMobile : null,
+      whatsapp: isAssignedToUser ? lead.whatsapp : null,
+    };
+
+    res.status(200).json(responseLead);
   } catch (err) {
     console.log(err);
     res.status(500).json("Internal server error");
