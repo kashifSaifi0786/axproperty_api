@@ -376,9 +376,7 @@ const getTikTokData = async (req, res) => {
   const notificationTitle = "Lead from TikTok";
 
   try {
-    console.log("Raw TikTok Webhook Body:", req.body);
-
-    const { event, content, user_openid, client_key, create_time } = req.body;
+    const { request_id, entry: leads, event } = req.body;
 
     if (event === "tiktok.ping") {
       const parsedContent = JSON.parse(content || "{}");
@@ -391,65 +389,78 @@ const getTikTokData = async (req, res) => {
       });
     }
 
-    if (event === "tiktok.lead") {
-      const parsedContent = JSON.parse(content || "{}");
-      console.log("TikTok Lead Content:", parsedContent);
+    if (leads.length > 0) {
+      for (const lead of leads) {
+        const {
+          changes: lead_data,
+          page_id,
+          page_name,
+          campaign_id,
+          campaign_name,
+          id,
+          lead_source,
+          create_time,
+        } = lead;
 
-      const leadId = parsedContent?.lead_id || "N/A";
-      const formId = parsedContent?.form_id || "N/A";
-      const clientName = parsedContent?.name || "N/A";
-      const clientEmail = parsedContent?.email || "N/A";
-      const mobile = parsedContent?.phone_number || "N/A";
+        if (lead_source == "INSTANT_FORM") {
+          // Convert lead_data (array of { field, value }) to key-value object
+          const leadFields = lead_data.reduce((acc, { field, value }) => {
+            acc[field] = value;
+            return acc;
+          }, {});
 
-      const pn = parsePhoneNumber(mobile);
-      const countryCode = pn?.countryCode || "91";
-      const number = pn?.number?.significant || "0000000000";
+          const leadId = id || "N/A";
+          const formId = page_id || "N/A";
+          const formName = page_name || "N/A";
+          const clientName = leadFields.name || "N/A";
+          const clientEmail = leadFields.email || "N/A";
+          const pn = parsePhoneNumber(leadFields.phone_number);
+          const countryCode = pn?.countryCode || "91";
+          const number = pn?.number?.significant || "0000000000";
+          const clientMobile = `${countryCode}-${number}`;
+          const whatsapp = `${config.whatsappPrefix}${countryCode}${number}`;
 
-      const clientMobile = `${countryCode}-${number}`;
-      const whatsapp = `${config.whatsappPrefix}${countryCode}${number}`;
+          const data = {
+            formId,
+            name: formName,
+            leadgenId: leadId,
+            type: "lead",
+            clientName,
+            clientEmail,
+            clientMobile,
+            whatsapp,
+            source,
+            isSocial: true,
+            status: leadStatus.assign,
+          };
 
-      const data = {
-        formId,
-        leadgenId: leadId,
-        type: "lead",
-        clientName,
-        clientEmail,
-        clientMobile,
-        whatsapp,
-        source,
-        isSocial: true,
-        status: leadStatus.assign,
-      };
+          const newLead = new Lead(data);
+          await leadDistribution(newLead, "Automatic Lead assigned by TikTok.");
+          await newLead.save();
 
-      const newLead = new Lead(data);
-      await leadDistribution(newLead, "Automatic Lead assigned by TikTok.");
-      await newLead.save();
+          const message = `New Lead (${clientName}) assigned to you`;
 
-      const message = `New Lead (${clientName}) assigned to you`;
-      console.log("lead assigned");
+          const user = await User.findById(newLead.assign).select(
+            "name email deviceId"
+          );
 
-      const user = await User.findById(newLead.assign).select(
-        "name email deviceId"
-      );
-
-      const expo = new Expo();
-      if (user.deviceId && Expo.isExpoPushToken(user.deviceId)) {
-        expo.sendPushNotificationsAsync([
-          {
-            to: user.deviceId,
-            title: notificationTitle,
-            body: message,
-          },
-        ]);
+          const expo = new Expo();
+          if (user && user?.deviceId && Expo.isExpoPushToken(user?.deviceId)) {
+            expo.sendPushNotificationsAsync([
+              {
+                to: user.deviceId,
+                title: notificationTitle,
+                body: message,
+              },
+            ]);
+          }
+        }
       }
-
-      console.log("Lead successfully added from TikTok:", newLead);
-      return res.status(200).json({ status: "success", leadId });
     }
 
     return res
-      .status(400)
-      .json({ status: "ignored", message: "Unsupported event type" });
+      .status(200)
+      .json({ status: "success", message: "lead added successfully" });
   } catch (err) {
     console.error("Error in TikTok webhook handler:", err);
     return res.status(500).json({ status: "error", message: err.message });
