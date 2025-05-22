@@ -1067,7 +1067,7 @@ router.get("/getLeadById/:id", verifyToken, async (req, res) => {
 
     // Apply the same logic as aggregation $cond
     const isAssignedToUser =
-      supSubAdminArr(req.user.role) ||
+      supSubAdminArr.includes(req.user.role) ||
       (lead.status !== leadStatus.assign &&
         lead.assign?._id?.toString() === userId);
 
