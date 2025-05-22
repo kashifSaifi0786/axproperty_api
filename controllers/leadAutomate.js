@@ -239,6 +239,7 @@ const postWebhook = async (req, res) => {
             if (change.field === "leadgen") {
               const leadId = change.value.leadgen_id;
               const formId = change.value.form_id;
+              const pageId = change.value?.page_id || '';
               // const leadgenId = change.value.leadgen_id;
 
               console.log(
@@ -293,6 +294,7 @@ const postWebhook = async (req, res) => {
 
                 // Save lead data to MongoDB
                 const data = {
+                  pageId,
                   formId: formId,
                   leadgenId: leadId,
                   type: "lead",
@@ -303,6 +305,7 @@ const postWebhook = async (req, res) => {
                   whatsapp,
                   source,
                   status: leadStatus.assign,
+                  isSocial: true,
                 };
 
                 const newLead = new Lead(data);
@@ -370,80 +373,182 @@ const formatData = (arr) => {
 
 const getTikTokData = async (req, res) => {
   const source = "TikTok";
-  const notificationTitle = "Lead from Tik Tok";
+  const notificationTitle = "Lead from TikTok";
 
   try {
-    console.log("body", req.body);
-    // const data = JSON.parse(req.body || "{}");
-    const data = req.body;
+    const { request_id, entry: leads, event } = req.body;
 
-    console.log("TIk Tok Lead Capture: ", JSON.stringify(data, null, 2));
+    if (event === "tiktok.ping") {
+      const parsedContent = JSON.parse(content || "{}");
+      console.log("TikTok Ping Event:", parsedContent);
 
-    for (const entry of data.entry) {
-      const leadId = entry.id;
-      const formId = entry.page_id;
-
-      // for (change of entry.changes) {
-      const formattedLead = formatData(entry.changes);
-      const clientName = formattedLead?.name || "N/A";
-      const clientEmail = formattedLead?.email || "N/A";
-
-      // Fetch and parse the client's phone number
-      const mobile = formattedLead?.phone_number || "N/A";
-
-      const pn = parsePhoneNumber(mobile);
-
-      const countryCode = pn.countryCode;
-      const number = pn.number?.significant;
-
-      const clientMobile = `${countryCode}-${number}`;
-      const whatsapp = `${config.whatsappPrefix}${countryCode}${number}`;
-
-      // Save lead data to MongoDB
-      const data = {
-        formId: formId,
-        leadgenId: leadId,
-        type: "lead",
-        clientName,
-        clientEmail,
-        clientMobile,
-        whatsapp,
-        source,
-        status: leadStatus.assign,
-      };
-
-      const newLead = new Lead(data);
-
-      await leadDistribution(newLead, "Automatic Lead assigned by Tik Tok.");
-      await newLead.save();
-
-      const message = `New Lead (${clientName}) assigned to you`;
-
-      const user = await User.findById(newLead.assign).select(
-        "name email deviceId"
-      );
-
-      //Notification
-      const expo = new Expo();
-      if (user.deviceId && Expo.isExpoPushToken(user.deviceId)) {
-        expo.sendPushNotificationsAsync([
-          {
-            to: user.deviceId,
-            title: notificationTitle,
-            body: message,
-          },
-        ]);
-      }
-      console.log("Lead added from tiktok", newLead);
-      // }
+      return res.status(200).json({
+        status: "ok",
+        message: "Ping received",
+        content: parsedContent,
+      });
     }
+
+    if (leads.length > 0) {
+      for (const lead of leads) {
+        const {
+          changes: lead_data,
+          page_id,
+          page_name,
+          campaign_id,
+          campaign_name,
+          id,
+          lead_source,
+          create_time,
+        } = lead;
+
+        if (lead_source == "INSTANT_FORM") {
+          // Convert lead_data (array of { field, value }) to key-value object
+          const leadFields = lead_data.reduce((acc, { field, value }) => {
+            acc[field] = value;
+            return acc;
+          }, {});
+
+          const leadId = id || "N/A";
+          const formId = page_id || "N/A";
+          const formName = page_name || "N/A";
+          const clientName = leadFields.name || "N/A";
+          const clientEmail = leadFields.email || "N/A";
+          const pn = parsePhoneNumber(leadFields.phone_number);
+          const countryCode = pn?.countryCode || "91";
+          const number = pn?.number?.significant || "0000000000";
+          const clientMobile = `${countryCode}-${number}`;
+          const whatsapp = `${config.whatsappPrefix}${countryCode}${number}`;
+
+          const data = {
+            formId,
+            name: formName,
+            leadgenId: leadId,
+            type: "lead",
+            clientName,
+            clientEmail,
+            clientMobile,
+            whatsapp,
+            source,
+            isSocial: true,
+            status: leadStatus.assign,
+          };
+
+          const newLead = new Lead(data);
+          await leadDistribution(newLead, "Automatic Lead assigned by TikTok.");
+          await newLead.save();
+
+          const message = `New Lead (${clientName}) assigned to you`;
+
+          const user = await User.findById(newLead.assign).select(
+            "name email deviceId"
+          );
+
+          const expo = new Expo();
+          if (user && user?.deviceId && Expo.isExpoPushToken(user?.deviceId)) {
+            expo.sendPushNotificationsAsync([
+              {
+                to: user.deviceId,
+                title: notificationTitle,
+                body: message,
+              },
+            ]);
+          }
+        }
+      }
+    }
+
+    return res
+      .status(200)
+      .json({ status: "success", message: "lead added successfully" });
   } catch (err) {
-    console.error("Tit Tok Lead Automation:", err);
+    console.error("Error in TikTok webhook handler:", err);
+    return res.status(500).json({ status: "error", message: err.message });
   }
 };
+
+
+
+
+
+
+
+// ------------------ Meta Conversions API ------------------------
+const crypto = require('crypto');
+const lead = require("../model/lead");
+
+function hashSHA256(value) {
+  return crypto.createHash('sha256').update(value).digest('hex');
+}
+
+function getAllNumbers(str) {
+  return str.match(/-?\d+(\.\d+)?/g)?.map(Number).join("");
+}
+
+const sendMetaConversion = async (leadData) => {
+  const phoneNumber = getAllNumbers(leadData?.clientMobile)
+  const leadStatus = {
+    "active_hot": "Qualified",
+    "meeting_scheduled": "Qualified",
+    "deal_booked": "Converted",
+    "wrong_details": "Not qualified",
+    "disqualified": "Not qualified",
+    "not_interested": "Not qualified",
+    "broker": "Not qualified",
+  };
+
+  const sources = ["meta", "facebook", "instagram", "whatsapp", "tiktok"]
+  if ( !leadStatus.hasOwnProperty(leadData?.status) || 
+  !sources.includes(String(leadData?.source || '').toLowerCase()) ||
+leadData?.isMetaConversionsAPICalled) {
+    return;
+  }
+  const eventTime = Math.floor(new Date() / 1000)
+
+  const payload = {
+    data: [{
+      event_name: "Lead",
+      event_time: eventTime,
+      event_id: `lead_${leadData._id}_${leadData?.leadgenId ?? eventTime}`,
+      action_source: "system_generated",
+      user_data: {
+        em: leadData?.clientEmail ? hashSHA256(leadData.clientEmail.toLowerCase()) : undefined,
+        ph: phoneNumber ? hashSHA256(phoneNumber) : undefined,
+        lead_id: leadData?.leadgenId ? leadData.leadgenId : undefined,
+        // lead_id: "1429004645218132",  // for testing
+        page_id: leadData?.pageId ? leadData.pageId : undefined,
+        external_id: leadData._id,
+      },
+      custom_data: {
+        event_source: "crm",
+        lead_event_source: leadData?.source,
+        form_id: leadData?.formId ? leadData.formId : undefined,
+        lead_status: leadStatus?.[leadData.status],
+      }
+    }],
+    access_token: "EAAHKGrkJu3QBO4M3V4QtxZATAJkRa0Oz8ZCRhixtP7boaREd5cn3nY3yyBWnbbnaxFGeW0Ev1MRwjg797ZBvQZCZAGVriURle63XM9lB3ruBrz7tvorKiWCAjHndfJFXIc7moaOWfFZBg9vZAO8FoYJjWMhZCwHHAsjRJ4XxydIfWrbl6X1XPFuI7QPkaWlasFAkWAZDZD"
+  };
+
+  try {
+    const response = await axios.post(
+      `https://graph.facebook.com/v22.0/500781749465576/events`,
+      payload
+    );
+    console.log("sendMetaConversion: ", JSON.stringify(response.data));
+    await Lead.findByIdAndUpdate(leadData._id, {isMetaConversionsAPICalled: true}, {new: true})
+  } catch (error) {
+    console.error('Meta Conversion API Error:', error.response.data);
+  }
+}
+
+
+
+
+
 
 module.exports = {
   getWebhook,
   postWebhook,
   getTikTokData,
+  sendMetaConversion,
 };

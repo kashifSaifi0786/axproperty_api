@@ -3,6 +3,8 @@ const leadTypeObj = { lead: "Lead", calling_data: "Calling Data" };
 const statusObj = {
   new: "New",
   assign: "Assigned",
+  climed: "Claimed",
+  lost: "Lost",
   contacted: "Contacted",
   no_response: "No Response",
   active_cold: "Active Cold",
@@ -22,6 +24,8 @@ const statusObj = {
 const leadStatus = {
   new: "new",
   assign: "assign",
+  cliamed: "claimed",
+  lost: "lost",
   contacted: "contacted",
   no_response: "no_response",
   active_cold: "active_cold",
