@@ -42,7 +42,11 @@ const {
   uploadReceivedStatus,
 } = require("../controllers/invoiceController");
 
-const { leadProjectQuery, lowLevelLeadPipeline } = require("../utils/common");
+const {
+  leadProjectQuery,
+  lowLevelLeadPipeline,
+  supSubAdminArr,
+} = require("../utils/common");
 const { paginationKeys, dayjs, formatDate } = require("../utils/commonMethod");
 const {
   leadStatus,
@@ -1063,8 +1067,9 @@ router.get("/getLeadById/:id", verifyToken, async (req, res) => {
 
     // Apply the same logic as aggregation $cond
     const isAssignedToUser =
-      lead.status !== leadStatus.assign &&
-      lead.assign?._id?.toString() === userId;
+      supSubAdminArr(req.user.role) ||
+      (lead.status !== leadStatus.assign &&
+        lead.assign?._id?.toString() === userId);
 
     const responseLead = {
       ...lead.toObject(),
