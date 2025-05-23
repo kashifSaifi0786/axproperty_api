@@ -175,27 +175,75 @@ router.get("/", verifyToken, async (req, res) => {
   const status = req.query.status || "";
   const projectId = req.query.projectId || "";
   const individual = req.query.individual;
-  const { srManager, manager, assistantManager, teamLead, agent } = req.query;
+  const {
+    srManager,
+    manager,
+    assistantManager,
+    teamLead,
+    agent,
+    exclude = "{}",
+  } = req.query;
   const page = parseInt(req.query.page) || 1;
   const limit = parseInt(req.query.limit) || 10;
   const skipType = req.query.skipType || false;
   const pagination = Boolean(req.query.pagination) || true;
   const downloadExcel = req.query.downloadExcel || false;
   // stoing id
-  const id = agent || teamLead || assistantManager || manager || srManager;
+  const id = srManager || manager || assistantManager || teamLead || agent;
+
+  const excludeMembers = JSON.parse(decodeURIComponent(exclude));
+  let excludeIds = [];
+
+  if (excludeMembers?.srManager && srManager) {
+    excludeIds.push(srManager);
+  }
+  if (excludeMembers?.manager && manager) {
+    excludeIds.push(manager);
+  }
+  if (excludeMembers?.assistantManager && assistantManager) {
+    excludeIds.push(assistantManager);
+  }
+  if (excludeMembers?.teamLead && teamLead) {
+    excludeIds.push(teamLead);
+  }
+  if (excludeMembers?.agent && agent) {
+    excludeIds.push(agent);
+  }
+
+  const excludeSet = new Set(excludeIds.map(String));
+  const filterAndConvertIds = (ids, excludeSet) => {
+  return ids
+    .filter(id => !excludeSet.has(id.toString()))
+    .map(id => new mongoose.Types.ObjectId(id));
+  };
+
+  // if (excludeIds.length > 0) {
+  //   pipeline.push({
+  //     $match: {
+  //       assign: { $nin: excludeIds.map(id => new mongoose.Types.ObjectId(id)) },
+  //     },
+  //   });
+  // }
 
   //store role according to id
-  const role = agent
-    ? "agent"
-    : teamLead
-    ? "team_lead"
-    : assistantManager
-    ? "assistant_manager"
+  const role = srManager
+    ? "sr_manager"
     : manager
     ? "manager"
-    : srManager
-    ? "sr_manager"
+    : assistantManager
+    ? "assistant_manager"
+    : teamLead
+    ? "team_lead"
+    : agent
+    ? "agent"
     : null;
+
+  const isExcluded = role === "sr_manager" && excludeMembers?.srManager ? true :
+  role === "manager" && excludeMembers?.manager ? true :
+  role === "assistant_manager" && excludeMembers?.assistantManager ? true :
+  role === "team_lead" && excludeMembers?.teamLead ? true :
+  role === "agent" && excludeMembers?.agent ? true :
+  false
 
   try {
     //filter by type
@@ -239,25 +287,39 @@ router.get("/", verifyToken, async (req, res) => {
       });
     }
 
+    // user
     if (req.user.role === "sup_admin" || req.user.role === "sub_admin") {
-      if (id) {
+      if (id && !isExcluded) {
         ids = await getTeamUsers({
           role,
           _id: id,
         });
 
-        pipeline.push({
-          $match: {
-            assign: { $in: ids },
-          },
-        });
-      }
+        const filtered = filterAndConvertIds(ids, excludeSet); // no need but not an issue at all
 
+        if (filtered.length > 0) {
+          pipeline.push({
+            $match: {
+              assign: { $in: filtered },
+            },
+          });
+        } else {
+          // prevent all results if none should be included
+          pipeline.push({ $match: { assign: { $in: [] } } });
+        }
+
+        // pipeline.push({
+        //   $match: {
+        //     assign: { $in: ids },
+        //   },
+        // });
+      }
       pipeline.push(...commonGetLeadQuery);
     } else if (req.user.role === "sr_manager") {
+      // sr manager
       //get my leads
       if (individual === "true") {
-        console.log("individual");
+        // console.log("individual");
         pipeline.push({
           $match: {
             assign: new mongoose.Types.ObjectId(req.user._id),
@@ -266,8 +328,6 @@ router.get("/", verifyToken, async (req, res) => {
       }
       // get leads of team of selected user.
       else if (id) {
-        console.log("id");
-        console.log(id);
         //check the selected user is in my team.
         let check = await checkInTeam(req.user, id);
         let ids = [];
@@ -280,11 +340,23 @@ router.get("/", verifyToken, async (req, res) => {
           });
         }
 
-        pipeline.push({
-          $match: {
-            assign: { $in: ids },
-          },
-        });
+        const filtered = filterAndConvertIds(ids, excludeSet);
+        if (filtered.length > 0) {
+          pipeline.push({
+            $match: {
+              assign: { $in: filtered },
+            },
+          });
+        } else {
+          // prevent all results if none should be included
+          pipeline.push({ $match: { assign: { $in: [] } } });
+        }
+
+        // pipeline.push({
+        //   $match: {
+        //     assign: { $in: ids },
+        //   },
+        // });
       } else {
         //get my team members ids
         const users = await getTeamUsers(req.user);
@@ -340,11 +412,24 @@ router.get("/", verifyToken, async (req, res) => {
           });
         }
 
-        pipeline.push({
-          $match: {
-            $and: [{ self: false }, { assign: { $in: ids } }],
-          },
-        });
+        const filtered = filterAndConvertIds(ids, excludeSet);
+
+  if (filtered.length > 0) {
+    pipeline.push({
+      $match: {
+        $and: [{ self: false }, { assign: { $in: filtered } }],
+      },
+    });
+  } else {
+    // prevent all results if none should be included
+    pipeline.push({ $match: { $and: [{ self: false }, { assign: { $in: [] } }] } });
+  }
+
+        // pipeline.push({
+        //   $match: {
+        //     $and: [{ self: false }, { assign: { $in: ids } }],
+        //   },
+        // });
       } else {
         //get my team members ids
         const users = await getTeamUsers(req.user);
@@ -360,7 +445,6 @@ router.get("/", verifyToken, async (req, res) => {
           },
         });
       }
-
       pipeline.push(...commonGetLeadQuery);
       pipeline.push(leadProjectQuery(req.user._id));
     }
@@ -428,7 +512,7 @@ router.delete("/:id", isSupAndSubAdmin, async (req, res) => {
 });
 
 router.put("/leadAssignById", verifyToken, async (req, res) => {
-  console.log("jdfskjfdsjfj", req.body);
+  // console.log("jdfskjfdsjfj", req.body);
   const { assign, leads } = req.body;
   const connection = socket.connection();
   const participents = [];
@@ -611,6 +695,144 @@ router.put("/leadUpdateById/:id", isSupAndSubAdmin, async (req, res) => {
   }
 });
 
+router.post("/bulkStatusUpdateById", verifyToken, async (req, res) => {
+  const connection = socket.connection();
+  const participents = new Set();
+  let { _ids = [], status, comments, followUpTime } = req.body;
+  const leadResults = [];
+
+  const updateLeadStatus = async (leadId) => {
+    try {
+      const lead = await Lead.findById(leadId);
+      if (!lead) {
+        leadResults.push({
+          _id: leadId,
+          clientName: "N/A",
+          message: "Lead not found",
+          success: false,
+        });
+        return;
+      }
+
+      if (
+        req.user.role !== "sup_admin" &&
+        req.user._id !== lead.assign.toString()
+      ) {
+        // return res.status(403).json("You are not allowed to do that");
+        leadResults.push({
+          _id: leadId,
+          clientName: lead?.clientName,
+          message: "You are not allowed to change status of this lead",
+          success: false,
+        });
+        return;
+      }
+
+      const team = await Team.findOne({
+        $or: [
+          { srManager: lead.assign },
+          { manager: lead.assign },
+          { assistantManager: lead.assign },
+          { teamLead: lead.assign },
+          {
+            agents: {
+              $in: [lead.assign],
+            },
+          },
+        ],
+      });
+
+      if (status && status !== lead.status) {
+        let from = lead.status;
+        let to = status;
+        let date = dayjs(followUpTime);
+
+        lead.statusHistory = [
+          ...lead.statusHistory,
+          { from, to, userId: req.user._id },
+        ];
+        lead.status = to;
+        lead.statusChangedAt = dayjs().toDate();
+
+        if (lead.status === "followUp_required") {
+          schedule.scheduleJob(date, async function () {
+            const expo = new Expo();
+            const user = await User.findById(lead.assign);
+            if (user && user.deviceId && Expo.isExpoPushToken(user.deviceId)) {
+              // console.log("run");
+              expo.sendPushNotificationsAsync([
+                {
+                  to: user.deviceId,
+                  title: "leads",
+                  body: `Follow Up Notification for ${lead.name}`,
+                },
+              ]);
+            }
+          });
+        }
+      }
+      lead.statusInfo = req.body.statusInfo;
+
+      if (comments && lead.comments !== comments) {
+        let commentFrom = lead.comments;
+
+        lead.statusHistory = [
+          ...lead.statusHistory,
+          { commentFrom, commentTo: comments, userId: req.user._id },
+        ];
+        lead.comments = comments;
+      }
+
+      await lead.save();
+      await sendMetaConversion(lead.toObject());
+
+      if (team) {
+        participents.add(team.srManager);
+        participents.add(team.manager);
+        participents.add(team.assistantManager);
+        participents.add(team.teamLead);
+      }
+
+      // console.log(lead.assign);
+      if (lead.assign !== req.user._id) {
+        participents.add(lead.assign);
+      }
+
+      leadResults.push({
+        _id: leadId,
+        clientName: lead?.clientName,
+        success: true,
+        message: "Lead status updated successfully",
+      });
+    } catch (err) {
+      console.log(err);
+      // res.status(500).json("Internal server error");
+      leadResults.push({
+        _id: leadId,
+        clientName: "N/A",
+        success: false,
+        message: "Internal server error",
+      });
+      return;
+    }
+  };
+
+  const tasks = _ids.map((leadId) => updateLeadStatus(leadId));
+  await Promise.all(tasks);
+
+  if (connection) {
+    connection.emit("Update Lead", {
+      type: "Lead",
+      participents,
+      actionBy: req.user._id,
+    });
+  }
+  res.status(200).json({
+    message: "Bulk update processed",
+    leadResults,
+  });
+});
+
 router.post("/statusUpdateById/:id", verifyToken, async (req, res) => {
   const connection = socket.connection();
   const participents = [];
@@ -681,7 +903,7 @@ router.post("/statusUpdateById/:id", verifyToken, async (req, res) => {
     }
 
     await lead.save();
-    await sendMetaConversion(lead.toObject())
+    await sendMetaConversion(lead.toObject());
 
     if (team) {
       participents.push(team.srManager);
