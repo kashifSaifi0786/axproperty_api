@@ -9,7 +9,7 @@ const {
 router.get("/", verifyToken, getHrmsAdminSettings);
 
 // approve attendance toggle
-router.post(
+router.patch(
   "/set-approve-attendance",
   isSupAndSubAdmin,
   toggleHrmsAdminSettings
