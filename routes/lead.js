@@ -169,7 +169,9 @@ router.post("/", verifyToken, async (req, res) => {
 router.get("/", verifyToken, async (req, res) => {
   const pipeline = [
     {
-      $or: [{ isPooled: false }, { isPooled: { $exists: false } }],
+      $match: {
+        $or: [{ isPooled: false }, { isPooled: { $exists: false } }],
+      },
     },
   ];
   const startDate = req.query.startDate;
