@@ -167,7 +167,11 @@ router.post("/", verifyToken, async (req, res) => {
 });
 
 router.get("/", verifyToken, async (req, res) => {
-  const pipeline = [];
+  const pipeline = [
+    {
+      $or: [{ isPooled: false }, { isPooled: { $exists: false } }],
+    },
+  ];
   const startDate = req.query.startDate;
   const endDate = req.query.endDate;
   const search = req.query.search || "";
@@ -212,9 +216,9 @@ router.get("/", verifyToken, async (req, res) => {
 
   const excludeSet = new Set(excludeIds.map(String));
   const filterAndConvertIds = (ids, excludeSet) => {
-  return ids
-    .filter(id => !excludeSet.has(id.toString()))
-    .map(id => new mongoose.Types.ObjectId(id));
+    return ids
+      .filter((id) => !excludeSet.has(id.toString()))
+      .map((id) => new mongoose.Types.ObjectId(id));
   };
 
   // if (excludeIds.length > 0) {
@@ -238,12 +242,18 @@ router.get("/", verifyToken, async (req, res) => {
     ? "agent"
     : null;
 
-  const isExcluded = role === "sr_manager" && excludeMembers?.srManager ? true :
-  role === "manager" && excludeMembers?.manager ? true :
-  role === "assistant_manager" && excludeMembers?.assistantManager ? true :
-  role === "team_lead" && excludeMembers?.teamLead ? true :
-  role === "agent" && excludeMembers?.agent ? true :
-  false
+  const isExcluded =
+    role === "sr_manager" && excludeMembers?.srManager
+      ? true
+      : role === "manager" && excludeMembers?.manager
+      ? true
+      : role === "assistant_manager" && excludeMembers?.assistantManager
+      ? true
+      : role === "team_lead" && excludeMembers?.teamLead
+      ? true
+      : role === "agent" && excludeMembers?.agent
+      ? true
+      : false;
 
   try {
     //filter by type
@@ -414,16 +424,18 @@ router.get("/", verifyToken, async (req, res) => {
 
         const filtered = filterAndConvertIds(ids, excludeSet);
 
-  if (filtered.length > 0) {
-    pipeline.push({
-      $match: {
-        $and: [{ self: false }, { assign: { $in: filtered } }],
-      },
-    });
-  } else {
-    // prevent all results if none should be included
-    pipeline.push({ $match: { $and: [{ self: false }, { assign: { $in: [] } }] } });
-  }
+        if (filtered.length > 0) {
+          pipeline.push({
+            $match: {
+              $and: [{ self: false }, { assign: { $in: filtered } }],
+            },
+          });
+        } else {
+          // prevent all results if none should be included
+          pipeline.push({
+            $match: { $and: [{ self: false }, { assign: { $in: [] } }] },
+          });
+        }
 
         // pipeline.push({
         //   $match: {
