@@ -293,7 +293,7 @@ router.post("/remotePunch", verifyToken, async (req, res) => {
     }
 
     // check the status to update isApproved
-    if (att.status == "absent") {
+    if (att.status == "absent" || !att.punchedIn) {
       att.isApproved = true;
     }
 
