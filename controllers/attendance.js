@@ -263,6 +263,7 @@ const updateAttData = async () => {
                   role: us.role,
                   email: us.email,
                   mobile: us.mobile,
+                  isApproved: true,
                 });
                 await att.save();
               }
@@ -276,6 +277,7 @@ const updateAttData = async () => {
                   role: us.role,
                   email: us.email,
                   mobile: us.mobile,
+                  isApproved: true,
                 });
               }
 
@@ -341,9 +343,12 @@ const updateAttData = async () => {
               att.status = "absent";
             }
 
+            // by default attendance is Approved for biometric attendance
+            att.isApproved = true;
+
             await att.save();
           } else {
-            let updateStatus = "fullDay";
+            let updateStatus = "leave";
 
             if (leave.leaveType === "halfDay") {
               updateStatus = "halfDay";
@@ -366,6 +371,7 @@ const updateAttData = async () => {
                 role: us.role,
                 email: us.email,
                 mobile: us.mobile,
+                isApproved: true,
               });
 
               await newAtt.save();
