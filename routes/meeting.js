@@ -17,6 +17,7 @@ const {
   findCommonIds,
   formatDate,
   formatTime,
+  escapeRegExp,
 } = require("../utils/commonMethod");
 const mongoose = require("mongoose");
 const ObjectId = mongoose.Types.ObjectId;
@@ -420,7 +421,8 @@ router.get("/", verifyToken, async (req, res) => {
 
     //search filter
     if (search) {
-      const regex = { $regex: search, $options: "i" };
+      // const regex = { $regex: search, $options: "i" };
+      const regex = new RegExp(escapeRegExp(String(search)), "i");
 
       pipeline.push({
         $match: {
@@ -428,13 +430,19 @@ router.get("/", verifyToken, async (req, res) => {
             { "lead.name": regex },
             { "lead.clientName": regex },
             { "lead.clientEmail": regex },
+            { "lead.clientMobile": regex },
+            { "lead.source": regex },
+            { "lead.projectId": regex },
 
             { "createdBy.name": regex },
-            { "lead.clientMobile": regex },
             { clientCountry: regex },
             { clientCity: regex },
             { clientAddress: regex },
             { productPitch: regex },
+            { "meetings.location": regex },
+            { "meetings.remarks": regex },
+            { "meetings.status": regex },
+            { "meetings.conductMeetingAddress": regex },
             // Add other fields you want to search in here
           ],
         },
