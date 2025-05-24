@@ -56,19 +56,21 @@ const leadPoolList = async (req, res) => {
   const page = parseInt(req.query.page) || 1;
   const limit = parseInt(req.query.limit) || 10;
   const search = req.query.search;
-  const type = "lead";
-  const pipeline = [];
-  const leadPoolStatuses = [
-    leadStatus.assign,
-    leadStatus.new,
-    leadStatus.no_response,
-    leadStatus.not_able_to_connect,
-  ];
+  // const type = "lead";
+  const pipeline = [{
+    $match: { isPooled: true },
+  }];
+  // const leadPoolStatuses = [
+  //   leadStatus.assign,
+  //   leadStatus.new,
+  //   leadStatus.no_response,
+  //   leadStatus.not_able_to_connect,
+  // ];
 
-  const leadPoolStartDate = dayjs.tz("2024-12-01");
-  const self = false;
+  // const leadPoolStartDate = dayjs.tz("2024-12-01");
+  // const self = false;
 
-  const changedTimePeriod = dayjs().subtract(3, "day");
+  // const changedTimePeriod = dayjs().subtract(3, "day");
   try {
     if (![...supSubAdminArr, userRoles.sr_manager].includes(req.user.role)) {
       const members = await getUsersForLeadPool(req.user._id);
@@ -94,28 +96,28 @@ const leadPoolList = async (req, res) => {
       });
     }
 
-    pipeline.push({
-      $match: {
-        status: {
-          $in: leadPoolStatuses,
-        },
+    // pipeline.push({
+    //   $match: {
+    //     status: {
+    //       $in: leadPoolStatuses,
+    //     },
 
-        self,
-        type,
-        // $or: [{ leadgenId: { $exists: true } }, { isSocial: true }],
-      },
-    });
+    //     self,
+    //     type,
+    //     // $or: [{ leadgenId: { $exists: true } }, { isSocial: true }],
+    //   },
+    // });
 
-    pipeline.push({
-      $match: {
-        updatedAt: {
-          $lt: changedTimePeriod.toDate(),
-        },
-        createdAt: {
-          $gte: leadPoolStartDate.toDate(),
-        },
-      },
-    });
+    // pipeline.push({
+    //   $match: {
+    //     updatedAt: {
+    //       $lt: changedTimePeriod.toDate(),
+    //     },
+    //     createdAt: {
+    //       $gte: leadPoolStartDate.toDate(),
+    //     },
+    //   },
+    // });
 
     if (search) {
       const regex = { $regex: search, $options: "i" };
@@ -179,11 +181,11 @@ const claimLead = async (req, res) => {
 
     if (!user) return res.status(404).json({ message: "User not found" });
 
-    const changedTimePeriod = dayjs().subtract(3, "day");
-    const lastUpdatedAt = dayjs(lead.updatedAt);
+    // const changedTimePeriod = dayjs().subtract(3, "day");
+    // const lastUpdatedAt = dayjs(lead.updatedAt);
 
-    if (lastUpdatedAt.isAfter(changedTimePeriod))
-      return res.status(403).json("You are not allowed to claim this lead.");
+    // if (lastUpdatedAt.isAfter(changedTimePeriod))
+    //   return res.status(403).json("You are not allowed to claim this lead.");
 
     if (user.dailyClaim >= dailyLimit)
       return res.status(403).json("Your claim limit of 2 leads exceeds.");
@@ -197,6 +199,8 @@ const claimLead = async (req, res) => {
       userId: user._id,
       additional: message,
     });
+
+    lead.isPooled = false;
 
     const result = await lead.save();
     await user.save();

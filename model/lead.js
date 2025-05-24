@@ -74,6 +74,10 @@ const leadSchema = new mongoose.Schema(
         createdAt: { type: Date, default: Date.now },
       },
     ],
+    isPooled: {
+      type: mongoose.Schema.Types.Boolean,
+      required: false
+    },
   },
   { timestamps: true }
 );
