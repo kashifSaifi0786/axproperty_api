@@ -4,7 +4,7 @@ const {
   getAllProjectMemberIdsForUser,
   getAllProjectMemberIdsForSrManager,
 } = require("./project");
-const { dayjs, paginationKeys } = require("../utils/commonMethod");
+const { dayjs, paginationKeys, escapeRegExp } = require("../utils/commonMethod");
 const { commonGetLeadQuery } = require("../utils/commonQueries");
 const User = require("../model/user");
 const { supSubAdminArr } = require("../utils/common");
@@ -120,14 +120,25 @@ const leadPoolList = async (req, res) => {
     // });
 
     if (search) {
-      const regex = { $regex: search, $options: "i" };
+      // const regex = { $regex: search, $options: "i" };
+      const regex = new RegExp(escapeRegExp(String(search)), "i")
       pipeline.push({
         $match: {
           $or: [
             { name: regex },
-            { email: regex },
             { source: regex },
             { clientName: regex },
+            { clientEmail: regex },
+            { clientMobile: regex },
+            { whatsapp: regex },
+            { status: regex },
+            { comments: regex },
+            { "assign.name": regex },
+            { "assign.lastName": regex },
+            { "assign.email": regex },
+            { "assign.mobile": regex },
+            { "assign.empCode": regex },
+            { "team.name": regex },
           ],
         },
       });

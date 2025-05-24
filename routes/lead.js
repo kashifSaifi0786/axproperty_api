@@ -47,7 +47,7 @@ const {
   lowLevelLeadPipeline,
   supSubAdminArr,
 } = require("../utils/common");
-const { paginationKeys, dayjs, formatDate } = require("../utils/commonMethod");
+const { paginationKeys, dayjs, formatDate, escapeRegExp } = require("../utils/commonMethod");
 const {
   leadStatus,
   userTypes,
@@ -468,7 +468,8 @@ router.get("/", verifyToken, async (req, res) => {
     }
 
     if (search) {
-      const regex = { $regex: search, $options: "i" };
+      // const regex = { $regex: search, $options: "i" };
+      const regex = new RegExp(escapeRegExp(String(search)), "i")
 
       pipeline.push({
         $match: {
@@ -477,10 +478,16 @@ router.get("/", verifyToken, async (req, res) => {
             { source: regex },
             { clientName: regex },
             { clientEmail: regex },
-            { email: regex },
-            { "assign.name": regex },
             { clientMobile: regex },
+            { whatsapp: regex },
             { status: regex },
+            { comments: regex },
+            { "assign.name": regex },
+            { "assign.lastName": regex },
+            { "assign.email": regex },
+            { "assign.mobile": regex },
+            { "assign.empCode": regex },
+            { "team.name": regex },
             // Add other fields you want to search in here
           ],
         },
