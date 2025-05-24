@@ -21,6 +21,7 @@ const {
   dayjs,
   formatDate,
   formatTime,
+  escapeRegExp,
 } = require("../utils/commonMethod");
 const mongoose = require("mongoose");
 const ObjectId = mongoose.Types.ObjectId;
@@ -749,8 +750,32 @@ router.post(
 );
 
 router.get("/", verifyToken, async (req, res) => {
-  console.log("dekho data aaya kya");
-  const pipeline = [];
+  // console.log("dekho data aaya kya");
+  const pipeline = [
+    {
+      $lookup: {
+        from: "developers",
+        localField: "developer",
+        foreignField: "_id",
+        as: "developer_info",
+      },
+    },
+    {
+      $set: {
+        developer: {
+          $cond: {
+            if: { $gt: [{ $size: "$developer_info" }, 0] },
+            then: { $arrayElemAt: ["$developer_info", 0] },
+            else: "$developer",
+          },
+        },
+      },
+    },
+    {
+      $unset: "developer_info",
+    },
+  ];
+
   const {
     status,
     type,
@@ -899,8 +924,6 @@ router.get("/", verifyToken, async (req, res) => {
       pipeline.push(...bookingPipeline);
     }
 
-
-
     if (status) {
       pipeline.push({
         $match: {
@@ -1007,8 +1030,10 @@ router.get("/", verifyToken, async (req, res) => {
         },
       });
     }
+
     if (search) {
-      const regex = { $regex: search, $options: "i" };
+      // const regex = { $regex: search, $options: "i" };
+      const regex = new RegExp(escapeRegExp(String(search)), "i");
 
       pipeline.push({
         $match: {
@@ -1017,17 +1042,36 @@ router.get("/", verifyToken, async (req, res) => {
             { "lead.clientName": regex },
             { "lead.clientEmail": regex },
             { "lead.clientMobile": regex },
+            { "lead.source": regex },
+            { "lead.projectId": regex },
+
             { name: regex },
             { clientName: regex },
             { clientEmail: regex },
             { clientMobile: regex },
             { status: regex },
-
             { projectName: regex },
             { relationshipManager: regex },
+            { propertyDetails: regex },
+            { typeOfProperty: regex },
+            { paymentMode: regex },
+            { paymentStatus: regex },
+            { passportNumber: regex },
+            { address: regex },
+            { emiratesID: regex },
+            { ownership: regex },
+            { businessStatus: regex },
+            { "ownerShipDetails.clientName": regex },
+            { "agents.name": regex },
+
             { "meeting.clientCity": regex },
             { "meeting.clientCountry": regex },
-            { "meeting.clientCity": regex },
+            { "meeting.clientAddress": regex },
+            { "meeting.productPitch": regex },
+            { "meeting.meetings.location": regex },
+
+            { "developer.name": regex },
+            { "developer.location": regex },
 
             // Add other fields you want to search in here
           ],
