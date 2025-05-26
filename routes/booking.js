@@ -3968,21 +3968,83 @@ router.get("/topPerformance", verifyToken, async (req, res) => {
       });
     }
 
+    // pipeline.push(
+    //   {
+    //     $group: {
+    //       _id: "$agents._id",
+    //       agentName: { $first: "$agents.name" },
+    //       agentRole: { $first: "$agents.role" },
+    //       totalCommission: { $sum: "$agents.commission" }, // gross revenue
+    //       commissionPercentage: { $first: "$agents.commissionPerc" },
+    //       totalBookings: { $sum: 1 },
+    //       totalBookingValue: { $sum: "$total" },
+    //       inputStatus: { $first: "$inputStatus" },
+    //       brokerReferral: { $sum: "$brokerReferral" },
+    //       clientLoyalty: { $sum: "$clientLoyalty" },
+    //       commission: { $sum: "$commission" },
+    //       netCommission: { $sum: "$netCommission" },  // net revenue
+    //     },
+    //   },
+    //   { $sort: { totalCommission: -1 } },
+    //   { $limit: limit }
+    // );
+
     pipeline.push(
+      { $unwind: "$agents" },
+      {
+        $addFields: {
+          "agents.commissionPerc": {
+            $cond: [
+              { $ifNull: ["$agents.commissionPerc", false] },
+              "$agents.commissionPerc",
+              {
+                $cond: [
+                  {
+                    $and: [
+                      { $gt: ["$netCommission", 0] },
+                      { $gt: ["$agents.commission", 0] },
+                    ],
+                  },
+                  {
+                    $multiply: [
+                      { $divide: ["$agents.commission", "$netCommission"] },
+                      100,
+                    ],
+                  },
+                  0,
+                ],
+              },
+            ],
+          },
+        },
+      },
+      {
+        $addFields: {
+          weightedBooking: {
+            $divide: ["$agents.commissionPerc", 100],
+          },
+          agentNetCommission: {
+            $divide: [
+              { $multiply: ["$agents.commissionPerc", "$netCommission"] },
+              100,
+            ],
+          },
+        },
+      },
       {
         $group: {
           _id: "$agents._id",
           agentName: { $first: "$agents.name" },
           agentRole: { $first: "$agents.role" },
-          totalCommission: { $sum: "$agents.commission" },
+          totalCommission: { $sum: "$agents.commission" }, // Gross revenue
+          totalBookingWeight: { $sum: "$weightedBooking" },
           commissionPercentage: { $first: "$agents.commissionPerc" },
-          totalBookings: { $sum: 1 },
           totalBookingValue: { $sum: "$total" },
           inputStatus: { $first: "$inputStatus" },
           brokerReferral: { $sum: "$brokerReferral" },
           clientLoyalty: { $sum: "$clientLoyalty" },
           commission: { $sum: "$commission" },
-          netCommission: { $sum: "$netCommission" },
+          netCommission: { $sum: "$agentNetCommission" }, // Net revenue
         },
       },
       { $sort: { totalCommission: -1 } },
