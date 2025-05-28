@@ -57,6 +57,7 @@ const {
   getStatusHistory,
   leadPoolList,
   claimLead,
+  sendToLeadPool,
 } = require("../controllers/lead");
 const { commonGetLeadQuery } = require("../utils/commonQueries");
 const { leadExcel } = require("../controllers/excel");
@@ -1487,6 +1488,7 @@ router.get("/getStatusHistory/:id", isAdminAndSrManager, getStatusHistory);
 
 router.get("/leadPoolList", verifyToken, leadPoolList);
 router.post("/claimLead/:id", verifyToken, claimLead);
+router.post("/sendToLeadPool", verifyToken, sendToLeadPool)
 
 // router.post("/add-invoice", isSupAndSubAdmin, addInvoice);
 

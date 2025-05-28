@@ -3811,7 +3811,7 @@ router.get("/reportOfInActiveEmployee", verifyToken, async (req, res) => {
                   {
                     $subtract: [
                       new Date(),
-                      { $ifNull: ["$lastBookingDate", "$createdAt"] },
+                      { $ifNull: ["$lastBookingDate", { $ifNull: ["$dateOfJoining", "$createdAt"] }] },
                     ],
                   },
                   1000 * 60 * 60 * 24,

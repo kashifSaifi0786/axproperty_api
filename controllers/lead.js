@@ -4,7 +4,11 @@ const {
   getAllProjectMemberIdsForUser,
   getAllProjectMemberIdsForSrManager,
 } = require("./project");
-const { dayjs, paginationKeys, escapeRegExp } = require("../utils/commonMethod");
+const {
+  dayjs,
+  paginationKeys,
+  escapeRegExp,
+} = require("../utils/commonMethod");
 const { commonGetLeadQuery } = require("../utils/commonQueries");
 const User = require("../model/user");
 const { supSubAdminArr } = require("../utils/common");
@@ -57,9 +61,11 @@ const leadPoolList = async (req, res) => {
   const limit = parseInt(req.query.limit) || 10;
   const search = req.query.search;
   // const type = "lead";
-  const pipeline = [{
-    $match: { isPooled: true },
-  }];
+  const pipeline = [
+    {
+      $match: { isPooled: true },
+    },
+  ];
   // const leadPoolStatuses = [
   //   leadStatus.assign,
   //   leadStatus.new,
@@ -121,7 +127,7 @@ const leadPoolList = async (req, res) => {
 
     if (search) {
       // const regex = { $regex: search, $options: "i" };
-      const regex = new RegExp(escapeRegExp(String(search)), "i")
+      const regex = new RegExp(escapeRegExp(String(search)), "i");
       pipeline.push({
         $match: {
           $or: [
@@ -223,4 +229,20 @@ const claimLead = async (req, res) => {
   }
 };
 
-module.exports = { getStatusHistory, leadPoolList, claimLead };
+const sendToLeadPool = async (req, res) => {
+  const { _ids = [] } = req.body;
+  try {
+    const objectIds = _ids.map((id) => new mongoose.Types.ObjectId(id));
+    const results = await Lead.updateMany(
+      { _id: { $in: objectIds } },
+      { $set: { isPooled: true } }
+    );
+    res
+      .status(200)
+      .json({ message: `${results.modifiedCount} Leads sent to the pool.` });
+  } catch (err) {
+    res.status(400).json({ message: `Unable to send to lead pool` });
+  }
+};
+
+module.exports = { getStatusHistory, leadPoolList, claimLead, sendToLeadPool };
