@@ -29,8 +29,11 @@ jobs:
         port: 22
         script: |
           sudo su
+          pwd
           cd ~
+          pwd
           cd ./axproperty_api
+          pwd
           git pull origin master
           git reset --hard origin/master
           git clean -fd
