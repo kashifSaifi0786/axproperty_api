@@ -30,10 +30,13 @@ jobs:
         script: |
           sudo su
           pwd
+          ls
           cd ~
           pwd
+          ls
           cd ./axproperty_api
           pwd
+          ls
           git pull origin master
           git reset --hard origin/master
           git clean -fd
