@@ -189,7 +189,8 @@ const claimLead = async (req, res) => {
 
     if (user.dailyClaim >= dailyLimit)
       return res.status(403).json("Your claim limit of 2 leads exceeds.");
-
+    
+  lead.claimCount= lead.claimCount +1;
     user.dailyClaim++;
 
     lead.status = leadStatus.assign;
@@ -211,5 +212,6 @@ const claimLead = async (req, res) => {
     res.status(500).json("Internal server error");
   }
 };
+
 
 module.exports = { getStatusHistory, leadPoolList, claimLead };

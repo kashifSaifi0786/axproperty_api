@@ -239,7 +239,7 @@ const postWebhook = async (req, res) => {
             if (change.field === "leadgen") {
               const leadId = change.value.leadgen_id;
               const formId = change.value.form_id;
-              const pageId = change.value?.page_id || '';
+              const pageId = change.value?.page_id || "";
               // const leadgenId = change.value.leadgen_id;
 
               console.log(
@@ -397,6 +397,8 @@ const getTikTokData = async (req, res) => {
           page_name,
           campaign_id,
           campaign_name,
+          ad_id,
+          ad_name,
           id,
           lead_source,
           create_time,
@@ -432,6 +434,9 @@ const getTikTokData = async (req, res) => {
             source,
             isSocial: true,
             status: leadStatus.assign,
+            comments: `for the testing ad id :${ad_id ?? "NA"} and camp_id:${
+              campaign_id ?? "NA"
+            }`,
           };
 
           const newLead = new Lead(data);
@@ -467,66 +472,70 @@ const getTikTokData = async (req, res) => {
   }
 };
 
-
-
-
-
-
-
 // ------------------ Meta Conversions API ------------------------
-const crypto = require('crypto');
+const crypto = require("crypto");
 const lead = require("../model/lead");
 
 function hashSHA256(value) {
-  return crypto.createHash('sha256').update(value).digest('hex');
+  return crypto.createHash("sha256").update(value).digest("hex");
 }
 
 function getAllNumbers(str) {
-  return str.match(/-?\d+(\.\d+)?/g)?.map(Number).join("");
+  return str
+    .match(/-?\d+(\.\d+)?/g)
+    ?.map(Number)
+    .join("");
 }
 
 const sendMetaConversion = async (leadData) => {
-  const phoneNumber = getAllNumbers(leadData?.clientMobile)
+  const phoneNumber = getAllNumbers(leadData?.clientMobile);
   const leadStatus = {
-    "active_hot": "Qualified",
-    "meeting_scheduled": "Qualified",
-    "deal_booked": "Converted",
-    "wrong_details": "Not qualified",
-    "disqualified": "Not qualified",
-    "not_interested": "Not qualified",
-    "broker": "Not qualified",
+    active_hot: "Qualified",
+    meeting_scheduled: "Qualified",
+    deal_booked: "Converted",
+    wrong_details: "Not qualified",
+    disqualified: "Not qualified",
+    not_interested: "Not qualified",
+    broker: "Not qualified",
   };
 
-  const sources = ["meta", "facebook", "instagram", "whatsapp", "tiktok"]
-  if ( !leadStatus.hasOwnProperty(leadData?.status) || 
-  !sources.includes(String(leadData?.source || '').toLowerCase()) ||
-leadData?.isMetaConversionsAPICalled) {
+  const sources = ["meta", "facebook", "instagram", "whatsapp", "tiktok"];
+  if (
+    !leadStatus.hasOwnProperty(leadData?.status) ||
+    !sources.includes(String(leadData?.source || "").toLowerCase()) ||
+    leadData?.isMetaConversionsAPICalled
+  ) {
     return;
   }
-  const eventTime = Math.floor(new Date() / 1000)
+  const eventTime = Math.floor(new Date() / 1000);
 
   const payload = {
-    data: [{
-      event_name: "Lead",
-      event_time: eventTime,
-      event_id: `lead_${leadData._id}_${leadData?.leadgenId ?? eventTime}`,
-      action_source: "system_generated",
-      user_data: {
-        em: leadData?.clientEmail ? hashSHA256(leadData.clientEmail.toLowerCase()) : undefined,
-        ph: phoneNumber ? hashSHA256(phoneNumber) : undefined,
-        lead_id: leadData?.leadgenId ? leadData.leadgenId : undefined,
-        // lead_id: "1429004645218132",  // for testing
-        page_id: leadData?.pageId ? leadData.pageId : undefined,
-        external_id: leadData._id,
+    data: [
+      {
+        event_name: "Lead",
+        event_time: eventTime,
+        event_id: `lead_${leadData._id}_${leadData?.leadgenId ?? eventTime}`,
+        action_source: "system_generated",
+        user_data: {
+          em: leadData?.clientEmail
+            ? hashSHA256(leadData.clientEmail.toLowerCase())
+            : undefined,
+          ph: phoneNumber ? hashSHA256(phoneNumber) : undefined,
+          lead_id: leadData?.leadgenId ? leadData.leadgenId : undefined,
+          // lead_id: "1429004645218132",  // for testing
+          page_id: leadData?.pageId ? leadData.pageId : undefined,
+          external_id: leadData._id,
+        },
+        custom_data: {
+          event_source: "crm",
+          lead_event_source: leadData?.source,
+          form_id: leadData?.formId ? leadData.formId : undefined,
+          lead_status: leadStatus?.[leadData.status],
+        },
       },
-      custom_data: {
-        event_source: "crm",
-        lead_event_source: leadData?.source,
-        form_id: leadData?.formId ? leadData.formId : undefined,
-        lead_status: leadStatus?.[leadData.status],
-      }
-    }],
-    access_token: "EAAHKGrkJu3QBO4M3V4QtxZATAJkRa0Oz8ZCRhixtP7boaREd5cn3nY3yyBWnbbnaxFGeW0Ev1MRwjg797ZBvQZCZAGVriURle63XM9lB3ruBrz7tvorKiWCAjHndfJFXIc7moaOWfFZBg9vZAO8FoYJjWMhZCwHHAsjRJ4XxydIfWrbl6X1XPFuI7QPkaWlasFAkWAZDZD"
+    ],
+    access_token:
+      "EAAHKGrkJu3QBO4M3V4QtxZATAJkRa0Oz8ZCRhixtP7boaREd5cn3nY3yyBWnbbnaxFGeW0Ev1MRwjg797ZBvQZCZAGVriURle63XM9lB3ruBrz7tvorKiWCAjHndfJFXIc7moaOWfFZBg9vZAO8FoYJjWMhZCwHHAsjRJ4XxydIfWrbl6X1XPFuI7QPkaWlasFAkWAZDZD",
   };
 
   try {
@@ -535,16 +544,15 @@ leadData?.isMetaConversionsAPICalled) {
       payload
     );
     console.log("sendMetaConversion: ", JSON.stringify(response.data));
-    await Lead.findByIdAndUpdate(leadData._id, {isMetaConversionsAPICalled: true}, {new: true})
+    await Lead.findByIdAndUpdate(
+      leadData._id,
+      { isMetaConversionsAPICalled: true },
+      { new: true }
+    );
   } catch (error) {
-    console.error('Meta Conversion API Error:', error.response.data);
+    console.error("Meta Conversion API Error:", error.response.data);
   }
-}
-
-
-
-
-
+};
 
 module.exports = {
   getWebhook,
