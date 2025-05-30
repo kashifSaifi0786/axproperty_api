@@ -15,6 +15,7 @@ const { supSubAdminArr } = require("../utils/common");
 const { userRoles, leadStatus } = require("../utils/menuItems");
 const { getUsersForLeadPool } = require("./user");
 const { getTeamUsers } = require("./common");
+const {  Expo } = require("expo-server-sdk");
 
 const getStatusHistory = async (req, res) => {
   try {
@@ -246,3 +247,51 @@ const sendToLeadPool = async (req, res) => {
 };
 
 module.exports = { getStatusHistory, leadPoolList, claimLead, sendToLeadPool };
+const pushNotification = async (req, res) => {
+  try {
+    const expo = new Expo();
+    const { leadId, message } = req.body;
+
+    // Find the lead
+    const checkLead = await Lead.findById(leadId);
+    if (!checkLead) {
+      return res.status(404).json({ success: false, message: "Lead not found", data: null });
+    }
+
+    // Find the user assigned to the lead
+    const assignedUser = await User.findById(checkLead.assign);
+    if (!assignedUser || !assignedUser.deviceId) {
+      return res.status(404).json({ success: false, message: "Device ID not found for assigned user", data: null });
+    }
+
+    // Validate Expo push token
+    if (!Expo.isExpoPushToken(assignedUser.deviceId)) {
+      return res.status(400).json({ success: false, message: "Invalid Expo push token", data: null });
+    }
+
+    const notificationMessage = [{
+      to: assignedUser.deviceId,
+      title: "📢 Notify Team Member",
+      body: message,
+    }];
+
+    // Send push notification
+    const chunks = expo.chunkPushNotifications(notificationMessage);
+    for (const chunk of chunks) {
+       await expo.sendPushNotificationsAsync(chunk);
+    }
+
+    return res.status(200).json({ success: true, message: "Notification sent successfully", data: null });
+
+  } catch (error) {
+    console.error("Error in pushNotification:", error);
+    return res.status(500).json({
+      success: false,
+      message: error.message,
+      data: null
+    });
+  }
+};
+
+module.exports = { getStatusHistory, leadPoolList, claimLead ,pushNotification};
+

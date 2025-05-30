@@ -1,4 +1,4 @@
-import HrmsAdminSettings from "../model/hrms/hrmsAdminSettings.js";
+const HrmsAdminSettings = require("../model/hrms/hrmsAdminSettings");
 
 const getHrmsAdminSettings = async (req, res) => {
   try {
@@ -42,4 +42,4 @@ const toggleHrmsAdminSettings = async (req, res) => {
   }
 };
 
-export { toggleHrmsAdminSettings, getHrmsAdminSettings };
+module.exports = { toggleHrmsAdminSettings, getHrmsAdminSettings };

@@ -1407,9 +1407,9 @@ router.post("/updateBookingByIdV2/:id", verifyToken, async (req, res) => {
       commissionPerc,
       netCommission,
       date,
+      inputStatus,
       paymentStatus,
       remarks,
-      inputStatus,
       passportNumber,
       dateOfBirth,
       typeOfProperty,
@@ -1440,7 +1440,7 @@ router.post("/updateBookingByIdV2/:id", verifyToken, async (req, res) => {
       booking.type = meetingData.lead.type;
       booking.whatsapp = meetingData.lead.whatsapp;
     }
-
+    
     // Set fields
     booking.set({
       developer,
@@ -1466,8 +1466,8 @@ router.post("/updateBookingByIdV2/:id", verifyToken, async (req, res) => {
       commissionPerc,
       netCommission,
       date,
+     inputStatus,
       paymentStatus,
-      inputStatus,
       remarks,
       passportNumber,
       dateOfBirth,
