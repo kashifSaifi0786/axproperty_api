@@ -1531,6 +1531,6 @@ router.put(
 );
 
 router.get("/download-invoice/:id", downloadInvoice);
-router.post("notification",isAdminAndSrManager,pushNotification)
+router.post("/notification",isAdminAndSrManager,pushNotification)
 
 module.exports = router;
