@@ -246,7 +246,7 @@ const sendToLeadPool = async (req, res) => {
   }
 };
 
-module.exports = { getStatusHistory, leadPoolList, claimLead, sendToLeadPool };
+
 const pushNotification = async (req, res) => {
   try {
     const expo = new Expo();
@@ -293,5 +293,5 @@ const pushNotification = async (req, res) => {
   }
 };
 
-module.exports = { getStatusHistory, leadPoolList, claimLead ,pushNotification};
 
+module.exports = { getStatusHistory, leadPoolList, claimLead, sendToLeadPool, pushNotification };
