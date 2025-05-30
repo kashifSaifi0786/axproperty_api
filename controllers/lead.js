@@ -190,7 +190,8 @@ const claimLead = async (req, res) => {
 
     if (user.dailyClaim >= dailyLimit)
       return res.status(403).json("Your claim limit of 2 leads exceeds.");
-
+    
+  lead.claimCount= lead.claimCount +1;
     user.dailyClaim++;
 
     lead.status = leadStatus.assign;
@@ -260,4 +261,5 @@ const pushNotification = async (req, res) => {
 };
 
 module.exports = { getStatusHistory, leadPoolList, claimLead ,pushNotification};
+
 

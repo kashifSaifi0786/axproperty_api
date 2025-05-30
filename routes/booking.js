@@ -1409,6 +1409,7 @@ router.post("/updateBookingByIdV2/:id", verifyToken, async (req, res) => {
       date,
      inputStatus,
       paymentStatus,
+      inputStatus,
       remarks,
       passportNumber,
       dateOfBirth,
