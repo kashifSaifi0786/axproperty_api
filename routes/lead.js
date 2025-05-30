@@ -47,7 +47,12 @@ const {
   lowLevelLeadPipeline,
   supSubAdminArr,
 } = require("../utils/common");
-const { paginationKeys, dayjs, formatDate, escapeRegExp } = require("../utils/commonMethod");
+const {
+  paginationKeys,
+  dayjs,
+  formatDate,
+  escapeRegExp,
+} = require("../utils/commonMethod");
 const {
   leadStatus,
   userTypes,
@@ -186,81 +191,103 @@ router.get("/", verifyToken, async (req, res) => {
   const status = req.query.status || "";
   const projectId = req.query.projectId || "";
   const individual = req.query.individual;
-  const {
+  let {
     srManager,
     manager,
     assistantManager,
     teamLead,
     agent,
     exclude = "{}",
+    teamId = null,
   } = req.query;
   const page = parseInt(req.query.page) || 1;
   const limit = parseInt(req.query.limit) || 10;
   const skipType = req.query.skipType || false;
   const pagination = Boolean(req.query.pagination) || true;
   const downloadExcel = req.query.downloadExcel || false;
-  // stoing id
-  const id = srManager || manager || assistantManager || teamLead || agent;
+  // fallback
+  if (srManager && !Array.isArray(srManager)) {
+    srManager = [srManager];
+  }
+  if (manager && !Array.isArray(manager)) {
+    manager = [manager];
+  }
+  if (assistantManager && !Array.isArray(assistantManager)) {
+    assistantManager = [assistantManager];
+  }
+  if (teamLead && !Array.isArray(teamLead)) {
+    teamLead = [teamLead];
+  }
+  if (agent && !Array.isArray(agent)) {
+    agent = [agent];
+  }
+
+  let commonArr = [];
+  if (srManager && Array.isArray(srManager)) {
+    commonArr.push(...srManager);
+  } else if (manager && Array.isArray(manager)) {
+    commonArr.push(...manager);
+  } else if (assistantManager && Array.isArray(assistantManager)) {
+    commonArr.push(...assistantManager);
+  } else if (teamLead && Array.isArray(teamLead)) {
+    commonArr.push(...teamLead);
+  } else if (agent && Array.isArray(agent)) {
+    commonArr.push(...agent);
+  }
+  commonArr = commonArr.filter((id) => id);
 
   const excludeMembers = JSON.parse(decodeURIComponent(exclude));
   let excludeIds = [];
-
-  if (excludeMembers?.srManager && srManager) {
-    excludeIds.push(srManager);
+  if (excludeMembers?.srManager && Array.isArray(srManager)) {
+    excludeIds.push(...srManager);
   }
-  if (excludeMembers?.manager && manager) {
-    excludeIds.push(manager);
+  if (excludeMembers?.manager && Array.isArray(manager)) {
+    excludeIds.push(...manager);
   }
-  if (excludeMembers?.assistantManager && assistantManager) {
-    excludeIds.push(assistantManager);
+  if (excludeMembers?.assistantManager && Array.isArray(assistantManager)) {
+    excludeIds.push(...assistantManager);
   }
-  if (excludeMembers?.teamLead && teamLead) {
-    excludeIds.push(teamLead);
+  if (excludeMembers?.teamLead && Array.isArray(teamLead)) {
+    excludeIds.push(...teamLead);
   }
-  if (excludeMembers?.agent && agent) {
-    excludeIds.push(agent);
+  if (excludeMembers?.agent && Array.isArray(agent)) {
+    excludeIds.push(...agent);
   }
+  excludeIds = excludeIds.filter((id) => id);
 
-  const excludeSet = new Set(excludeIds.map(String));
-  const filterAndConvertIds = (ids, excludeSet) => {
-    return ids
-      .filter((id) => !excludeSet.has(id.toString()))
-      .map((id) => new mongoose.Types.ObjectId(id));
-  };
-
-  // if (excludeIds.length > 0) {
-  //   pipeline.push({
-  //     $match: {
-  //       assign: { $nin: excludeIds.map(id => new mongoose.Types.ObjectId(id)) },
-  //     },
-  //   });
-  // }
-
-  //store role according to id
-  const role = srManager
-    ? "sr_manager"
-    : manager
-    ? "manager"
-    : assistantManager
-    ? "assistant_manager"
-    : teamLead
-    ? "team_lead"
-    : agent
-    ? "agent"
-    : null;
-
-  const isExcluded =
-    role === "sr_manager" && excludeMembers?.srManager
-      ? true
-      : role === "manager" && excludeMembers?.manager
-      ? true
-      : role === "assistant_manager" && excludeMembers?.assistantManager
-      ? true
-      : role === "team_lead" && excludeMembers?.teamLead
-      ? true
-      : role === "agent" && excludeMembers?.agent
-      ? true
-      : false;
+  let teamMembers = [];
+  if (teamId) {
+    const team = await Team.findById(teamId).lean();
+    if (team) {
+      if (req.user.role === "sup_admin" || req.user.role === "sub_admin") {
+        teamMembers.push(
+          team.srManager,
+          team.manager,
+          team.assistantManager,
+          team.teamLead,
+          ...(team.agents || [])
+        );
+      } else if (req.user.role === "sr_manager") {
+        teamMembers.push(
+          team.manager,
+          team.assistantManager,
+          team.teamLead,
+          ...(team.agents || [])
+        );
+      } else if (req.user.role === "manager") {
+        teamMembers.push(
+          team.assistantManager,
+          team.teamLead,
+          ...(team.agents || [])
+        );
+      } else if (req.user.role === "assistant_manager") {
+        teamMembers.push(team.teamLead, ...(team.agents || []));
+      } else if (req.user.role === "team_lead") {
+        teamMembers.push(...(team.agents || []));
+      }
+      teamMembers = teamMembers.filter((id) => id);
+    }
+  }
 
   try {
     //filter by type
@@ -304,101 +331,62 @@ router.get("/", verifyToken, async (req, res) => {
       });
     }
 
+    commonArr = [...new Set([...commonArr, ...teamMembers])];
+    commonArr = commonArr.filter((id) => !excludeIds.includes(id));
     // user
     if (req.user.role === "sup_admin" || req.user.role === "sub_admin") {
-      if (id && !isExcluded) {
-        ids = await getTeamUsers({
-          role,
-          _id: id,
-        });
-
-        const filtered = filterAndConvertIds(ids, excludeSet); // no need but not an issue at all
-
-        if (filtered.length > 0) {
-          pipeline.push({
-            $match: {
-              assign: { $in: filtered },
+      if (commonArr.length > 0) {
+        pipeline.push({
+          $match: {
+            assign: {
+              $in: commonArr.map((id) => new mongoose.Types.ObjectId(id)),
             },
-          });
-        } else {
-          // prevent all results if none should be included
-          pipeline.push({ $match: { assign: { $in: [] } } });
-        }
-
-        // pipeline.push({
-        //   $match: {
-        //     assign: { $in: ids },
-        //   },
-        // });
+          },
+        });
+      } else if (commonArr.length === 0 && excludeIds.length > 0) {
+        pipeline.push({
+          $match: {
+            assign: {
+              $nin: excludeIds.map((id) => new mongoose.Types.ObjectId(id)),
+            },
+          },
+        });
       }
       pipeline.push(...commonGetLeadQuery);
     } else if (req.user.role === "sr_manager") {
-      // sr manager
-      //get my leads
       if (individual === "true") {
-        // console.log("individual");
         pipeline.push({
           $match: {
             assign: new mongoose.Types.ObjectId(req.user._id),
           },
         });
-      }
-      // get leads of team of selected user.
-      else if (id) {
+      } else if (commonArr.length > 0) {
         //check the selected user is in my team.
-        let check = await checkInTeam(req.user, id);
-        let ids = [];
-
-        //if user is my team member than fetch his teams users according to hirarchy.
-        if (check.length > 0) {
-          ids = await getTeamUsers({
-            role,
-            _id: id,
-          });
-        }
-
-        const filtered = filterAndConvertIds(ids, excludeSet);
-        if (filtered.length > 0) {
-          pipeline.push({
-            $match: {
-              assign: { $in: filtered },
+        pipeline.push({
+          $match: {
+            assign: {
+              $in: commonArr.map((id) => new mongoose.Types.ObjectId(id)),
             },
-          });
-        } else {
-          // prevent all results if none should be included
-          pipeline.push({ $match: { assign: { $in: [] } } });
-        }
-
-        // pipeline.push({
-        //   $match: {
-        //     assign: { $in: ids },
-        //   },
-        // });
+          },
+        });
+      } else if (commonArr.length === 0 && excludeIds.length > 0) {
+        const users = await getTeamUsers(req.user);
+        pipeline.push({
+          $match: {
+            assign: { $in: users.map(id => id?.toString()).filter(id => !excludeIds.includes(id)).map(id => new mongoose.Types.ObjectId(id)) }
+          },
+        });
       } else {
         //get my team members ids
         const users = await getTeamUsers(req.user);
-
         pipeline.push({
           $match: {
             assign: { $in: users },
           },
         });
       }
-
       pipeline.push(...commonGetLeadQuery);
     } else {
-      // stoing id
-      const id = agent || teamLead || assistantManager;
-
-      //store role according to id
-      const role = agent
-        ? "agent"
-        : teamLead
-        ? "team_lead"
-        : assistantManager
-        ? "assistant_manager"
-        : null;
-
       //self query for requesting user
       let selfQuery = {
         $and: [
@@ -414,45 +402,34 @@ router.get("/", verifyToken, async (req, res) => {
             assign: new mongoose.Types.ObjectId(req.user._id),
           },
         });
-      }
-      // get leads of team of selected user.
-      else if (id) {
-        //check the selected user is in my team.
-        let check = await checkInTeam(req.user, id);
-        let ids = [];
-
-        //if user is my team member than fetch his teams users according to hirarchy.
-        if (check.length > 0) {
-          ids = await getTeamUsers({
-            role,
-            _id: id,
-          });
-        }
-
-        const filtered = filterAndConvertIds(ids, excludeSet);
-
-        if (filtered.length > 0) {
-          pipeline.push({
-            $match: {
-              $and: [{ self: false }, { assign: { $in: filtered } }],
-            },
-          });
-        } else {
-          // prevent all results if none should be included
-          pipeline.push({
-            $match: { $and: [{ self: false }, { assign: { $in: [] } }] },
-          });
-        }
-
-        // pipeline.push({
-        //   $match: {
-        //     $and: [{ self: false }, { assign: { $in: ids } }],
-        //   },
-        // });
+      } else if (commonArr.length > 0) {
+        pipeline.push({
+          $match: {
+            $and: [
+              { self: false },
+              {
+                assign: {
+                  $in: commonArr.map((id) => new mongoose.Types.ObjectId(id)),
+                },
+              },
+            ],
+          },
+        });
+      } else if (commonArr.length === 0 && excludeIds.length > 0) {
+        const users = await getTeamUsers(req.user);
+        pipeline.push({
+          $match: {
+            $or: [
+              selfQuery,
+              {
+                $and: [{ self: false }, { assign: { $in: users.map(id => id?.toString()).filter(id => !excludeIds.includes(id)).map(id => new mongoose.Types.ObjectId(id)) } }],
+              },
+            ],
+          },
+        });
       } else {
         //get my team members ids
         const users = await getTeamUsers(req.user);
-
         pipeline.push({
           $match: {
             $or: [
@@ -470,8 +447,7 @@ router.get("/", verifyToken, async (req, res) => {
 
     if (search) {
       // const regex = { $regex: search, $options: "i" };
-      const regex = new RegExp(escapeRegExp(String(search)), "i")
-
+      const regex = new RegExp(escapeRegExp(String(search)), "i");
       pipeline.push({
         $match: {
           $or: [
@@ -1488,7 +1464,7 @@ router.get("/getStatusHistory/:id", isAdminAndSrManager, getStatusHistory);
 
 router.get("/leadPoolList", verifyToken, leadPoolList);
 router.post("/claimLead/:id", verifyToken, claimLead);
-router.post("/sendToLeadPool", verifyToken, sendToLeadPool)
+router.post("/sendToLeadPool", verifyToken, sendToLeadPool);
 
 // router.post("/add-invoice", isSupAndSubAdmin, addInvoice);
 

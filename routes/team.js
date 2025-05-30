@@ -1,6 +1,8 @@
 const router = require("express").Router();
 const Team = require("../model/team");
 const { verifyToken, isSupAndSubAdmin } = require("../middleware/access");
+const User = require("../model/user");
+const { default: mongoose } = require("mongoose");
 
 router.post("/", isSupAndSubAdmin, async (req, res) => {
   const {
@@ -209,6 +211,190 @@ router.delete("/:id", isSupAndSubAdmin, async (req, res) => {
   } catch (err) {
     console.log(err);
     res.status(500).json("Internal Sercer Error");
+  }
+});
+
+router.get("/getMyAllTeamMembers", verifyToken, async (req, res) => {
+  try {
+    if (req.user.role === "sup_admin" || req.user.role === "sub_admin") {
+      const users = await User.aggregate([
+        {
+          $addFields: {
+            label: "$name",
+            value: "$_id",
+          },
+        },
+        {
+          $group: {
+            _id: "$role",
+            docs: {
+              $push: {
+                label: "$label",
+                value: "$value",
+              },
+            },
+          },
+        },
+        {
+          $match: {
+            _id: { $ne: null },
+          },
+        },
+        {
+          $sort: {
+            createdAt: -1,
+          },
+        },
+      ]).allowDiskUse(true);
+
+      let data = {};
+      if (users && Array.isArray(users)) {
+        for (const user of users) {
+          data[user._id] = user.docs;
+        }
+      }
+      res.status(200).json(data);
+      return;
+    }
+    const pipeline = [];
+    const getMatchbyRole = (req) => {
+      const userId = new mongoose.Types.ObjectId(req.user._id)
+      const roleObj = {
+        sr_manager: () => ({ srManager: userId }),
+        manager: () => ({ manager: userId }),
+        assistant_manager: () => ({ assistantManager: userId }),
+        team_lead: () => ({ teamLead: userId }),
+        agent: () => ({ agents: { $in: [userId] } }),
+      };
+      if (typeof roleObj?.[req.user.role] === "function") {
+        return roleObj?.[req.user.role]();
+      }
+      return null;
+    };
+
+    const matchQuery = getMatchbyRole(req);
+    if (matchQuery) {
+      pipeline.push({
+        $match: matchQuery,
+      });
+    }
+
+    pipeline.push(
+      {
+        $lookup: {
+          from: "users",
+          localField: "srManager",
+          foreignField: "_id",
+          as: "srManagerUser",
+        },
+      },
+      { $unwind: { path: "$srManagerUser", preserveNullAndEmptyArrays: true } },
+      {
+        $lookup: {
+          from: "users",
+          localField: "manager",
+          foreignField: "_id",
+          as: "managerUser",
+        },
+      },
+      { $unwind: { path: "$managerUser", preserveNullAndEmptyArrays: true } },
+      {
+        $lookup: {
+          from: "users",
+          localField: "assistantManager",
+          foreignField: "_id",
+          as: "assistantManagerUser",
+        },
+      },
+      {
+        $unwind: {
+          path: "$assistantManagerUser",
+          preserveNullAndEmptyArrays: true,
+        },
+      },
+      {
+        $lookup: {
+          from: "users",
+          localField: "teamLead",
+          foreignField: "_id",
+          as: "teamLeadUser",
+        },
+      },
+      { $unwind: { path: "$teamLeadUser", preserveNullAndEmptyArrays: true } },
+
+      {
+        $lookup: {
+          from: "users",
+          localField: "agents",
+          foreignField: "_id",
+          as: "agentsUser",
+        },
+      },
+
+      {
+        $addFields: {
+          srManagerUsr: {
+            label: "$srManagerUser.name",
+            value: "$srManagerUser._id",
+          },
+          managerUsr: {
+            label: "$managerUser.name",
+            value: "$managerUser._id",
+          },
+          assistantManagerUsr: {
+            label: "$assistantManagerUser.name",
+            value: "$assistantManagerUser._id",
+          },
+          teamLeadUsr: {
+            label: "$teamLeadUser.name",
+            value: "$teamLeadUser._id",
+          },
+          agentsUsr: {
+            $map: {
+              input: "$agentsUser",
+              as: "agent",
+              in: { label: "$$agent.name", value: "$$agent._id" },
+            },
+          },
+        },
+      },
+      {
+        $group: {
+          _id: null,
+          sr_manager: { $addToSet: "$srManagerUsr" },
+          manager: { $addToSet: "$managerUsr" },
+          assistant_manager: { $addToSet: "$assistantManagerUsr" },
+          team_lead: { $addToSet: "$teamLeadUsr" },
+          agents: { $push: "$agentsUsr" },
+        },
+      },
+      {
+        $addFields: {
+          agent: {
+            $reduce: {
+              input: "$agents",
+              initialValue: [],
+              in: { $setUnion: ["$$value", "$$this"] }, // flatten & deduplicate
+            },
+          },
+        },
+      },
+      {
+        $project: {
+          _id: 0,
+          sr_manager: 1,
+          manager: 1,
+          assistant_manager: 1,
+          team_lead: 1,
+          agent: 1,
+        },
+      }
+    );
+
+    const users = await Team.aggregate(pipeline).allowDiskUse(true);
+    res.status(200).json(users[0]);
+  } catch (e) {
+    res.status(500).json({ message: "Internal server error" });
   }
 });
 

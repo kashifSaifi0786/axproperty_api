@@ -501,19 +501,8 @@ router.get("/lead-project-wise", verifyToken, async (req, res) => {
           },
         },
         {
-          $lookup: {
-            from: "projects",
-            localField: "projectId",
-            foreignField: "_id",
-            as: "project",
-          },
-        },
-        {
-          $unwind: {path: "$project", preserveNullAndEmptyArrays: true},
-        },
-        {
           $addFields: {
-            projectName: { $ifNull: ["$project.projectName", "$name"]}
+            projectName: "$name"
           }
         },
         {

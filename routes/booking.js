@@ -800,6 +800,7 @@ router.get("/", verifyToken, async (req, res) => {
     search,
     businessStatus,
     exclude = "{}",
+    teamId = null,
   } = req.query;
   const unit = parseInt(req.query.unit || 0);
 
@@ -809,7 +810,7 @@ router.get("/", verifyToken, async (req, res) => {
   const downloadExcel = req.query.downloadExcel || false;
 
   const excludeMembers = JSON.parse(decodeURIComponent(exclude));
-  const excludeIds = [];
+  let excludeIds = [];
   if (excludeMembers?.srManager && Array.isArray(srManager)) {
     excludeIds.push(...srManager);
   }
@@ -825,26 +826,9 @@ router.get("/", verifyToken, async (req, res) => {
   if (excludeMembers?.agent && Array.isArray(agent)) {
     excludeIds.push(...agent);
   }
-
-  // if(excludeIds.length > 0){
-  //   const convertedList = excludeIds.map(id => new mongoose.Types.ObjectId(id) )
-  //   pipeline.push({
-  //     $match: {
-  //       createdBy: { $nin: convertedList },
-  //     }
-  //   })
-  // }
-
-  const excludeSet = new Set(excludeIds.map(String));
-  const filterAndConvertIds = (ids, excludeSet) => {
-    return ids
-      .filter((id) => !excludeSet.has(id.toString()))
-      .map((id) => new mongoose.Types.ObjectId(id));
-  };
+  excludeIds = excludeIds.filter((id) => id);
 
   try {
-    // let bookings = [];
-
     if (startDate || endDate) {
       console.log(startDate);
       const start = dayjs(startDate).startOf("day").toDate();
@@ -860,63 +844,94 @@ router.get("/", verifyToken, async (req, res) => {
       });
     }
 
-    let commonArr;
+    let commonArr = [];
+    if (srManager && Array.isArray(srManager)) {
+      commonArr.push(...srManager);
+    } else if (manager && Array.isArray(manager)) {
+      commonArr.push(...manager);
+    } else if (assistantManager && Array.isArray(assistantManager)) {
+      commonArr.push(...assistantManager);
+    } else if (teamLead && Array.isArray(teamLead)) {
+      commonArr.push(...teamLead);
+    } else if (agent && Array.isArray(agent)) {
+      commonArr.push(...agent);
+    }
+    commonArr = commonArr.filter((id) => id);
 
-    if (srManager && srManager.length > 0) {
-      commonArr = srManager;
-    } else if (manager && manager.length > 0) {
-      commonArr = manager;
-    } else if (assistantManager && assistantManager.length > 0) {
-      commonArr = assistantManager;
-    } else if (teamLead && teamLead.length > 0) {
-      commonArr = teamLead;
-    } else if (agent && agent.length > 0) {
-      commonArr = agent;
+    let teamMembers = [];
+    if (teamId) {
+      const team = await Team.findById(teamId).lean();
+      if (team) {
+        if (req.user.role === "sup_admin" || req.user.role === "sub_admin") {
+          teamMembers.push(
+            team.srManager,
+            team.manager,
+            team.assistantManager,
+            team.teamLead,
+            ...(team.agents || [])
+          );
+        } else if (req.user.role === "sr_manager") {
+          teamMembers.push(
+            team.manager,
+            team.assistantManager,
+            team.teamLead,
+            ...(team.agents || [])
+          );
+        } else if (req.user.role === "manager") {
+          teamMembers.push(
+            team.assistantManager,
+            team.teamLead,
+            ...(team.agents || [])
+          );
+        } else if (req.user.role === "assistant_manager") {
+          teamMembers.push(team.teamLead, ...(team.agents || []));
+        } else if (req.user.role === "team_lead") {
+          teamMembers.push(...(team.agents || []));
+        }
+        teamMembers = teamMembers.filter((id) => id);
+      }
     }
 
-    const isExcluded =
-      srManager && srManager.length > 0 && excludeMembers?.srManager
-        ? true
-        : manager && manager.length > 0 && excludeMembers?.manager
-        ? true
-        : assistantManager &&
-          assistantManager.length > 0 &&
-          excludeMembers?.assistantManager
-        ? true
-        : teamLead && teamLead.length > 0 && excludeMembers?.teamLead
-        ? true
-        : agent && agent.length > 0 && excludeMembers?.agent
-        ? true
-        : false;
-
     if (req.user.role === "sup_admin" || req.user.role === "sub_admin") {
-      if (commonArr && !isExcluded) {
-        let objArr = commonArr.map((id) => new mongoose.Types.ObjectId(id));
+      commonArr = [...new Set([...commonArr, ...teamMembers])];
+      commonArr = commonArr.filter((id) => !excludeIds.includes(id));
+      if (commonArr.length > 0) {
         pipeline.push({
           $match: {
             createdBy: {
-              $in: objArr,
+              $in: commonArr.map((id) => new mongoose.Types.ObjectId(id)),
+            },
+          },
+        });
+      } else if (commonArr.length === 0 && excludeIds.length > 0) {
+        pipeline.push({
+          $match: {
+            createdBy: {
+              $nin: excludeIds.map((id) => new mongoose.Types.ObjectId(id)),
             },
           },
         });
       }
       pipeline.push(...bookingPipeline);
-      // bookings = await Booking.find()
-      //   .populate("meeting")
-      //   .sort({ createdAt: -1 });
     } else {
       const ids = await getTeamUsers(req.user);
-
-      if (commonArr) {
+      if (commonArr.length > 0 || teamMembers.length > 0) {
         let commonIds = findCommonIds(commonArr, ids);
-        const filtered = filterAndConvertIds(commonIds, excludeSet);
-        pipeline.push({
-          $match: {
-            createdBy: {
-              $in: filtered,
+        commonIds = commonIds.map((id) => id?.toString());
+        commonIds = [...new Set([...commonIds, ...teamMembers])];
+        commonIds = commonIds.filter((id) => !excludeIds.includes(id));
+        if (commonIds.length > 0) {
+          pipeline.push({
+            $match: {
+              createdBy: {
+                $in: commonIds.map((id) => new mongoose.Types.ObjectId(id)),
+              },
             },
-          },
-        });
+          });
+        } else if (commonIds.length === 0 && excludeIds.length > 0) {
+          const userIds = ids.map(id => id?.toString()).filter(id => !excludeIds.includes(id)).map(id => new mongoose.Types.ObjectId(id))
+          pipeline.push(bookingQuery(req.user, userIds));
+        }
       } else {
         pipeline.push(bookingQuery(req.user, ids));
       }
@@ -3811,7 +3826,12 @@ router.get("/reportOfInActiveEmployee", verifyToken, async (req, res) => {
                   {
                     $subtract: [
                       new Date(),
-                      { $ifNull: ["$lastBookingDate", { $ifNull: ["$dateOfJoining", "$createdAt"] }] },
+                      {
+                        $ifNull: [
+                          "$lastBookingDate",
+                          { $ifNull: ["$dateOfJoining", "$createdAt"] },
+                        ],
+                      },
                     ],
                   },
                   1000 * 60 * 60 * 24,
