@@ -28,19 +28,9 @@ jobs:
         key: ${{ secrets.AWS_SSH_KEY }}
         port: 22
         script: |
+          pwd
           cd /axproperty_api
-          if [ ! -d ".git" ]; then
-            rm -rf .[^.]* *
-            git config --global user.email "dev1@swavishtek.com"
-            git config --global user.name "swavishSoftware1"
-            git clone https://${{ secrets.GIT_PAT }}@github.com/swavishSoftware1/axproperty_api.git .
-            git remote set-url origin https://${{ secrets.GIT_PAT }}@github.com/swavishSoftware1/axproperty_api.git
-          else
-            git pull origin master
-            git reset --hard origin/master
-            git clean -fd
-          fi
-          npm cache clean --force
-          rm -rf node_modules
-          npm ci
-          pm2 restart index.js
+          pwd
+          sudo su
+          pwd
+          cd /axproperty_api
