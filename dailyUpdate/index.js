@@ -398,9 +398,9 @@ const sendVisaExpiryNotifications = async () => {
        const hrUsers = await User.find({
       email: {
         $in: [
-          // "hr@axproperty.com",
-          // "aakriti.bisht@axproperty.com",
-          // "mohdkashif1008@gmail.com",
+          "hr@axproperty.com",
+          "aakriti.bisht@axproperty.com",
+          "mohdkashif1008@gmail.com",
           "mchokotiya62@gmail.com"
         ]
       },
