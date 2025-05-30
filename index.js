@@ -23,6 +23,7 @@ const leadGen = require("./routes/leadAutomate");
 const incentiveRouter = require("./routes/incentive");
 const dailyUpdate = require("./dailyUpdate");
 const socket = require("./socket");
+const HrmsAdminSettings = require("./routes/hrms/hrmsAdminSettings");
 
 dotenv.config();
 
@@ -63,6 +64,7 @@ app.use("/api/hrms/user", hrmsUserRouter);
 app.use("/api/hrms/leave", hrmsLeaveRouter);
 app.use("/api/hrms/att", hrmsAttRouter);
 app.use("/api/hrms/dashboard", hrmsDashboardRouter);
+app.use("/api/hrms/hrms-settings", HrmsAdminSettings);
 app.use("/api", leadRouter);
 
 app.get("/health", (req, res) => {

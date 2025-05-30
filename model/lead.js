@@ -75,6 +75,10 @@ const leadSchema = new mongoose.Schema(
       },
     ],
     claimCount:{type: Number, default: 0},
+    isPooled: {
+      type: mongoose.Schema.Types.Boolean,
+      required: false
+    },
   },
   { timestamps: true }
 );

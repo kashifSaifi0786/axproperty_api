@@ -533,6 +533,41 @@ const autoAssign = async () => {
   }
 };
 
+// mark lead for pool
+const markLeadForPool = async () => {
+  const leadPoolStatuses = [
+    leadStatus.assign,
+    leadStatus.new,
+    leadStatus.no_response,
+    leadStatus.not_able_to_connect,
+  ];
+  const leadPoolStartDate = dayjs.tz("2024-12-01");
+  const inactivityPeriod = dayjs().subtract(3, "day");
+  const self = false;
+  const type = "lead";
+
+  try {
+    const updateLead = await Lead.updateMany(
+      {
+        isPooled: { $ne: true },
+        type,
+        status: { $in: leadPoolStatuses },
+        self,
+        updatedAt: { $lte: inactivityPeriod.toDate() },
+        createdAt: { $gte: leadPoolStartDate.toDate() },
+      },
+      {
+        $set: { isPooled: true },
+      }
+    );
+    console.log(`${updateLead.modifiedCount} leads marked as pooled.`);
+  } catch (err) {
+    console.error("Error updating pooled leads:", err);
+  }
+};
+
+cron.schedule("0 0,6,12,18 * * *", markLeadForPool);
+
 cron.schedule("0 10-20 * * *", autoAssign);
 
 // cron.schedule("*/20 * * * * *", leaveCredit);

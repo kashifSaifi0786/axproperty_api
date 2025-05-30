@@ -28,9 +28,14 @@ const bookingQuery = (user, ids) => {
             $in: ids,
           },
         },
+        // {
+        //   "agents._id": {
+        //     $in: [new mongoose.Types.ObjectId(user._id)],
+        //   },
+        // },
         {
           "agents._id": {
-            $in: [new mongoose.Types.ObjectId(user._id)],
+            $in: ids,
           },
         },
       ],
