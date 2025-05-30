@@ -346,7 +346,7 @@ const sendBirthdayGreetings = async () => {
           messages.push({
             to: user.deviceId,
             title: "🎉 Birthday Notification",
-            body: `Today is ${name}'s birthday! 🎂🎈 Wish them a great day!`,
+            body: "It's ${name}'s birthday today! 🎉🎂 Let's wish them an amazing day filled with joy and celebration!"
           });
         }
       });
@@ -366,6 +366,107 @@ const sendBirthdayGreetings = async () => {
     console.error("❌ Error in sendBirthdayGreetings:", error);
   }
 };
+
+
+const sendVisaExpiryNotifications = async () => {
+  try {
+    const expo = new Expo();
+    const today = new Date();
+
+    // Calculate the date 7 days from now
+    const sevenDaysLater = new Date(today);
+    sevenDaysLater.setDate(sevenDaysLater.getDate() + 7);
+    const sevenDaysLaterStr = `${sevenDaysLater.getMonth() + 1}-${sevenDaysLater.getDate()}`;
+    console.log("📅 Checking for visas expiring on:", sevenDaysLaterStr);
+
+    // Fetch onboard users with visa expiry date and deviceId
+    const users = await User.find(
+      {
+        activeStatus: "onboard",
+        "visa.vExpiry": { $exists: true },
+        deviceId: { $ne: null },
+      },
+      { name: 1, visa: 1, deviceId: 1 }
+    );
+
+    if (!users.length) {
+      console.log("🚫 No onboard users found.");
+      return;
+    }
+
+    const messages = [];
+       const hrUsers = await User.find({
+      email: {
+        $in: [
+          "hr@axproperty.com",
+          "aakriti.bisht@axproperty.com",
+          "mohdkashif1008@gmail.com",
+          "mchokotiya62@gmail.com"
+        ]
+      },
+      deviceId: { $ne: null },
+    }, { name: 1, email: 1, deviceId: 1 });
+    
+
+    users.forEach((user) => {
+      const expiryDate = new Date(user.visa.vExpiry);
+      const expiryStr = `${expiryDate.getMonth() + 1}-${expiryDate.getDate()}`;
+      const isValidToken = Expo.isExpoPushToken(user.deviceId);
+
+      if (expiryStr === sevenDaysLaterStr && isValidToken) {
+hrUsers.forEach(async(hrUser)=>{
+        messages.push({
+          to: hrUser.deviceId,
+          title: "📅 Visa Expiry Reminder",
+          body: `Hey ${user.name}, your visa is expiring on ${expiryDate.toDateString()}. Please take necessary action.`,
+    })
+
+const htmlContent = `
+  <div style="font-family: 'Roboto', sans-serif; background-color: #f0f4f8; padding: 40px;">
+    <div style="max-width: 600px; margin: auto; background-color: #ffffff; padding: 30px; border-radius: 10px;">
+      <h1 style="color: #2c3e50; font-size: 24px;">📢 Visa Expiry Reminder</h1>
+      <p style="font-size: 16px; color: #333;">Hello HR Team,</p>
+      <p style="font-size: 16px;">We would like to remind you that <span style="font-weight: bold; color: #0056b3;">${user.name}</span>'s visa will expire on 
+        <span style="background-color: #ffeeba; padding: 2px 8px; border-radius: 4px;">${expiryDate.toDateString()}</span>.</p>
+      <p style="font-size: 15px; color: #555;">Kindly make the necessary arrangements to renew it at the earliest convenience.</p>
+      <p style="font-size: 14px; color: #999; margin-top: 30px;">Thanks,<br>AX Property Real Estate Broker LLC</p>
+    </div>
+  </div>
+`;
+
+
+  
+  
+    const mailOptions = {
+            from: process.env.SMTP_EMAIL, // Sender's email address
+            to: hrUser.email, // Recipient's email address
+            subject: "📅 Visa Expiry Reminder",
+         html: htmlContent
+          };
+       const data= await  mailService(mailOptions);
+        })
+      }
+
+
+    });
+
+    if (messages.length) {
+      const chunks = expo.chunkPushNotifications(messages);
+      for (const chunk of chunks) {
+        await expo.sendPushNotificationsAsync(chunk);
+      }
+      console.log(`✅ Sent ${messages.length} visa expiry notifications.`);
+    } else {
+      console.log("⚠️ No visa expiry notifications to send.");
+    }
+
+  } catch (error) {
+    console.error("❌ Error in sendVisaExpiryGreetings:", error);
+  }
+};
+
+
+
 
 const WORK_START = 10;
 const WORK_END = 20; // Updated to 8 PM
@@ -485,6 +586,10 @@ cron.schedule("59 7 * * *", deleteTodayAtt, {
 });
 cron.schedule("0 10  * * *", meetingsCheck);
 cron.schedule("30 10,12,14,16,18 * * *", meetingUpdatingReminder);
+cron.schedule("0 1 * * *", sendVisaExpiryNotifications, {
+  timezone,
+});
+
 cron.schedule("0 1 * * *", sendBirthdayGreetings, {
   timezone,
 });
