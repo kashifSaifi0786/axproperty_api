@@ -57,6 +57,7 @@ const {
   getStatusHistory,
   leadPoolList,
   claimLead,
+  pushNotification
 } = require("../controllers/lead");
 const { commonGetLeadQuery } = require("../utils/commonQueries");
 const { leadExcel } = require("../controllers/excel");
@@ -1530,5 +1531,6 @@ router.put(
 );
 
 router.get("/download-invoice/:id", downloadInvoice);
+router.post("notification",isAdminAndSrManager,pushNotification)
 
 module.exports = router;

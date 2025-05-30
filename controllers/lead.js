@@ -11,6 +11,7 @@ const { supSubAdminArr } = require("../utils/common");
 const { userRoles, leadStatus } = require("../utils/menuItems");
 const { getUsersForLeadPool } = require("./user");
 const { getTeamUsers } = require("./common");
+const {  Expo } = require("expo-server-sdk");
 
 const getStatusHistory = async (req, res) => {
   try {
@@ -211,5 +212,94 @@ const claimLead = async (req, res) => {
     res.status(500).json("Internal server error");
   }
 };
+// const pushNotification=async(req,res)=>{
+// try {
+//   const expo = new Expo();
+//   const {leadId,message}=req.body
+//   console.log("lead:",leadId)
+//   const checkLead= await Lead.findOne({_id:leadId})
+//   console.log("checkLead:",checkLead)
+//   if(!checkLead){
+//     return res.status(404).json({success:false,message:"lead not found ",data:null})
+//   }
+//   const get_deviceId= await User.findOne({_id:checkLead.assign})
+//   if(!get_deviceId){
+//     return res.status(404).json({
+//       success:false,message:"device Id is not found ",data:null
+//     }) 
+//    }
+// let lead_message=[]
+// message.push({
+//   to:get_deviceId.deviceId,
+//   title:"Notify team Member",
+//   body:message
+// })
 
-module.exports = { getStatusHistory, leadPoolList, claimLead };
+// if(lead_message.length){
+//   const chunks= expo.chunkPushNotifications(lead_message)
+//   for(const chunk of chunks){
+//     await expo.sendPushNotificationsAsync(chunk)
+//   }
+//   return res.status(200).json({
+//     success:true,message:"notify team member successfully ",data:null
+//   })
+// }else{
+//   return res.status(400).json({success:false,message:"no valid message to send ",data:null})
+// }
+
+// } catch (error) {
+//   return res.status(500).json({
+//     success:false,message:error.message,data:null
+//   })
+// }
+// }
+// const { Expo } = require("expo-server-sdk");
+
+const pushNotification = async (req, res) => {
+  try {
+    const expo = new Expo();
+    const { leadId, message } = req.body;
+
+    // Find the lead
+    const checkLead = await Lead.findById(leadId);
+    if (!checkLead) {
+      return res.status(404).json({ success: false, message: "Lead not found", data: null });
+    }
+
+    // Find the user assigned to the lead
+    const assignedUser = await User.findById(checkLead.assign);
+    if (!assignedUser || !assignedUser.deviceId) {
+      return res.status(404).json({ success: false, message: "Device ID not found for assigned user", data: null });
+    }
+
+    // Validate Expo push token
+    if (!Expo.isExpoPushToken(assignedUser.deviceId)) {
+      return res.status(400).json({ success: false, message: "Invalid Expo push token", data: null });
+    }
+
+    const notificationMessage = [{
+      to: assignedUser.deviceId,
+      title: "📢 Notify Team Member",
+      body: message,
+    }];
+
+    // Send push notification
+    const chunks = expo.chunkPushNotifications(notificationMessage);
+    for (const chunk of chunks) {
+       await expo.sendPushNotificationsAsync(chunk);
+    }
+
+    return res.status(200).json({ success: true, message: "Notification sent successfully", data: null });
+
+  } catch (error) {
+    console.error("Error in pushNotification:", error);
+    return res.status(500).json({
+      success: false,
+      message: error.message,
+      data: null
+    });
+  }
+};
+
+module.exports = { getStatusHistory, leadPoolList, claimLead ,pushNotification};
+
