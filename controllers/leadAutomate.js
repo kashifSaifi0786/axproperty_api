@@ -16,8 +16,6 @@ const VERIFY_TOKEN = "my_verify_token"; // Token to verify the webhook
 const APP_ID = "497657243241828"; // Your App ID
 const APP_SECRET = "6f6668bec23b20a09790e34f2d142f64"; // Your App Secret
 const PIXEL_ID = "500781749465576"; // Replace with your Pixel ID
-let USER_ACCESS_TOKEN =
-  "EAAHEnds0DWQBO3ubLpwIQxVHKgFpDZCjzYzRQ5vtRWuGZB7sPjHWt6x10hsTIw596OSG18Sm73qtDeChevQM5kTDGgTLJrKdONCokwWEzMHZBYaorUShTQ0izYZAnuBt42OxerfWPypoGkUuojHWHpA7RNv0ZCIJOwePEK1wGM1PxsWeHanMo"; // Replace with a valid token
 
 // Utility to hash data
 const hashValue = (value) =>
@@ -179,7 +177,7 @@ const getPageName = async (pageId) => {
     const response = await axios.get(
       `https://graph.facebook.com/v17.0/${pageId}`,
       {
-        params: { access_token: USER_ACCESS_TOKEN, fields: "name" },
+        params: { access_token: process.env.USER_ACCESS_TOKEN, fields: "name" },
       }
     );
     return response.data.name || "Unknown Page";
@@ -246,7 +244,10 @@ const postWebhook = async (req, res) => {
                 `New lead generated on Page: ${pageName}, Lead ID: ${leadId}`
               );
 
-              const leadData = await fetchLeadById(leadId, USER_ACCESS_TOKEN);
+              const leadData = await fetchLeadById(
+                leadId,
+                process.env.USER_ACCESS_TOKEN
+              );
               console.log("lead data", leadData);
               if (leadData) {
                 // await processLead(
