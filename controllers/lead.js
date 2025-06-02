@@ -4,13 +4,18 @@ const {
   getAllProjectMemberIdsForUser,
   getAllProjectMemberIdsForSrManager,
 } = require("./project");
-const { dayjs, paginationKeys } = require("../utils/commonMethod");
+const {
+  dayjs,
+  paginationKeys,
+  escapeRegExp,
+} = require("../utils/commonMethod");
 const { commonGetLeadQuery } = require("../utils/commonQueries");
 const User = require("../model/user");
 const { supSubAdminArr } = require("../utils/common");
 const { userRoles, leadStatus } = require("../utils/menuItems");
 const { getUsersForLeadPool } = require("./user");
 const { getTeamUsers } = require("./common");
+const {  Expo } = require("expo-server-sdk");
 
 const getStatusHistory = async (req, res) => {
   try {
@@ -57,9 +62,11 @@ const leadPoolList = async (req, res) => {
   const limit = parseInt(req.query.limit) || 10;
   const search = req.query.search;
   // const type = "lead";
-  const pipeline = [{
-    $match: { isPooled: true },
-  }];
+  const pipeline = [
+    {
+      $match: { isPooled: true },
+    },
+  ];
   // const leadPoolStatuses = [
   //   leadStatus.assign,
   //   leadStatus.new,
@@ -120,14 +127,25 @@ const leadPoolList = async (req, res) => {
     // });
 
     if (search) {
-      const regex = { $regex: search, $options: "i" };
+      // const regex = { $regex: search, $options: "i" };
+      const regex = new RegExp(escapeRegExp(String(search)), "i");
       pipeline.push({
         $match: {
           $or: [
             { name: regex },
-            { email: regex },
             { source: regex },
             { clientName: regex },
+            { clientEmail: regex },
+            { clientMobile: regex },
+            { whatsapp: regex },
+            { status: regex },
+            { comments: regex },
+            { "assign.name": regex },
+            { "assign.lastName": regex },
+            { "assign.email": regex },
+            { "assign.mobile": regex },
+            { "assign.empCode": regex },
+            { "team.name": regex },
           ],
         },
       });
@@ -189,8 +207,7 @@ const claimLead = async (req, res) => {
 
     if (user.dailyClaim >= dailyLimit)
       return res.status(403).json("Your claim limit of 2 leads exceeds.");
-    
-  lead.claimCount= lead.claimCount +1;
+
     user.dailyClaim++;
 
     lead.status = leadStatus.assign;
@@ -213,5 +230,68 @@ const claimLead = async (req, res) => {
   }
 };
 
+const sendToLeadPool = async (req, res) => {
+  const { _ids = [] } = req.body;
+  try {
+    const objectIds = _ids.map((id) => new mongoose.Types.ObjectId(id));
+    const results = await Lead.updateMany(
+      { _id: { $in: objectIds } },
+      { $set: { isPooled: true } }
+    );
+    res
+      .status(200)
+      .json({ message: `${results.modifiedCount} Leads sent to the pool.` });
+  } catch (err) {
+    res.status(400).json({ message: `Unable to send to lead pool` });
+  }
+};
 
-module.exports = { getStatusHistory, leadPoolList, claimLead };
+
+const pushNotification = async (req, res) => {
+  try {
+    const expo = new Expo();
+    const { leadId, message } = req.body;
+
+    // Find the lead
+    const checkLead = await Lead.findById(leadId);
+    if (!checkLead) {
+      return res.status(404).json({ success: false, message: "Lead not found", data: null });
+    }
+
+    // Find the user assigned to the lead
+    const assignedUser = await User.findById(checkLead.assign);
+    if (!assignedUser || !assignedUser.deviceId) {
+      return res.status(404).json({ success: false, message: "Device ID not found for assigned user", data: null });
+    }
+
+    // Validate Expo push token
+    if (!Expo.isExpoPushToken(assignedUser.deviceId)) {
+      return res.status(400).json({ success: false, message: "Invalid Expo push token", data: null });
+    }
+
+    const notificationMessage = [{
+      to: assignedUser.deviceId,
+      title: "📢 Notify Team Member",
+      body: message,
+    }];
+
+    // Send push notification
+    const chunks = expo.chunkPushNotifications(notificationMessage);
+    for (const chunk of chunks) {
+       await expo.sendPushNotificationsAsync(chunk);
+    }
+
+    return res.status(200).json({ success: true, message: "Notification sent successfully", data: null });
+
+  } catch (error) {
+    console.error("Error in pushNotification:", error);
+    return res.status(500).json({
+      success: false,
+      message: error.message,
+      data: null
+    });
+  }
+};
+
+
+module.exports = { getStatusHistory, leadPoolList, claimLead, sendToLeadPool, pushNotification };
