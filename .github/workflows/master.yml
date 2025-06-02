@@ -29,5 +29,5 @@ jobs:
         port: 22
         script: |
           sudo -s
-          cd /axproperty_api
+          cd ./axproperty_api
           node -v
