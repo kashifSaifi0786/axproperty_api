@@ -1381,10 +1381,10 @@ router.post("/updateBookingByIdV2/:id", verifyToken, async (req, res) => {
       booking.type = meetingData.lead.type;
       booking.whatsapp = meetingData.lead.whatsapp;
     }
-    let updatedStatus = inputStatus;
-    if (booking.status === "rejected") {
-      updatedStatus = "pending";
-    }
+    // let updatedStatus = inputStatus;
+    // if (booking.status === "rejected") {
+    //   updatedStatus = "pending";
+    // }
     // Set fields
     booking.set({
       developer,
@@ -1410,8 +1410,9 @@ router.post("/updateBookingByIdV2/:id", verifyToken, async (req, res) => {
       commissionPerc,
       netCommission,
       date,
-      status: updatedStatus,
+      // status: updatedStatus,
       paymentStatus,
+      inputStatus,
       remarks,
       passportNumber,
       dateOfBirth,
