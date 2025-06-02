@@ -1,7 +1,7 @@
 const { default: mongoose } = require("mongoose");
 const Project = require("../model/projects");
 const { supSubAdminArr } = require("../utils/common");
-const { paginationKeys, isLocalNumber } = require("../utils/commonMethod");
+const { paginationKeys, isLocalNumber, dayjs } = require("../utils/commonMethod");
 const { projectValidation } = require("../utils/validations");
 const User = require("../model/user");
 const Lead = require("../model/lead");
@@ -276,6 +276,7 @@ const leadDistribution = async (
         email: "yazdan@axproperty.com",
       });
       lead.assign = assigningUser;
+      lead.assignedAt = dayjs().toDate();
       lead.assignedUsers?.push({
         userId: assigningUser?._id,
         additional: additionalMessage,
@@ -333,6 +334,7 @@ const leadDistribution = async (
 
       // Update the lead document to set the assigned member
       lead.assign = assignedMember;
+      lead.assignedAt = dayjs().toDate();
       lead.projectId = project._id;
       lead.name = project.projectName;
       // lead.isSocial = true;

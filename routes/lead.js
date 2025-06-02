@@ -108,6 +108,7 @@ router.post("/", verifyToken, async (req, res) => {
             ...lead,
             team: team._id,
             assign,
+            assignedAt: dayjs().toDate(),
             status: "new",
             assignedUsers: [{ userId: assign }],
           }))
@@ -117,6 +118,7 @@ router.post("/", verifyToken, async (req, res) => {
           ...data,
           team: team._id,
           assign,
+          assignedAt: dayjs().toDate(),
           status: "new",
           assignedUsers: [{ userId: assign }],
         });
@@ -133,6 +135,7 @@ router.post("/", verifyToken, async (req, res) => {
           ...data,
           status: "new",
           assign: req.user._id,
+          assignedAt: dayjs().toDate(),
           self: true,
         };
         leadData.assignedUsers = [];
@@ -564,6 +567,7 @@ async function assignLeads(assign, leads, assignBy) {
       $set: {
         team,
         assign,
+        assignedAt: dayjs().toDate(),
         status: leadStatus.assign,
         statusInfo: "",
       },
