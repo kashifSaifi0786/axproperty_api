@@ -582,6 +582,9 @@ function calculateWorkingHours(start, end) {
   return totalHours;
 }
 
+
+
+
 const autoAssign = async () => {
   const currentHour = new Date().getHours();
   if (currentHour < 10 || currentHour >= 20) return;
@@ -608,6 +611,9 @@ const autoAssign = async () => {
         await leadDistribution(lead, "Forwarded by TAT", false);
         lead.statusChangedAt = dayjs().toDate();
 
+        if(lead.type === "lead" && !lead.self){
+          lead.isPooled = false
+        }
         await lead.save();
         console.log(lead.name + " pass\n\n");
       })
@@ -651,9 +657,9 @@ const markLeadForPool = async () => {
   }
 };
 
-cron.schedule("0 0,6,12,18 * * *", markLeadForPool);
-
+cron.schedule("0 10-20 * * *", markLeadForPool);
 cron.schedule("0 10-20 * * *", autoAssign);
+
 
 // cron.schedule("*/20 * * * * *", leaveCredit);
 cron.schedule("0 6 * * *", accrueLeaves);

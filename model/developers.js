@@ -2,10 +2,10 @@ const mongoose = require("mongoose");
 
 const developerSchema = new mongoose.Schema(
   {
-    name: { type: "string", required: true },
+    name: { type: String, required: true },
     coordinates: {
-      lat: { type: "string", default: null },
-      lng: { type: "string", default: null },
+      lat: { type: String, default: null },
+      lng: { type: String, default: null },
     },
     location: String
   },

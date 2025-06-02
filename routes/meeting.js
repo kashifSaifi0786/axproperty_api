@@ -17,6 +17,7 @@ const {
   findCommonIds,
   formatDate,
   formatTime,
+  escapeRegExp,
 } = require("../utils/commonMethod");
 const mongoose = require("mongoose");
 const ObjectId = mongoose.Types.ObjectId;
@@ -274,6 +275,7 @@ router.get("/", verifyToken, async (req, res) => {
     clientMobile,
     clientEmail,
     exclude = "{}",
+    teamId = null,
   } = req.query;
   const page = parseInt(req.query.page) || 1;
   const limit = parseInt(req.query.limit) || 10;
@@ -281,7 +283,7 @@ router.get("/", verifyToken, async (req, res) => {
   const downloadExcel = req.query.downloadExcel || false;
 
   const excludeMembers = JSON.parse(decodeURIComponent(exclude));
-  const excludeIds = [];
+  let excludeIds = [];
   if (excludeMembers?.srManager && Array.isArray(srManager)) {
     excludeIds.push(...srManager);
   }
@@ -297,56 +299,56 @@ router.get("/", verifyToken, async (req, res) => {
   if (excludeMembers?.agent && Array.isArray(agent)) {
     excludeIds.push(...agent);
   }
-
-    const excludeSet = new Set(excludeIds.map(String));
-  const filterAndConvertIds = (ids, excludeSet) => {
-  return ids
-    .filter(id => !excludeSet.has(id.toString()))
-    .map(id => new mongoose.Types.ObjectId(id));
-  };
-
-  // if (excludeIds.length > 0) {
-  //   const convertedList = excludeIds.map(
-  //     (id) => new mongoose.Types.ObjectId(id)
-  //   );
-  //   pipeline.push({
-  //     $match: {
-  //       createdBy: { $nin: convertedList },
-  //     },
-  //   });
-  // }
-
-  const isExcluded =
-    srManager && srManager.length > 0 && excludeMembers?.srManager
-      ? true
-      : manager && manager.length > 0 && excludeMembers?.manager
-      ? true
-      : assistantManager &&
-        assistantManager.length > 0 &&
-        excludeMembers?.assistantManager
-      ? true
-      : teamLead && teamLead.length > 0 && excludeMembers?.teamLead
-      ? true
-      : agent && agent.length > 0 && excludeMembers?.agent
-      ? true
-      : false;
+  excludeIds = excludeIds.filter((id) => id);
 
   try {
-    let meetings = [];
-
     //multiple users array store
-    let commonArr;
+    let commonArr = [];
+    if (srManager && Array.isArray(srManager)) {
+      commonArr.push(...srManager);
+    } else if (manager && Array.isArray(manager)) {
+      commonArr.push(...manager);
+    } else if (assistantManager && Array.isArray(assistantManager)) {
+      commonArr.push(...assistantManager);
+    } else if (teamLead && Array.isArray(teamLead)) {
+      commonArr.push(...teamLead);
+    } else if (agent && Array.isArray(agent)) {
+      commonArr.push(...agent);
+    }
+    commonArr = commonArr.filter((id) => id);
 
-    if (srManager && srManager.length > 0) {
-      commonArr = srManager;
-    } else if (manager && manager.length > 0) {
-      commonArr = manager;
-    } else if (assistantManager && assistantManager.length > 0) {
-      commonArr = assistantManager;
-    } else if (teamLead && teamLead.length > 0) {
-      commonArr = teamLead;
-    } else if (agent && agent.length > 0) {
-      commonArr = agent;
+    let teamMembers = [];
+    if (teamId) {
+      const team = await Team.findById(teamId).lean();
+      if (team) {
+        if (req.user.role === "sup_admin" || req.user.role === "sub_admin") {
+          teamMembers.push(
+            team.srManager,
+            team.manager,
+            team.assistantManager,
+            team.teamLead,
+            ...(team.agents || [])
+          );
+        } else if (req.user.role === "sr_manager") {
+          teamMembers.push(
+            team.manager,
+            team.assistantManager,
+            team.teamLead,
+            ...(team.agents || [])
+          );
+        } else if (req.user.role === "manager") {
+          teamMembers.push(
+            team.assistantManager,
+            team.teamLead,
+            ...(team.agents || [])
+          );
+        } else if (req.user.role === "assistant_manager") {
+          teamMembers.push(team.teamLead, ...(team.agents || []));
+        } else if (req.user.role === "team_lead") {
+          teamMembers.push(...(team.agents || []));
+        }
+        teamMembers = teamMembers.filter((id) => id);
+      }
     }
 
     //datewise filter
@@ -371,46 +373,45 @@ router.get("/", verifyToken, async (req, res) => {
     }
 
     if (req.user.role === "sup_admin" || req.user.role === "sub_admin") {
-      // meetings = await Meeting.aggregate(meetingPipeline);
-      if (commonArr && !isExcluded) {
-        let objArr = commonArr.map((id) => new mongoose.Types.ObjectId(id));
+      commonArr = [...new Set([...commonArr, ...teamMembers])];
+      commonArr = commonArr.filter((id) => !excludeIds.includes(id));
+      if (commonArr.length > 0) {
         pipeline.push({
           $match: {
             createdBy: {
-              $in: objArr,
+              $in: commonArr.map((id) => new mongoose.Types.ObjectId(id)),
+            },
+          },
+        });
+      } else if (commonArr.length === 0 && excludeIds.length > 0) {
+        pipeline.push({
+          $match: {
+            createdBy: {
+              $nin: excludeIds.map((id) => new mongoose.Types.ObjectId(id)),
             },
           },
         });
       }
-
       pipeline.push(...meetingPipeline);
-      // meetings = await Meeting.find()
-      //   .populate({
-      //     path: "lead",
-      //     populate: [
-      //       {
-      //         path: "team",
-      //         select: "-agents",
-      //       },
-      //     ],
-      //   })
-      //   .populate("createdBy", "name role")
-      //   .sort({ createdAt: -1 });
-      // } else if (req.user.role === "sr_manager") {
     } else {
       const ids = await getTeamUsers(req.user);
-
-      if (commonArr) {
+      if (commonArr.length > 0 || teamMembers.length > 0) {
         let commonIds = findCommonIds(commonArr, ids);
-        const filtered = filterAndConvertIds(commonIds, excludeSet)
-
-        pipeline.push({
-          $match: {
-            createdBy: {
-              $in: filtered,
+        commonIds = commonIds.map((id) => id?.toString());
+        commonIds = [...new Set([...commonIds, ...teamMembers])];
+        commonIds = commonIds.filter((id) => !excludeIds.includes(id));
+        if (commonIds.length > 0)
+          pipeline.push({
+            $match: {
+              createdBy: {
+                $in: commonIds,
+              },
             },
-          },
-        });
+          });
+        else if (commonIds.length === 0 && excludeIds.length > 0) {
+          const userIds = ids.map(id => id?.toString()).filter(id => !excludeIds.includes(id)).map(id => new mongoose.Types.ObjectId(id))
+          pipeline.push(meetingsQuery(req.user, userIds));
+        }
       } else {
         pipeline.push(meetingsQuery(req.user, ids));
       }
@@ -420,7 +421,8 @@ router.get("/", verifyToken, async (req, res) => {
 
     //search filter
     if (search) {
-      const regex = { $regex: search, $options: "i" };
+      // const regex = { $regex: search, $options: "i" };
+      const regex = new RegExp(escapeRegExp(String(search)), "i");
 
       pipeline.push({
         $match: {
@@ -428,13 +430,19 @@ router.get("/", verifyToken, async (req, res) => {
             { "lead.name": regex },
             { "lead.clientName": regex },
             { "lead.clientEmail": regex },
+            { "lead.clientMobile": regex },
+            { "lead.source": regex },
+            { "lead.projectId": regex },
 
             { "createdBy.name": regex },
-            { "lead.clientMobile": regex },
             { clientCountry: regex },
             { clientCity: regex },
             { clientAddress: regex },
             { productPitch: regex },
+            { "meetings.location": regex },
+            { "meetings.remarks": regex },
+            { "meetings.status": regex },
+            { "meetings.conductMeetingAddress": regex },
             // Add other fields you want to search in here
           ],
         },
