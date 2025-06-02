@@ -28,9 +28,7 @@ jobs:
         key: ${{ secrets.AWS_SSH_KEY }}
         port: 22
         script: |
+          sudo ls
+          sudo cd /axproperty_api
+          sudo ls
           pwd
-          cd /axproperty_api
-          pwd
-          sudo su
-          pwd
-          cd /axproperty_api
