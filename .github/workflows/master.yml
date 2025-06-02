@@ -28,6 +28,9 @@ jobs:
         key: ${{ secrets.AWS_SSH_KEY }}
         port: 22
         script: |
-          sudo -s
           cd ./axproperty_api
-          node -v
+          git pull origin master
+          npm cache clean --force
+          rm -rf node_modules
+          npm ci
+          pm2 restart index.js
