@@ -21,6 +21,7 @@ const {
   dayjs,
   formatDate,
   formatTime,
+  escapeRegExp,
 } = require("../utils/commonMethod");
 const mongoose = require("mongoose");
 const ObjectId = mongoose.Types.ObjectId;
@@ -749,8 +750,32 @@ router.post(
 );
 
 router.get("/", verifyToken, async (req, res) => {
-  console.log("dekho data aaya kya");
-  const pipeline = [];
+  // console.log("dekho data aaya kya");
+  const pipeline = [
+    {
+      $lookup: {
+        from: "developers",
+        localField: "developer",
+        foreignField: "_id",
+        as: "developer_info",
+      },
+    },
+    {
+      $set: {
+        developer: {
+          $cond: {
+            if: { $gt: [{ $size: "$developer_info" }, 0] },
+            then: { $arrayElemAt: ["$developer_info", 0] },
+            else: "$developer",
+          },
+        },
+      },
+    },
+    {
+      $unset: "developer_info",
+    },
+  ];
+
   const {
     status,
     type,
@@ -775,6 +800,7 @@ router.get("/", verifyToken, async (req, res) => {
     search,
     businessStatus,
     exclude = "{}",
+    teamId = null,
   } = req.query;
   const unit = parseInt(req.query.unit || 0);
 
@@ -784,7 +810,7 @@ router.get("/", verifyToken, async (req, res) => {
   const downloadExcel = req.query.downloadExcel || false;
 
   const excludeMembers = JSON.parse(decodeURIComponent(exclude));
-  const excludeIds = [];
+  let excludeIds = [];
   if (excludeMembers?.srManager && Array.isArray(srManager)) {
     excludeIds.push(...srManager);
   }
@@ -800,26 +826,9 @@ router.get("/", verifyToken, async (req, res) => {
   if (excludeMembers?.agent && Array.isArray(agent)) {
     excludeIds.push(...agent);
   }
-
-  // if(excludeIds.length > 0){
-  //   const convertedList = excludeIds.map(id => new mongoose.Types.ObjectId(id) )
-  //   pipeline.push({
-  //     $match: {
-  //       createdBy: { $nin: convertedList },
-  //     }
-  //   })
-  // }
-
-  const excludeSet = new Set(excludeIds.map(String));
-  const filterAndConvertIds = (ids, excludeSet) => {
-    return ids
-      .filter((id) => !excludeSet.has(id.toString()))
-      .map((id) => new mongoose.Types.ObjectId(id));
-  };
+  excludeIds = excludeIds.filter((id) => id);
 
   try {
-    // let bookings = [];
-
     if (startDate || endDate) {
       console.log(startDate);
       const start = dayjs(startDate).startOf("day").toDate();
@@ -835,71 +844,100 @@ router.get("/", verifyToken, async (req, res) => {
       });
     }
 
-    let commonArr;
+    let commonArr = [];
+    if (srManager && Array.isArray(srManager)) {
+      commonArr.push(...srManager);
+    } else if (manager && Array.isArray(manager)) {
+      commonArr.push(...manager);
+    } else if (assistantManager && Array.isArray(assistantManager)) {
+      commonArr.push(...assistantManager);
+    } else if (teamLead && Array.isArray(teamLead)) {
+      commonArr.push(...teamLead);
+    } else if (agent && Array.isArray(agent)) {
+      commonArr.push(...agent);
+    }
+    commonArr = commonArr.filter((id) => id);
 
-    if (srManager && srManager.length > 0) {
-      commonArr = srManager;
-    } else if (manager && manager.length > 0) {
-      commonArr = manager;
-    } else if (assistantManager && assistantManager.length > 0) {
-      commonArr = assistantManager;
-    } else if (teamLead && teamLead.length > 0) {
-      commonArr = teamLead;
-    } else if (agent && agent.length > 0) {
-      commonArr = agent;
+    let teamMembers = [];
+    if (teamId) {
+      const team = await Team.findById(teamId).lean();
+      if (team) {
+        if (req.user.role === "sup_admin" || req.user.role === "sub_admin") {
+          teamMembers.push(
+            team.srManager,
+            team.manager,
+            team.assistantManager,
+            team.teamLead,
+            ...(team.agents || [])
+          );
+        } else if (req.user.role === "sr_manager") {
+          teamMembers.push(
+            team.manager,
+            team.assistantManager,
+            team.teamLead,
+            ...(team.agents || [])
+          );
+        } else if (req.user.role === "manager") {
+          teamMembers.push(
+            team.assistantManager,
+            team.teamLead,
+            ...(team.agents || [])
+          );
+        } else if (req.user.role === "assistant_manager") {
+          teamMembers.push(team.teamLead, ...(team.agents || []));
+        } else if (req.user.role === "team_lead") {
+          teamMembers.push(...(team.agents || []));
+        }
+        teamMembers = teamMembers.filter((id) => id);
+      }
     }
 
-    const isExcluded =
-      srManager && srManager.length > 0 && excludeMembers?.srManager
-        ? true
-        : manager && manager.length > 0 && excludeMembers?.manager
-        ? true
-        : assistantManager &&
-          assistantManager.length > 0 &&
-          excludeMembers?.assistantManager
-        ? true
-        : teamLead && teamLead.length > 0 && excludeMembers?.teamLead
-        ? true
-        : agent && agent.length > 0 && excludeMembers?.agent
-        ? true
-        : false;
-
     if (req.user.role === "sup_admin" || req.user.role === "sub_admin") {
-      if (commonArr && !isExcluded) {
-        let objArr = commonArr.map((id) => new mongoose.Types.ObjectId(id));
+      commonArr = [...new Set([...commonArr, ...teamMembers])];
+      commonArr = commonArr.filter((id) => !excludeIds.includes(id));
+      if (commonArr.length > 0) {
         pipeline.push({
           $match: {
             createdBy: {
-              $in: objArr,
+              $in: commonArr.map((id) => new mongoose.Types.ObjectId(id)),
+            },
+          },
+        });
+      } else if (commonArr.length === 0 && excludeIds.length > 0) {
+        pipeline.push({
+          $match: {
+            createdBy: {
+              $nin: excludeIds.map((id) => new mongoose.Types.ObjectId(id)),
             },
           },
         });
       }
       pipeline.push(...bookingPipeline);
-      // bookings = await Booking.find()
-      //   .populate("meeting")
-      //   .sort({ createdAt: -1 });
     } else {
       const ids = await getTeamUsers(req.user);
-
-      if (commonArr) {
+      if (commonArr.length > 0 || teamMembers.length > 0) {
         let commonIds = findCommonIds(commonArr, ids);
-        const filtered = filterAndConvertIds(commonIds, excludeSet);
-        pipeline.push({
-          $match: {
-            createdBy: {
-              $in: filtered,
+        commonIds = commonIds.map((id) => id?.toString());
+        commonIds = [...new Set([...commonIds, ...teamMembers])];
+        commonIds = commonIds.filter((id) => !excludeIds.includes(id));
+        if (commonIds.length > 0) {
+          pipeline.push({
+            $match: {
+              createdBy: {
+                $in: commonIds.map((id) => new mongoose.Types.ObjectId(id)),
+              },
             },
-          },
-        });
+          });
+        } else if (commonIds.length === 0 && excludeIds.length > 0) {
+          const userIds = ids.map(id => id?.toString()).filter(id => !excludeIds.includes(id)).map(id => new mongoose.Types.ObjectId(id))
+          pipeline.push(bookingQuery(req.user, userIds));
+        }
       } else {
         pipeline.push(bookingQuery(req.user, ids));
       }
 
       pipeline.push(...bookingPipeline);
     }
-
-
 
     if (status) {
       pipeline.push({
@@ -1007,8 +1045,10 @@ router.get("/", verifyToken, async (req, res) => {
         },
       });
     }
+
     if (search) {
-      const regex = { $regex: search, $options: "i" };
+      // const regex = { $regex: search, $options: "i" };
+      const regex = new RegExp(escapeRegExp(String(search)), "i");
 
       pipeline.push({
         $match: {
@@ -1017,17 +1057,36 @@ router.get("/", verifyToken, async (req, res) => {
             { "lead.clientName": regex },
             { "lead.clientEmail": regex },
             { "lead.clientMobile": regex },
+            { "lead.source": regex },
+            { "lead.projectId": regex },
+
             { name: regex },
             { clientName: regex },
             { clientEmail: regex },
             { clientMobile: regex },
             { status: regex },
-
             { projectName: regex },
             { relationshipManager: regex },
+            { propertyDetails: regex },
+            { typeOfProperty: regex },
+            { paymentMode: regex },
+            { paymentStatus: regex },
+            { passportNumber: regex },
+            { address: regex },
+            { emiratesID: regex },
+            { ownership: regex },
+            { businessStatus: regex },
+            { "ownerShipDetails.clientName": regex },
+            { "agents.name": regex },
+
             { "meeting.clientCity": regex },
             { "meeting.clientCountry": regex },
-            { "meeting.clientCity": regex },
+            { "meeting.clientAddress": regex },
+            { "meeting.productPitch": regex },
+            { "meeting.meetings.location": regex },
+
+            { "developer.name": regex },
+            { "developer.location": regex },
 
             // Add other fields you want to search in here
           ],
@@ -1381,10 +1440,7 @@ router.post("/updateBookingByIdV2/:id", verifyToken, async (req, res) => {
       booking.type = meetingData.lead.type;
       booking.whatsapp = meetingData.lead.whatsapp;
     }
-    // let updatedStatus = inputStatus;
-    // if (booking.status === "rejected") {
-    //   updatedStatus = "pending";
-    // }
+    
     // Set fields
     booking.set({
       developer,
@@ -1410,9 +1466,8 @@ router.post("/updateBookingByIdV2/:id", verifyToken, async (req, res) => {
       commissionPerc,
       netCommission,
       date,
-      // status: updatedStatus,
+     inputStatus,
       paymentStatus,
-      inputStatus,
       remarks,
       passportNumber,
       dateOfBirth,
@@ -3771,7 +3826,12 @@ router.get("/reportOfInActiveEmployee", verifyToken, async (req, res) => {
                   {
                     $subtract: [
                       new Date(),
-                      { $ifNull: ["$lastBookingDate", "$createdAt"] },
+                      {
+                        $ifNull: [
+                          "$lastBookingDate",
+                          { $ifNull: ["$dateOfJoining", "$createdAt"] },
+                        ],
+                      },
                     ],
                   },
                   1000 * 60 * 60 * 24,
@@ -3928,21 +3988,83 @@ router.get("/topPerformance", verifyToken, async (req, res) => {
       });
     }
 
+    // pipeline.push(
+    //   {
+    //     $group: {
+    //       _id: "$agents._id",
+    //       agentName: { $first: "$agents.name" },
+    //       agentRole: { $first: "$agents.role" },
+    //       totalCommission: { $sum: "$agents.commission" }, // gross revenue
+    //       commissionPercentage: { $first: "$agents.commissionPerc" },
+    //       totalBookings: { $sum: 1 },
+    //       totalBookingValue: { $sum: "$total" },
+    //       inputStatus: { $first: "$inputStatus" },
+    //       brokerReferral: { $sum: "$brokerReferral" },
+    //       clientLoyalty: { $sum: "$clientLoyalty" },
+    //       commission: { $sum: "$commission" },
+    //       netCommission: { $sum: "$netCommission" },  // net revenue
+    //     },
+    //   },
+    //   { $sort: { totalCommission: -1 } },
+    //   { $limit: limit }
+    // );
+
     pipeline.push(
+      { $unwind: "$agents" },
+      {
+        $addFields: {
+          "agents.commissionPerc": {
+            $cond: [
+              { $ifNull: ["$agents.commissionPerc", false] },
+              "$agents.commissionPerc",
+              {
+                $cond: [
+                  {
+                    $and: [
+                      { $gt: ["$netCommission", 0] },
+                      { $gt: ["$agents.commission", 0] },
+                    ],
+                  },
+                  {
+                    $multiply: [
+                      { $divide: ["$agents.commission", "$netCommission"] },
+                      100,
+                    ],
+                  },
+                  0,
+                ],
+              },
+            ],
+          },
+        },
+      },
+      {
+        $addFields: {
+          weightedBooking: {
+            $divide: ["$agents.commissionPerc", 100],
+          },
+          agentNetCommission: {
+            $divide: [
+              { $multiply: ["$agents.commissionPerc", "$netCommission"] },
+              100,
+            ],
+          },
+        },
+      },
       {
         $group: {
           _id: "$agents._id",
           agentName: { $first: "$agents.name" },
           agentRole: { $first: "$agents.role" },
-          totalCommission: { $sum: "$agents.commission" },
+          totalCommission: { $sum: "$agents.commission" }, // Gross revenue
+          totalBookingWeight: { $sum: "$weightedBooking" },
           commissionPercentage: { $first: "$agents.commissionPerc" },
-          totalBookings: { $sum: 1 },
           totalBookingValue: { $sum: "$total" },
           inputStatus: { $first: "$inputStatus" },
           brokerReferral: { $sum: "$brokerReferral" },
           clientLoyalty: { $sum: "$clientLoyalty" },
           commission: { $sum: "$commission" },
-          netCommission: { $sum: "$netCommission" },
+          netCommission: { $sum: "$agentNetCommission" }, // Net revenue
         },
       },
       { $sort: { totalCommission: -1 } },

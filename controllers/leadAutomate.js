@@ -16,8 +16,6 @@ const VERIFY_TOKEN = "my_verify_token"; // Token to verify the webhook
 const APP_ID = "497657243241828"; // Your App ID
 const APP_SECRET = "6f6668bec23b20a09790e34f2d142f64"; // Your App Secret
 const PIXEL_ID = "500781749465576"; // Replace with your Pixel ID
-let USER_ACCESS_TOKEN =
-  "EAAHEnds0DWQBO3ubLpwIQxVHKgFpDZCjzYzRQ5vtRWuGZB7sPjHWt6x10hsTIw596OSG18Sm73qtDeChevQM5kTDGgTLJrKdONCokwWEzMHZBYaorUShTQ0izYZAnuBt42OxerfWPypoGkUuojHWHpA7RNv0ZCIJOwePEK1wGM1PxsWeHanMo"; // Replace with a valid token
 
 // Utility to hash data
 const hashValue = (value) =>
@@ -179,7 +177,7 @@ const getPageName = async (pageId) => {
     const response = await axios.get(
       `https://graph.facebook.com/v17.0/${pageId}`,
       {
-        params: { access_token: USER_ACCESS_TOKEN, fields: "name" },
+        params: { access_token: process.env.USER_ACCESS_TOKEN, fields: "name" },
       }
     );
     return response.data.name || "Unknown Page";
@@ -246,7 +244,10 @@ const postWebhook = async (req, res) => {
                 `New lead generated on Page: ${pageName}, Lead ID: ${leadId}`
               );
 
-              const leadData = await fetchLeadById(leadId, USER_ACCESS_TOKEN);
+              const leadData = await fetchLeadById(
+                leadId,
+                process.env.USER_ACCESS_TOKEN
+              );
               console.log("lead data", leadData);
               if (leadData) {
                 // await processLead(
@@ -376,7 +377,7 @@ const getTikTokData = async (req, res) => {
   const notificationTitle = "Lead from TikTok";
 
   try {
-    const { request_id, entry: leads, event } = req.body;
+    const { request_id, entry: leads, event, content } = req.body;
 
     if (event === "tiktok.ping") {
       const parsedContent = JSON.parse(content || "{}");
@@ -400,9 +401,24 @@ const getTikTokData = async (req, res) => {
           ad_id,
           ad_name,
           id,
+          advertiser_id,
+          advertiser_name,
           lead_source,
           create_time,
         } = lead;
+
+        console.log("------- > New Lead listed from tiktok < --------");
+        console.log({
+          lead_id: id,
+          page_id,
+          page_name,
+          lead_source,
+          advertiser_id,
+          advertiser_name,
+          campaign_id,
+          campaign_name,
+          c_email: lead_data.find(({ field, value }) => field == "email").value,
+        });
 
         if (lead_source == "INSTANT_FORM") {
           // Convert lead_data (array of { field, value }) to key-value object
@@ -434,9 +450,9 @@ const getTikTokData = async (req, res) => {
             source,
             isSocial: true,
             status: leadStatus.assign,
-            comments: `for the testing ad id :${ad_id ?? "NA"} and camp_id:${
-              campaign_id ?? "NA"
-            }`,
+            comments: `for the testing adv id :${
+              advertiser_id ?? "NA"
+            } and adv name:${advertiser_name ?? "NA"}`,
           };
 
           const newLead = new Lead(data);

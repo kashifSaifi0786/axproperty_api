@@ -282,6 +282,13 @@ function isLocalNumber(number) {
   return validPrefixes.some((prefix) => number.startsWith(prefix));
 }
 
+
+
+const escapeRegExp = (string) => {
+  return string.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+
 module.exports = {
   generatePassword,
   publicIdGenerator,
@@ -299,4 +306,5 @@ module.exports = {
   calculateBookingPercentage,
   calculateBookingValues,
   isLocalNumber,
+  escapeRegExp
 };
