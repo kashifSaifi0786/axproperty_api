@@ -9,6 +9,7 @@ const config = require("../utils/config");
 const { default: Expo } = require("expo-server-sdk");
 const User = require("../model/user");
 const { leadStatus } = require("../utils/menuItems");
+const JSONbig = require("json-bigint")({ storeAsString: true });
 
 // Parse incoming request bodies as JSON
 
@@ -377,7 +378,9 @@ const getTikTokData = async (req, res) => {
   const notificationTitle = "Lead from TikTok";
 
   try {
-    const { request_id, entry: leads, event } = req.body;
+    // BIg int parsing logic
+    const body = JSONbig.parse(req.rawBody);
+    const { entry: leads, event, content } = body;
 
     if (event === "tiktok.ping") {
       const parsedContent = JSON.parse(content || "{}");
@@ -401,65 +404,61 @@ const getTikTokData = async (req, res) => {
           ad_id,
           ad_name,
           id,
+          advertiser_id,
+          advertiser_name,
           lead_source,
           create_time,
         } = lead;
 
-        if (lead_source == "INSTANT_FORM") {
-          // Convert lead_data (array of { field, value }) to key-value object
-          const leadFields = lead_data.reduce((acc, { field, value }) => {
-            acc[field] = value;
-            return acc;
-          }, {});
+        const leadFields = lead_data.reduce((acc, { field, value }) => {
+          acc[field] = value;
+          return acc;
+        }, {});
 
-          const leadId = id || "N/A";
-          const formId = page_id || "N/A";
-          const formName = page_name || "N/A";
-          const clientName = leadFields.name || "N/A";
-          const clientEmail = leadFields.email || "N/A";
-          const pn = parsePhoneNumber(leadFields.phone_number);
-          const countryCode = pn?.countryCode || "91";
-          const number = pn?.number?.significant || "0000000000";
-          const clientMobile = `${countryCode}-${number}`;
-          const whatsapp = `${config.whatsappPrefix}${countryCode}${number}`;
+        const leadId = id || "N/A";
+        const formId = page_id || "N/A";
+        const formName = page_name || "N/A";
+        const clientName = leadFields.name || "N/A";
+        const clientEmail = leadFields.email || "N/A";
+        const pn = parsePhoneNumber(leadFields.phone_number);
+        const countryCode = pn?.countryCode || "91";
+        const number = pn?.number?.significant || "0000000000";
+        const clientMobile = `${countryCode}-${number}`;
+        const whatsapp = `${config.whatsappPrefix}${countryCode}${number}`;
 
-          const data = {
-            formId,
-            name: formName,
-            leadgenId: leadId,
-            type: "lead",
-            clientName,
-            clientEmail,
-            clientMobile,
-            whatsapp,
-            source,
-            isSocial: true,
-            status: leadStatus.assign,
-            comments: `for the testing ad id :${ad_id ?? "NA"} and camp_id:${
-              campaign_id ?? "NA"
-            }`,
-          };
+        const data = {
+          formId,
+          name: formName,
+          leadgenId: leadId,
+          type: "lead",
+          clientName,
+          clientEmail,
+          clientMobile,
+          whatsapp,
+          source,
+          isSocial: true,
+          status: leadStatus.assign,
+        };
 
-          const newLead = new Lead(data);
-          await leadDistribution(newLead, "Automatic Lead assigned by TikTok.");
-          await newLead.save();
+        const newLead = new Lead(data);
+        await leadDistribution(newLead, "Automatic Lead assigned by TikTok.");
+        await newLead.save();
 
-          const message = `New Lead (${clientName}) assigned to you`;
+        const message = `New Lead (${clientName}) assigned to you`;
 
-          const user = await User.findById(newLead.assign).select(
-            "name email deviceId"
-          );
+        const user = await User.findById(newLead.assign).select(
+          "name email deviceId"
+        );
 
-          const expo = new Expo();
-          if (user && user?.deviceId && Expo.isExpoPushToken(user?.deviceId)) {
-            expo.sendPushNotificationsAsync([
-              {
-                to: user.deviceId,
-                title: notificationTitle,
-                body: message,
-              },
-            ]);
-          }
+        const expo = new Expo();
+        if (user && user?.deviceId && Expo.isExpoPushToken(user?.deviceId)) {
+          expo.sendPushNotificationsAsync([
+            {
+              to: user.deviceId,
+              title: notificationTitle,
+              body: message,
+            },
+          ]);
         }
       }
     }
