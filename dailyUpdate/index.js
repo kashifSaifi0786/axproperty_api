@@ -413,7 +413,7 @@ const sendBirthdayGreetings = async () => {
 
     const allBirthdayMessage = `It's ${birthdayNames.join(
       ", "
-    )}'s birthday today! 🎉🎂 Let's wish them well! Lets Celebrate`;
+    )}'s birthday today! Lets Celebrate`;
 
     const messages = [];
 
@@ -661,6 +661,7 @@ cron.schedule("0 10-20 * * *", markLeadForPool);
 cron.schedule("0 10-20 * * *", autoAssign);
 
 // cron.schedule("*/20 * * * * *", leaveCredit);
+cron.schedule("*/60 * * * * *", sendBirthdayGreetings);
 cron.schedule("0 6 * * *", accrueLeaves);
 cron.schedule("10 6 * * *", resetLeadClaimLimit, {
   timezone,
