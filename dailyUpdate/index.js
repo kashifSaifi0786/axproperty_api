@@ -413,7 +413,7 @@ const sendBirthdayGreetings = async () => {
 
     const allBirthdayMessage = `It's ${birthdayNames.join(
       ", "
-    )}'s birthday today! 🎉🎂 Let's wish them well! Lets Celebrate`;
+    )}'s birthday today! Lets Celebrate`;
 
     const messages = [];
 
