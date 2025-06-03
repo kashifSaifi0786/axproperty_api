@@ -1,5 +1,6 @@
 const mongoose = require("mongoose");
 const { getTeamUsers } = require("../controllers/common");
+const { leadStatus } = require("./menuItems");
 
 const supSubAdminArr = ["sup_admin", "sub_admin"];
 
@@ -11,7 +12,10 @@ const leadProjectQuery = (id) => {
       clientEmail: {
         $cond: {
           if: {
-            $eq: ["$assign._id", new mongoose.Types.ObjectId(id)],
+            $and: [
+              { $ne: ["$status", leadStatus.assign] },
+              { $eq: ["$assign._id", new mongoose.Types.ObjectId(id)] },
+            ],
           },
           then: "$clientEmail",
           else: null,
@@ -20,7 +24,10 @@ const leadProjectQuery = (id) => {
       clientMobile: {
         $cond: {
           if: {
-            $eq: ["$assign._id", new mongoose.Types.ObjectId(id)],
+            $and: [
+              { $ne: ["$status", leadStatus.assign] },
+              { $eq: ["$assign._id", new mongoose.Types.ObjectId(id)] },
+            ],
           },
           then: "$clientMobile",
           else: null,
@@ -29,7 +36,10 @@ const leadProjectQuery = (id) => {
       whatsapp: {
         $cond: {
           if: {
-            $eq: ["$assign._id", new mongoose.Types.ObjectId(id)],
+            $and: [
+              { $ne: ["$status", leadStatus.assign] },
+              { $eq: ["$assign._id", new mongoose.Types.ObjectId(id)] },
+            ],
           },
           then: "$whatsapp",
           else: null,
@@ -132,6 +142,7 @@ const bookingPipeline = [
             comments: 1,
             status: 1,
             statusInfo: 1,
+            self: 1,
           },
         },
       ], // The field in the User documents
@@ -142,7 +153,8 @@ const bookingPipeline = [
     $unwind: { path: "$lead", preserveNullAndEmptyArrays: true }, // If you expect only one meeting per booking and want to transform the array into a single object
   },
   {
-    $sort: { updatedAt: -1 }, // Sort the documents by the createdAt field in descending order
+    // $sort: { updatedAt: -1 }, // Sort the documents by the createdAt field in descending order
+    $sort: { date: -1 },
   },
 ];
 

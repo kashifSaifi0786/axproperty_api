@@ -11,6 +11,7 @@ const { default: mongoose } = require("mongoose");
 const dayjs = require("dayjs");
 const isSameOrAfter = require("dayjs/plugin/isSameOrAfter.js");
 const { meetingsQuery, bookingQuery } = require("../utils/commonQueries.js");
+const { confirmBusinessArr } = require("../utils/menuItems.js");
 dayjs.extend(isSameOrAfter);
 
 const getStartOf = (unit) => {
@@ -22,6 +23,8 @@ const getStartOf = (unit) => {
       return now.startOf("month").toDate();
     case "year":
       return now.startOf("year").toDate();
+    case "yesterday":
+      return now.subtract(1, "day").startOf("day").toDate();
     default:
       return now.toDate();
   }
@@ -245,6 +248,398 @@ router.get("/bookings", verifyToken, async (req, res) => {
     });
   } catch (error) {
     res.status(500).json({ error: error.message });
+  }
+});
+
+router.get("/lead-quality", verifyToken, async (req, res) => {
+  try {
+    const { startDate, endDate } = req.query;
+    const leadPipeline = [];
+
+    if (startDate || endDate) {
+      const start = dayjs(startDate).startOf("day").toDate();
+      const end = dayjs(endDate).endOf("day").toDate();
+      leadPipeline.push({
+        $match: {
+          createdAt: {
+            $gte: start,
+            $lte: end,
+          },
+        },
+      });
+    }
+
+    if (supSubAdminArr.includes(req.user.role)) {
+      leadPipeline.push({
+        $match: {
+          self: false,
+        },
+      });
+    } else if (req.user.role === "sr_manager") {
+      const ids = await getTeamUsers(req.user);
+      leadPipeline.push({
+        $match: {
+          self: false,
+          assign: { $in: ids },
+        },
+      });
+    } else {
+      const ids = await getTeamUsers(req.user);
+      // leadPipeline.push(lowLevelLeadPipeline(req.user, ids));
+      let selfQuery = {
+        $and: [
+          { self: false },
+          { assign: new mongoose.Types.ObjectId(req.user._id) },
+        ],
+      };
+      leadPipeline.push({
+        $match: {
+          $or: [
+            selfQuery,
+            {
+              $and: [{ self: false }, { assign: { $in: ids } }],
+            },
+          ],
+        },
+      });
+    }
+
+    const categories = ["Qualified", "Disqualified", "Pending", "Lost"];
+
+    // Continue processing
+    leadPipeline.push(
+      {
+        $match: {
+          type: "lead",
+        },
+      },
+      {
+        $addFields: {
+          statusCategory: {
+            $switch: {
+              branches: [
+                {
+                  case: {
+                    $in: [
+                      "$status",
+                      [
+                        "active_cold",
+                        "active_hot",
+                        "meeting_scheduled",
+                        "followUp_required",
+                        "deal_booked",
+                      ],
+                    ],
+                  },
+                  then: "Qualified",
+                },
+                {
+                  case: {
+                    $in: [
+                      "$status",
+                      [
+                        "wrong_details",
+                        "broker",
+                        "disqualified",
+                        "not_interested",
+                      ],
+                    ],
+                  },
+                  then: "Disqualified",
+                },
+                {
+                  case: {
+                    $in: [
+                      "$status",
+                      [
+                        "assign",
+                        "claimed",
+                        "not_able_to_connect",
+                        "no_response",
+                        "nr_event",
+                      ],
+                    ],
+                  },
+                  then: "Pending",
+                },
+                {
+                  case: {
+                    $in: ["$status", ["lost"]],
+                  },
+                  then: "Lost",
+                },
+              ],
+              default: null,
+            },
+          },
+        },
+      },
+      {
+        $match: { statusCategory: { $ne: null } },
+      },
+      {
+        $group: {
+          _id: "$statusCategory",
+          count: { $sum: 1 },
+        },
+      },
+      {
+        $group: {
+          _id: null,
+          counts: {
+            $push: { k: "$_id", v: "$count" },
+          },
+        },
+      },
+      {
+        $addFields: {
+          counts: {
+            $arrayToObject: {
+              $concatArrays: [
+                categories.map((c) => ({ k: c, v: 0 })),
+                "$counts",
+              ],
+            },
+          },
+        },
+      },
+      {
+        $project: {
+          _id: 0,
+          counts: {
+            $mergeObjects: categories
+              .map((c) => ({ [c]: 0 }))
+              .reduce((a, b) => Object.assign(a, b), {}),
+          },
+          merged: "$counts",
+        },
+      },
+      {
+        $replaceRoot: {
+          newRoot: {
+            $mergeObjects: [
+              "$merged",
+              {
+                Total: {
+                  $sum: categories.map((c) => `$merged.${c}`),
+                },
+              },
+            ],
+          },
+        },
+      }
+    );
+
+    const [results] = await Lead.aggregate(leadPipeline);
+
+    res.status(200).json({
+      leadCount: results
+    });
+  } catch (err) {
+    console.log(err);
+    res.status(500).json("Internal server error");
+  }
+});
+
+router.get("/lead-project-wise", verifyToken, async (req, res) => {
+  const { startDate, endDate } = req.query;
+  const leadPipeline = [];
+
+  if (startDate || endDate) {
+    const start = dayjs(startDate).startOf("day").toDate();
+    const end = dayjs(endDate).endOf("day").toDate();
+    leadPipeline.push({
+      $match: {
+        createdAt: {
+          $gte: start,
+          $lte: end,
+        },
+      },
+    });
+  }
+
+  try {
+    if (supSubAdminArr.includes(req.user.role)) {
+      leadPipeline.push({
+        $match: {
+          self: false,
+        },
+      });
+    } else if (req.user.role === "sr_manager") {
+      const ids = await getTeamUsers(req.user);
+      leadPipeline.push({
+        $match: {
+          self: false,
+          assign: { $in: ids },
+        },
+      });
+    } else {
+      const ids = await getTeamUsers(req.user);
+      let selfQuery = {
+        $and: [
+          { self: false },
+          { assign: new mongoose.Types.ObjectId(req.user._id) },
+        ],
+      };
+      leadPipeline.push({
+        $match: {
+          $or: [
+            selfQuery,
+            {
+              $and: [{ self: false }, { assign: { $in: ids } }],
+            },
+          ],
+        },
+      });
+    }
+
+    leadPipeline.push(
+      ...[
+        {
+          $match: {
+            type: "lead",
+          },
+        },
+        {
+          $addFields: {
+            projectName: "$name"
+          }
+        },
+        {
+          $group: {
+            _id: "$projectName",
+            count: { $sum: 1 },
+          },
+        },
+        {
+          $project: {
+            _id: 0,
+            projectName: "$_id",
+            count: 1,
+          },
+        },
+      ]
+    );
+
+    const results = await Lead.aggregate(leadPipeline);
+    res.status(200).json({
+      leadCount: results,
+    });
+  } catch (err) {
+    console.log(err);
+    res.status(500).json("Internal server error");
+  }
+});
+
+router.get("/closing-lead-project-wise", verifyToken, async (req, res) => {
+  const { startDate, endDate } = req.query;
+  const pipeline = [
+    {
+      $lookup: {
+        from: "leads",
+        localField: "lead",
+        foreignField: "_id",
+        as: "leadData",
+      },
+    },
+    { $unwind: "$leadData" },
+  ];
+
+  if (startDate || endDate) {
+    const start = dayjs(startDate).startOf("day").toDate();
+    const end = dayjs(endDate).endOf("day").toDate();
+    pipeline.push({
+      $match: {
+        date: {
+          $gte: start,
+          $lte: end,
+        },
+      },
+    });
+  }
+
+  try {
+    if (supSubAdminArr.includes(req.user.role)) {
+      pipeline.push({
+        $match: {
+          "leadData.self": false,
+        },
+      });
+    } else if (req.user.role === "sr_manager") {
+      const ids = await getTeamUsers(req.user);
+      pipeline.push({
+        $match: {
+          "leadData.self": false,
+          $or: [
+            { "leadData.assign": { $in: ids } },
+            { "agents._id": { $in: ids } },
+          ],
+        },
+      });
+    } else {
+      const ids = await getTeamUsers(req.user);
+      let selfQuery = {
+        $and: [
+          { "leadData.self": false },
+          {
+            $or: [
+              { "leadData.assign": new mongoose.Types.ObjectId(req.user._id) },
+              { "agents._id": new mongoose.Types.ObjectId(req.user._id) },
+            ],
+          },
+        ],
+      };
+      pipeline.push({
+        $match: {
+          $or: [
+            selfQuery,
+            {
+              $and: [
+                { "leadData.self": false },
+                {
+                  $or: [
+                    { "leadData.assign": { $in: ids } },
+                    { "agents._id": { $in: ids } },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      });
+    }
+
+    pipeline.push(
+      ...[
+        {
+          $match: {
+            status: { $in: confirmBusinessArr },
+            type: "lead",
+          },
+        },
+        {
+          $group: {
+            _id: "$projectName",
+            count: { $sum: 1 },
+          },
+        },
+        {
+          $project: {
+            _id: 0,
+            projectName: "$_id",
+            count: 1,
+          },
+        },
+      ]
+    );
+
+    const results = await Booking.aggregate(pipeline);
+    res.status(200).json({
+      leadCount: results,
+    });
+  } catch (err) {
+    console.log(err);
+    res.status(500).json("Internal server error");
   }
 });
 

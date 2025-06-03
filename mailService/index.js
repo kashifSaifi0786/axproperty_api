@@ -3,7 +3,7 @@ const dotenv = require("dotenv");
 dotenv.config();
 
 const transporter = nodemailer.createTransport({
-  host: "premium101.web-hosting.com",
+  host: process.env.SMTP_EMAIL_HOST,
   port: 465,
   secure: true, // TLS
   auth: {

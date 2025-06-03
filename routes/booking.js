@@ -10,6 +10,7 @@ const {
   verifyToken,
   isAdminAndSrManager,
   isSupAdmin,
+  isSupAndSubAdmin,
 } = require("../middleware/access");
 const cloudinary = require("cloudinary").v2;
 const mailService = require("../mailService");
@@ -20,6 +21,7 @@ const {
   dayjs,
   formatDate,
   formatTime,
+  escapeRegExp,
 } = require("../utils/commonMethod");
 const mongoose = require("mongoose");
 const ObjectId = mongoose.Types.ObjectId;
@@ -39,13 +41,373 @@ const {
 const { verify } = require("jsonwebtoken");
 const { getStartOf } = require("./dashboard");
 const { bookingQuery } = require("../utils/commonQueries");
+const { bookingExcel } = require("../controllers/excel");
 const {
   bookingEntryStatusObj,
   paymentModeObj,
   leadTypeObj,
+  paymentStatusKeys,
+  cancelbusinessArr,
+  eoiCanceledArr,
+  interestBusinessArr,
+  confirmBusinessArr,
+  selfObj,
+  userRoles,
 } = require("../utils/menuItems");
-const exceljs = require("exceljs");
 
+const exceljs = require("exceljs");
+const {
+  initialIncentive,
+  incentiveMoveToBooking,
+} = require("../controllers/incentive");
+const { updateBookingPayment } = require("../controllers/booking");
+
+// let confirmBusinessArr = [
+//   "204complete_spa_pending",
+//   "awaiting_token_payment",
+//   "buyer_confirmation",
+//   "executed",
+//   "spa_signed",
+// ];
+let cancellationStatus = ["deal_cancelled", "rejected", "reject_timeout"];
+
+router.post("/V2", verifyToken, async (req, res) => {
+  const {
+    developer,
+    relationshipManager,
+    meeting,
+    projectName,
+    clientName,
+    clientMobile,
+    clientEmail,
+    ownership,
+    ownerShipDetails = [],
+    unit,
+    areaSQFT,
+    total,
+    propertyDetails,
+    paymentPlan,
+    paymentMode,
+    token,
+    bookingAmount,
+    clientLoyalty,
+    clientLoyaltyPerc,
+    brokerReferral,
+    brokerReferralPerc,
+    commission,
+    commissionPerc,
+    netCommission,
+    date,
+    inputStatus,
+    paymentStatus,
+    remarks,
+    passportNumber,
+    dateOfBirth,
+    typeOfProperty,
+    address,
+    agents = [],
+
+    paymentProofArr = [],
+    otherDocs = [],
+    paymentProof = "",
+    paymentProof2 = "",
+    passport = "",
+    passport2 = "",
+    emiratesID = "",
+    emiratesID2 = "",
+    visa = "",
+    visa2 = "",
+    bookingForm = "",
+  } = req.body;
+
+  const booking = new Booking({
+    developer,
+    relationshipManager,
+    meeting,
+    projectName,
+    clientName,
+    clientMobile,
+    clientEmail,
+    ownership,
+    unit,
+    areaSQFT,
+    total,
+    propertyDetails,
+    paymentPlan,
+    paymentMode,
+    token,
+    bookingAmount,
+    clientLoyalty,
+    clientLoyaltyPerc,
+    brokerReferral,
+    brokerReferralPerc,
+    commission,
+    commissionPerc,
+    netCommission,
+    date,
+    inputStatus,
+    paymentStatus,
+    remarks,
+    passportNumber,
+    dateOfBirth,
+    typeOfProperty,
+    address,
+    agents,
+    ownerShipDetails,
+
+    // file URLs
+    paymentProofArr,
+    otherDocs,
+    paymentProof,
+    paymentProof2,
+    passport,
+    passport2,
+    emiratesID,
+    emiratesID2,
+    visa,
+    visa2,
+    bookingForm,
+  });
+
+  const connection = socket.connection();
+  //users for notifications
+  const notifyUsers = [];
+  const expo = new Expo();
+  const messages = [];
+
+  try {
+    // const booking = new Booking(parsedData);
+    booking.createdBy = req.user._id;
+    const meeting = await Meeting.findOne({ _id: booking.meeting }).populate(
+      "lead"
+    );
+
+    if (!meeting) {
+      return res.status(404).json("Meeting not found");
+    }
+    if (!meeting.lead) {
+      return res.status(404).json("Lead not found");
+    }
+
+    let lead = meeting.lead;
+    booking.lead = meeting.lead;
+    booking.clientName = clientName;
+    booking.clientEmail = clientEmail;
+    booking.clientMobile = clientMobile;
+    booking.ownership = ownership;
+    booking.type = lead.type;
+    booking.whatsapp = lead.whatsapp;
+    booking.createdByName = req.user.name;
+
+    let agentIds = booking.agents.map((agent) => agent._id);
+    //populating agents, adding name, role and more
+    booking.agents = await populateAgentInfo(booking.agents, agentIds);
+
+    let lineManagerIds = [];
+
+    await Promise.all(
+      booking.agents?.map(async (ag) => {
+        const team = await Team.findOne({
+          $or: [
+            { srManager: ag._id },
+            { manager: ag._id },
+            { assistantManager: ag._id },
+            { teamLead: ag._id },
+            {
+              agents: {
+                $in: [ag._id],
+              },
+            },
+          ],
+        });
+
+        if (ag.role === userRoles.agent) {
+          lineManagerIds.push(
+            ...[team.teamLead, team.assistantManager, team.manager]
+          );
+        } else if (ag.role === userRoles.team_lead) {
+          lineManagerIds.push(...[team.assistantManager, team.manager]);
+        } else if (ag.role === userRoles.assistant_manager) {
+          lineManagerIds.push(team.manager);
+        }
+      })
+    );
+
+    const users = await User.find({
+      $or: [
+        {
+          _id: {
+            $in: lineManagerIds,
+          },
+        },
+        {
+          _id: {
+            $in: agentIds,
+          },
+        },
+      ],
+    });
+
+    await booking.save();
+
+    let emails = [];
+
+    //static emails add by clients requiest
+    if (process.env.NODE_ENV === "production") {
+      emails.push(
+        "syed.umair@axproperty.com",
+        "hr@axproperty.com",
+        "suraj@axproperty.com",
+        "nadeem@axproperty.com"
+      );
+    }
+
+    let message = `
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Email Template</title>
+    <style>
+        body { font-family: Arial, sans-serif; padding: 20px; }
+        table { width: 100%; border-collapse: collapse; border: 1px solid #000; margin-bottom: 20px; }
+        td { border: 1px solid #000; padding: 10px; }
+        .section-title { font-size: 18px; font-weight: bold; text-align: center; padding: 10px; border-bottom: 1px solid #000; }
+        .bold { font-weight: bold; }
+    </style>
+</head>
+<body>
+
+    <p>Booking of <strong>${
+      meeting.lead.clientName
+    }</strong> created by <strong>${req.user.name}</strong>.</p>
+
+    <!-- Client Information -->
+    <table>
+        <tr><td colspan="2" class="section-title">Client Information</td></tr>
+        <tr><td class="bold">Source</td><td>${lead?.source || ""}</td></tr>
+        <tr><td class="bold">Client Name</td><td>${lead.clientName}</td></tr>
+        <tr><td class="bold">Mobile Number</td><td>${
+          lead.clientMobile
+        }</td></tr>
+        <tr><td class="bold">Email Address</td><td>${lead.clientEmail}</td></tr>
+        <tr><td class="bold">Type</td><td>${
+          leadTypeObj[lead.type] || lead.type
+        }</td></tr>
+
+        <tr><td class="bold">Address</td><td>${meeting.clientAddress}</td></tr>
+        <tr><td class="bold">Country</td><td>${meeting.clientCountry}</td></tr>
+      <tr><td class="bold">Date of Birth</td><td>${new Date(
+        booking.dateOfBirth
+      ).toLocaleDateString("en-GB", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+      })}</td></tr>
+
+       
+    </table>
+
+
+    <!-- Project Information -->
+    <table>
+        <tr><td colspan="2" class="section-title">Project Information</td></tr>
+        <tr><td class="bold">Project Name</td><td>${
+          booking.projectName
+        }</td></tr>
+        <tr><td class="bold">Unit Number</td><td>${booking.unit}</td></tr>
+        <tr><td class="bold">Area SQFT</td><td>${booking.areaSQFT}</td></tr>
+    </table>
+    <!-- Payment Plans -->
+    <table>
+        <tr><td colspan="2" class="section-title">Payment Plans</td></tr>
+        <tr><td class="bold">Payment Plan</td><td>${
+          booking.paymentPlan
+        }</td></tr>
+        <tr><td class="bold">Mode of Payment</td><td>${
+          booking.paymentMode
+        }</td></tr>
+      <tr><td class="bold">Token Paid</td><td>${
+        selfObj[booking.token]
+      }</td></tr>
+</td></tr>
+        <tr><td class="bold">Booking Amount</td><td>${
+          booking.bookingAmount
+        }</td></tr>
+    </table>
+
+    <!-- Commission Information -->
+    <table>
+        <tr><td colspan="2" class="section-title">Commission Information</td></tr>
+        <tr><td class="bold">Client Loyalty</td><td>${booking.clientLoyalty} (${
+      booking.clientLoyaltyPerc
+    }%)</td></tr>
+        <tr><td class="bold">Broker Referral</td><td>${
+          booking.brokerReferral
+        } (${booking.brokerReferralPerc}%)</td></tr>
+        <tr><td class="bold">Gross Revenue</td><td>${booking.commission} (${
+      booking.commissionPerc
+    }%)</td></tr>
+        <tr><td class="bold">Net Revenue</td><td>${
+          booking.netCommission
+        }</td></tr>
+    </table>
+
+</body>
+</html>
+`;
+
+    emails.push("mohdkashif1008@gmail.com");
+    users.forEach(async (user) => {
+      emails.push(user.email);
+      notifyUsers.push(user._id);
+
+      if (user.deviceId) {
+        if (Expo.isExpoPushToken(user.deviceId)) {
+          messages.push({
+            to: user.deviceId,
+            title: "New Booking",
+            body: message,
+          });
+        }
+      }
+
+      user.notifications.unshift({
+        message: "New Booking",
+        type: "Booking",
+        dataId: booking._id.toString(),
+      });
+      await user.save();
+    });
+
+    const mailOptions = {
+      from: process.env.SMTP_EMAIL, // Sender's email address
+      to: `${emails.join(", ")}`, // Recipient's email address
+      subject: "Booking",
+      html: message,
+    };
+
+    if (connection) {
+      connection.emit("Add Booking", {
+        actionBy: req.user._id,
+        type: "Booking",
+        id: booking._id,
+        participents: [],
+        notifyUsers,
+        message,
+      });
+    }
+    mailService(mailOptions);
+
+    expo.sendPushNotificationsAsync(messages);
+
+    res.status(200).json("Booking saved successfully");
+  } catch (error) {
+    console.log(error);
+    res.status(500).json("Internal server error");
+  }
+});
 router.post(
   "/",
   [
@@ -60,6 +422,7 @@ router.post(
       { name: "emiratesID2", maxCount: 1 },
       { name: "visa", maxCount: 1 },
       { name: "visa2", maxCount: 1 },
+      { name: "bookingForm", maxCount: 1 },
     ]),
     verifyToken,
   ],
@@ -78,6 +441,7 @@ router.post(
       emiratesID2,
       visa,
       visa2,
+      bookingForm,
     } = req.files;
     const parsedData = JSON.parse(data);
     console.log("parsedData", parsedData);
@@ -89,6 +453,7 @@ router.post(
 
     try {
       const booking = new Booking(parsedData);
+      console.log("booking aaya kya??????????????????????????? ", booking);
       booking.createdBy = req.user._id;
       const meeting = await Meeting.findOne({ _id: booking.meeting }).populate(
         "lead"
@@ -104,9 +469,10 @@ router.post(
       let lead = meeting.lead;
       // console.log("Line n71", booking);
       booking.lead = meeting.lead;
-      booking.clientName = lead.clientName;
-      booking.clientEmail = lead.clientEmail;
-      booking.clientMobile = lead.clientMobile;
+      booking.clientName = booking.clientName;
+      booking.clientEmail = booking.clientEmail;
+      booking.clientMobile = booking.clientMobile;
+      booking.ownership = booking.ownership;
       booking.type = lead.type;
       booking.whatsapp = lead.whatsapp;
       booking.createdByName = req.user.name;
@@ -205,56 +571,130 @@ router.post(
         const secure_url = await uploadImage(visa2[0], { folder: "Visa" });
         booking.visa2 = secure_url;
       }
+      if (bookingForm && bookingForm[0]) {
+        const secure_url = await uploadImage(bookingForm[0], {
+          folder: "bookingForm",
+        });
+        booking.bookingForm = secure_url;
+      }
 
       //adding agent
       booking.agents = await populateAgentInfo(booking.agents, agentIds);
+      console.log("booking save hua ki nahi 34332333333", booking);
 
       await booking.save();
 
       let emails = [];
-      emails.push("ahilsaif573@gmail.com");
+      // emails.push("ahilsaif573@gmail.com");
 
-      let message = `Booking of ${meeting.lead.clientName} created by ${req.user.name}.\n
-Project Name: ${booking.projectName}
-Unit: ${booking.unit}
-Area (SQFT): ${booking.areaSQFT}
-Remarks: ${booking.remarks}
-Total: ${booking.total}
-Type of Property: ${booking.typeOfProperty}
+      //       let message = `Booking of ${meeting.lead.clientName} created by ${req.user.name}.\n
+      // Project Name: ${booking.projectName}
+      // Unit: ${booking.unit}
+      // Area (SQFT): ${booking.areaSQFT}
+      // Remarks: ${booking.remarks}
+      // Total: ${booking.total}
+      // Type of Property: ${booking.typeOfProperty}
+      // `;
+
+      //       // Booking Amount and Remarks
+      //       message += `Passport Number: ${booking.passportNumber}
+      // Booking Amount: ${booking.bookingAmount}
+      // Remarks: ${booking.remarks}`;
+      let message = `
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Email Template</title>
+    <style>
+        body { font-family: Arial, sans-serif; padding: 20px; }
+        table { width: 100%; border-collapse: collapse; border: 1px solid #000; margin-bottom: 20px; }
+        td { border: 1px solid #000; padding: 10px; }
+        .section-title { font-size: 18px; font-weight: bold; text-align: center; padding: 10px; border-bottom: 1px solid #000; }
+        .bold { font-weight: bold; }
+    </style>
+</head>
+<body>
+
+    <p>Booking of <strong>${
+      meeting.lead.clientName
+    }</strong> created by <strong>${req.user.name}</strong>.</p>
+
+    <!-- Client Information -->
+    <table>
+        <tr><td colspan="2" class="section-title">Client Information</td></tr>
+        <tr><td class="bold">Source</td><td>${lead?.source || ""}</td></tr>
+        <tr><td class="bold">Client Name</td><td>${lead.clientName}</td></tr>
+        <tr><td class="bold">Mobile Number</td><td>${
+          lead.clientMobile
+        }</td></tr>
+        <tr><td class="bold">Email Address</td><td>${lead.clientEmail}</td></tr>
+        <tr><td class="bold">Type</td><td>${
+          leadTypeObj[lead.type] || lead.type
+        }</td></tr>
+
+        <tr><td class="bold">Address</td><td>${meeting.clientAddress}</td></tr>
+        <tr><td class="bold">Country</td><td>${meeting.clientCountry}</td></tr>
+      <tr><td class="bold">Date of Birth</td><td>${new Date(
+        booking.dateOfBirth
+      ).toLocaleDateString("en-GB", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+      })}</td></tr>
+
+       
+    </table>
+
+
+    <!-- Project Information -->
+    <table>
+        <tr><td colspan="2" class="section-title">Project Information</td></tr>
+        <tr><td class="bold">Project Name</td><td>${
+          booking.projectName
+        }</td></tr>
+        <tr><td class="bold">Unit Number</td><td>${booking.unit}</td></tr>
+        <tr><td class="bold">Area SQFT</td><td>${booking.areaSQFT}</td></tr>
+    </table>
+    <!-- Payment Plans -->
+    <table>
+        <tr><td colspan="2" class="section-title">Payment Plans</td></tr>
+        <tr><td class="bold">Payment Plan</td><td>${
+          booking.paymentPlan
+        }</td></tr>
+        <tr><td class="bold">Mode of Payment</td><td>${
+          booking.paymentMode
+        }</td></tr>
+      <tr><td class="bold">Token Paid</td><td>${
+        selfObj[booking.token]
+      }</td></tr>
+</td></tr>
+        <tr><td class="bold">Booking Amount</td><td>${
+          booking.bookingAmount
+        }</td></tr>
+    </table>
+
+    <!-- Commission Information -->
+    <table>
+        <tr><td colspan="2" class="section-title">Commission Information</td></tr>
+        <tr><td class="bold">Client Loyalty</td><td>${booking.clientLoyalty} (${
+        booking.clientLoyaltyPerc
+      }%)</td></tr>
+        <tr><td class="bold">Broker Referral</td><td>${
+          booking.brokerReferral
+        } (${booking.brokerReferralPerc}%)</td></tr>
+        <tr><td class="bold">Gross Revenue</td><td>${booking.commission} (${
+        booking.commissionPerc
+      }%)</td></tr>
+        <tr><td class="bold">Net Revenue</td><td>${
+          booking.netCommission
+        }</td></tr>
+    </table>
+
+</body>
+</html>
 `;
-
-      // Payment Proofs
-      if (booking.paymentProofArr && booking.paymentProofArr.length > 0) {
-        message += "\nPayment Proofs:\n";
-        booking.paymentProofArr.forEach((imagePath, index) => {
-          message += `\nPayment Proof ${index + 1}: ${imagePath}\n
-          `;
-        });
-      }
-
-      // Passport
-      if (booking.passport && booking.passport.length > 0) {
-        message += `\nPassport: ${booking.passport}\n
-        `;
-      }
-
-      // Passport2
-      if (booking.passport2 && booking.passport2.length > 0) {
-        message += `\nPassport2: ${booking.passport2}\n`;
-      }
-
-      // Other Documents
-      if (booking.otherDocs && booking.otherDocs.length > 0) {
-        message += "\nOther Documents:\n";
-        booking.otherDocs.forEach((imagePath, index) => {
-          message += `\nOther Documents ${index + 1}: ${imagePath}\n`;
-        });
-      }
-
-      // Booking Amount and Remarks
-      message += `Passport Number: ${booking.passportNumber}
-Booking Amount: ${booking.bookingAmount}
-Remarks: ${booking.remarks}`;
 
       console.log(message);
 
@@ -284,7 +724,7 @@ Remarks: ${booking.remarks}`;
         from: process.env.SMTP_EMAIL, // Sender's email address
         to: `${emails.join(", ")}`, // Recipient's email address
         subject: "Booking",
-        text: message,
+        html: message,
       };
 
       if (connection) {
@@ -310,7 +750,32 @@ Remarks: ${booking.remarks}`;
 );
 
 router.get("/", verifyToken, async (req, res) => {
-  const pipeline = [];
+  // console.log("dekho data aaya kya");
+  const pipeline = [
+    {
+      $lookup: {
+        from: "developers",
+        localField: "developer",
+        foreignField: "_id",
+        as: "developer_info",
+      },
+    },
+    {
+      $set: {
+        developer: {
+          $cond: {
+            if: { $gt: [{ $size: "$developer_info" }, 0] },
+            then: { $arrayElemAt: ["$developer_info", 0] },
+            else: "$developer",
+          },
+        },
+      },
+    },
+    {
+      $unset: "developer_info",
+    },
+  ];
+
   const {
     status,
     type,
@@ -333,6 +798,9 @@ router.get("/", verifyToken, async (req, res) => {
     paymentMode,
     token,
     search,
+    businessStatus,
+    exclude = "{}",
+    teamId = null,
   } = req.query;
   const unit = parseInt(req.query.unit || 0);
 
@@ -341,9 +809,26 @@ router.get("/", verifyToken, async (req, res) => {
   const pagination = req.query.pagination || true;
   const downloadExcel = req.query.downloadExcel || false;
 
-  try {
-    // let bookings = [];
+  const excludeMembers = JSON.parse(decodeURIComponent(exclude));
+  let excludeIds = [];
+  if (excludeMembers?.srManager && Array.isArray(srManager)) {
+    excludeIds.push(...srManager);
+  }
+  if (excludeMembers?.manager && Array.isArray(manager)) {
+    excludeIds.push(...manager);
+  }
+  if (excludeMembers?.assistantManager && Array.isArray(assistantManager)) {
+    excludeIds.push(...assistantManager);
+  }
+  if (excludeMembers?.teamLead && Array.isArray(teamLead)) {
+    excludeIds.push(...teamLead);
+  }
+  if (excludeMembers?.agent && Array.isArray(agent)) {
+    excludeIds.push(...agent);
+  }
+  excludeIds = excludeIds.filter((id) => id);
 
+  try {
     if (startDate || endDate) {
       console.log(startDate);
       const start = dayjs(startDate).startOf("day").toDate();
@@ -353,63 +838,118 @@ router.get("/", verifyToken, async (req, res) => {
       if (endDate) dateFilter.$lte = end;
       pipeline.push({
         $match: {
-          [downloadExcel === "true" ? "createdAt" : "updatedAt"]: dateFilter,
+          // [downloadExcel === "true" ? "createdAt" : "date"]: dateFilter,
+          date: dateFilter,
         },
       });
     }
 
-    let commonArr;
+    let commonArr = [];
+    if (srManager && Array.isArray(srManager)) {
+      commonArr.push(...srManager);
+    } else if (manager && Array.isArray(manager)) {
+      commonArr.push(...manager);
+    } else if (assistantManager && Array.isArray(assistantManager)) {
+      commonArr.push(...assistantManager);
+    } else if (teamLead && Array.isArray(teamLead)) {
+      commonArr.push(...teamLead);
+    } else if (agent && Array.isArray(agent)) {
+      commonArr.push(...agent);
+    }
+    commonArr = commonArr.filter((id) => id);
 
-    if (agent && agent.length > 0) {
-      commonArr = agent;
-    } else if (teamLead && teamLead.length > 0) {
-      commonArr = teamLead;
-    } else if (assistantManager && assistantManager.length > 0) {
-      commonArr = assistantManager;
-    } else if (manager && manager.length > 0) {
-      commonArr = manager;
-    } else if (srManager && srManager.length > 0) {
-      commonArr = srManager;
+    let teamMembers = [];
+    if (teamId) {
+      const team = await Team.findById(teamId).lean();
+      if (team) {
+        if (req.user.role === "sup_admin" || req.user.role === "sub_admin") {
+          teamMembers.push(
+            team.srManager,
+            team.manager,
+            team.assistantManager,
+            team.teamLead,
+            ...(team.agents || [])
+          );
+        } else if (req.user.role === "sr_manager") {
+          teamMembers.push(
+            team.manager,
+            team.assistantManager,
+            team.teamLead,
+            ...(team.agents || [])
+          );
+        } else if (req.user.role === "manager") {
+          teamMembers.push(
+            team.assistantManager,
+            team.teamLead,
+            ...(team.agents || [])
+          );
+        } else if (req.user.role === "assistant_manager") {
+          teamMembers.push(team.teamLead, ...(team.agents || []));
+        } else if (req.user.role === "team_lead") {
+          teamMembers.push(...(team.agents || []));
+        }
+        teamMembers = teamMembers.filter((id) => id);
+      }
     }
 
     if (req.user.role === "sup_admin" || req.user.role === "sub_admin") {
-      if (commonArr) {
-        let objArr = commonArr.map((id) => new mongoose.Types.ObjectId(id));
+      commonArr = [...new Set([...commonArr, ...teamMembers])];
+      commonArr = commonArr.filter((id) => !excludeIds.includes(id));
+      if (commonArr.length > 0) {
         pipeline.push({
           $match: {
             createdBy: {
-              $in: objArr,
+              $in: commonArr.map((id) => new mongoose.Types.ObjectId(id)),
+            },
+          },
+        });
+      } else if (commonArr.length === 0 && excludeIds.length > 0) {
+        pipeline.push({
+          $match: {
+            createdBy: {
+              $nin: excludeIds.map((id) => new mongoose.Types.ObjectId(id)),
             },
           },
         });
       }
       pipeline.push(...bookingPipeline);
-      // bookings = await Booking.find()
-      //   .populate("meeting")
-      //   .sort({ createdAt: -1 });
     } else {
       const ids = await getTeamUsers(req.user);
-
-      if (commonArr) {
+      if (commonArr.length > 0 || teamMembers.length > 0) {
         let commonIds = findCommonIds(commonArr, ids);
-
-        pipeline.push({
-          $match: {
-            createdBy: {
-              $in: commonIds,
+        commonIds = commonIds.map((id) => id?.toString());
+        commonIds = [...new Set([...commonIds, ...teamMembers])];
+        commonIds = commonIds.filter((id) => !excludeIds.includes(id));
+        if (commonIds.length > 0) {
+          pipeline.push({
+            $match: {
+              createdBy: {
+                $in: commonIds.map((id) => new mongoose.Types.ObjectId(id)),
+              },
             },
-          },
-        });
+          });
+        } else if (commonIds.length === 0 && excludeIds.length > 0) {
+          const userIds = ids.map(id => id?.toString()).filter(id => !excludeIds.includes(id)).map(id => new mongoose.Types.ObjectId(id))
+          pipeline.push(bookingQuery(req.user, userIds));
+        }
       } else {
         pipeline.push(bookingQuery(req.user, ids));
       }
 
       pipeline.push(...bookingPipeline);
     }
+
     if (status) {
       pipeline.push({
         $match: {
           status,
+        },
+      });
+    }
+    if (businessStatus) {
+      pipeline.push({
+        $match: {
+          businessStatus,
         },
       });
     }
@@ -505,8 +1045,10 @@ router.get("/", verifyToken, async (req, res) => {
         },
       });
     }
+
     if (search) {
-      const regex = { $regex: search, $options: "i" };
+      // const regex = { $regex: search, $options: "i" };
+      const regex = new RegExp(escapeRegExp(String(search)), "i");
 
       pipeline.push({
         $match: {
@@ -515,17 +1057,36 @@ router.get("/", verifyToken, async (req, res) => {
             { "lead.clientName": regex },
             { "lead.clientEmail": regex },
             { "lead.clientMobile": regex },
+            { "lead.source": regex },
+            { "lead.projectId": regex },
+
             { name: regex },
             { clientName: regex },
             { clientEmail: regex },
             { clientMobile: regex },
             { status: regex },
-
             { projectName: regex },
             { relationshipManager: regex },
+            { propertyDetails: regex },
+            { typeOfProperty: regex },
+            { paymentMode: regex },
+            { paymentStatus: regex },
+            { passportNumber: regex },
+            { address: regex },
+            { emiratesID: regex },
+            { ownership: regex },
+            { businessStatus: regex },
+            { "ownerShipDetails.clientName": regex },
+            { "agents.name": regex },
+
             { "meeting.clientCity": regex },
             { "meeting.clientCountry": regex },
-            { "meeting.clientCity": regex },
+            { "meeting.clientAddress": regex },
+            { "meeting.productPitch": regex },
+            { "meeting.meetings.location": regex },
+
+            { "developer.name": regex },
+            { "developer.location": regex },
 
             // Add other fields you want to search in here
           ],
@@ -679,154 +1240,17 @@ router.get("/", verifyToken, async (req, res) => {
     // }
 
     if (downloadExcel === "true") {
-      let aggregate = Booking.aggregate(pipeline);
-      const data = await Booking.aggregatePaginate(aggregate, {
-        page,
-        limit,
-        pagination: false,
-        customLabels: paginationKeys(),
-      });
-
-      const workbook = new exceljs.Workbook();
-      const worksheet = workbook.addWorksheet("Bookings");
-      worksheet.columns = [
-        { header: "Closure Status", key: "entityStatus", width: 30 },
-        {
-          header: "Date of Closure / Booking Date",
-          key: "createdAt",
-          width: 30,
-        },
-        { header: "PNL / Managers", key: "manager", width: 30 },
-        { header: "AM", key: "am", width: 30 },
-        { header: "Team Leaders", key: "teamLead", width: 15 },
-        { header: "Agent", key: "agent", width: 30 },
-        { header: "RM", key: "rm", width: 30 },
-        { header: "Name of Customer", key: "clientName", width: 30 },
-        { header: "Date of Birth", key: "dateOfBirth", width: 30 },
-        { header: "Passport No", key: "passport", width: 30 },
-        { header: "Developer", key: "developer", width: 30 },
-        { header: "Project Name", key: "projectName", width: 30 },
-        { header: "Payment Plan", key: "paymentPlan", width: 30 },
-        { header: "Type of Property", key: "typeOfProperty", width: 30 },
-        { header: "Unit No", key: "unit", width: 30 },
-        { header: "Super Area", key: "areaSQFT", width: 30 },
-        { header: "Value of Property", key: "total", width: 30 },
-        { header: "Slab %", key: "commissionPerc", width: 30 },
-        { header: "Client Loyalty", key: "clientLoyalty", width: 30 },
-        {
-          header: "Slab % (after discount)",
-          key: "netRevenueAfterDis",
-          width: 30,
-        },
-        { header: "Gross Revenue", key: "commission", width: 30 },
-        { header: "Net Revenue", key: "netRevenue", width: 30 },
-        { header: "Booking Status / Remarks", key: "remarks", width: 30 },
-        { header: "Mode of Payment", key: "paymentMode", width: 30 },
-        { header: "Email ID", key: "clientEmail", width: 30 },
-        { header: "Contact Details", key: "clientMobile", width: 30 },
-        { header: "Source of Closure", key: "source", width: 30 },
-        { header: "Address", key: "address", width: 30 },
-        { header: "Commission Distribution", key: "distribute", width: 30 },
-      ];
-      const addRowsToWorksheet = async (data, worksheet) => {
-        for (const doc of data?.data || []) {
-          let createdBy = doc.createdBy || "";
-          let createdByName = doc.createdByName || "";
-          // let createdByRole = doc.createdByRole || "";
-          let clientName = doc.clientName || doc.lead?.clientName || "";
-          let clientMobile = doc.clientName || doc.lead?.clientMobile || "";
-          let clientEmail = doc.clientEmail || doc.lead?.clientEmail || "";
-          let developerName = "";
-          let distribute = "";
-          let participants = doc.agents || [];
-
-          participants.forEach((ag) => {
-            distribute += ag.name + ": " + ag.commission + "\n";
-          });
-
-          // calculation
-          let clientLoyalty = doc.clientLoyalty ?? 0;
-          let brokerReferral = doc?.brokerReferral ?? 0;
-          let netRevenue = doc.commission - clientLoyalty - brokerReferral;
-          let netRevenueAfterDis = (netRevenue / doc.total) * 100;
-
-          const developer = doc.developer
-            ? await Developer.findById(doc.developer)
-            : "";
-          if (developer) developerName = developer.name;
-
-          const team = createdBy
-            ? await Team.findOne({
-                $or: [
-                  { srManager: createdBy },
-                  { manager: createdBy },
-                  { assistantManager: createdBy },
-                  { teamLead: createdBy },
-                  {
-                    agents: {
-                      $in: [createdBy],
-                    },
-                  },
-                ],
-              })
-                .populate("srManager", "name role")
-                .populate("manager", "name role")
-                .populate("assistantManager", "name role")
-                .populate("teamLead", "name role")
-            : {};
-
-          worksheet.addRow({
-            entityStatus: bookingEntryStatusObj[doc.inputStatus],
-            createdAt: `${formatDate(doc.createdAt)} ${formatTime(
-              doc.createdAt
-            )}`,
-            manager: team ? team.manager?.name ?? "" : "",
-            am: team ? team.assistantManager?.name ?? "" : "",
-            teamLead: team ? team.teamLead?.name ?? "" : "",
-            agent: createdByName,
-            rm: doc.relationshipManager,
-            clientName: clientName,
-            dateOfBirth: formatDate(doc.dateOfBirth),
-            passport: doc.passportNumber,
-            developer: developerName,
-            projectName: doc.projectName,
-            paymentPlan: doc.paymentPlan,
-            typeOfProperty: doc.typeOfProperty,
-            unit: doc.unit,
-            areaSQFT: doc.areaSQFT,
-            total: doc.total,
-            commissionPerc: doc.commissionPerc,
-            clientLoyalty: clientLoyalty,
-            netRevenueAfterDis: netRevenueAfterDis,
-            commission: doc.commission,
-            netRevenue: netRevenue,
-            remarks: doc.remarks,
-            paymentMode: paymentModeObj[doc.paymentMode],
-            clientEmail: clientEmail,
-            clientMobile: clientMobile,
-            source: leadTypeObj[doc.type],
-            address: doc.address,
-            distribute: distribute,
-          });
-        }
-      };
-      await addRowsToWorksheet(data, worksheet);
-      res.setHeader(
-        "Content-Type",
-        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-      );
-      res.setHeader("Content-Disposition", "attachment; filename=leads.xlsx");
-      workbook.xlsx.write(res).then(() => {
-        res.end();
-      });
+      await bookingExcel(pipeline, res);
+      return;
     } else {
-      let aggregate = Booking.aggregate(pipeline);
+      let aggregate = Booking.aggregate(pipeline).allowDiskUse(true);
 
       const paginatedData = await Booking.aggregatePaginate(aggregate, {
         page,
         limit,
         pagination,
         customLabels: paginationKeys(),
+        allowDiskUse: true,
       });
       res.status(200).json(paginatedData);
     }
@@ -867,16 +1291,243 @@ router.post(
 
 router.get("/getBookingDetailsById/:id", verifyToken, async (req, res) => {
   try {
-    const booking = await Booking.findById(req.params.id)
+    console.log(req.ip);
+    const id = req.params.id;
+    if (!id) return res.status(400).json("Booking ID is required");
+
+    // const bookingId = new mongoose.Types.ObjectId(id);
+
+    // console.log("booking Id", bookingId);
+
+    // const booking = await Booking.aggregate([
+    //   { $match: { _id: bookingId } },
+
+    //   {
+    //     $lookup: {
+    //       from: "meetings",
+    //       localField: "meeting",
+    //       foreignField: "_id",
+    //       as: "meeting",
+    //     },
+    //   },
+
+    //   { $unwind: { path: "$meeting", preserveNullAndEmptyArrays: true } },
+
+    //   {
+    //     $lookup: {
+    //       from: "leads",
+    //       localField: "lead",
+    //       foreignField: "_id",
+    //       as: "lead",
+    //     },
+    //   },
+
+    //   { $unwind: { path: "$lead", preserveNullAndEmptyArrays: true } },
+
+    //   // {
+    //   //   $lookup: {
+    //   //     from: "developers",
+    //   //     let: { developerId: { $toObjectId: "$developer" } },
+    //   //     pipeline: [
+    //   //       {
+    //   //         $match: {
+    //   //           $expr: {
+    //   //             $eq: ["$_id", "$$developerId"],
+    //   //           },
+    //   //         },
+    //   //       },
+    //   //       {
+    //   //         $project: {
+    //   //           name: 1,
+    //   //         },
+    //   //       },
+    //   //     ],
+    //   //     as: "developer",
+    //   //   },
+    //   // },
+
+    //   // { $unwind: { path: "$developer", preserveNullAndEmptyArrays: true } },
+    // ]);
+
+    const booking = await Booking.findById(id)
+      .populate("lead")
       .populate("meeting")
-      .populate("lead");
+      .populate("developer", "name");
+
     if (!booking) return res.status(404).json("Booking not found");
     res.status(200).json(booking);
   } catch (err) {
     console.log("booking details", err);
+    res.status(500).json("Internal server error");
   }
 });
 
+router.post("/updateBookingByIdV2/:id", verifyToken, async (req, res) => {
+  try {
+    const booking = await Booking.findById(req.params.id);
+    if (!booking) return res.status(404).json("Booking not found");
+
+    // Access Control
+    if (
+      req.user.role === "sup_admin" ||
+      req.user.role === "sub_admin" ||
+      req.user.role === "sr_manager" ||
+      (booking.createdBy && booking.createdBy.toString() === req.user._id)
+    ) {
+      if (req.user.role !== "sup_admin" && booking.status === "approved") {
+        return res.status(403).json("You are not allowed to do that");
+      }
+    } else {
+      return res.status(403).json("You are not allowed to do that");
+    }
+
+    // Destructure input
+    const {
+      developer,
+      relationshipManager,
+      meeting,
+      projectName,
+      clientName,
+      clientMobile,
+      clientEmail,
+      ownership,
+      unit,
+      areaSQFT,
+      total,
+      propertyDetails,
+      paymentPlan,
+      paymentMode,
+      token,
+      bookingAmount,
+      clientLoyalty,
+      clientLoyaltyPerc,
+      brokerReferral,
+      brokerReferralPerc,
+      commission,
+      commissionPerc,
+      netCommission,
+      date,
+      inputStatus,
+      paymentStatus,
+      remarks,
+      passportNumber,
+      dateOfBirth,
+      typeOfProperty,
+      address,
+      agents = [],
+      ownerShipDetails = [],
+      bookingForm,
+      otherDocs = [],
+      paymentProofArr = [],
+    } = req.body;
+
+    // Meeting update logic
+    if (meeting !== booking.meeting?.toString()) {
+      const meetingData = await Meeting.findById(meeting).populate(
+        "lead",
+        "-callLogs"
+      );
+      if (!meetingData || !meetingData.lead) {
+        return res.status(404).json("Meeting or Lead not found");
+      }
+
+      booking.meeting = meeting;
+      booking.lead = meetingData.lead._id;
+      booking.clientName = clientName;
+      booking.clientEmail = clientEmail;
+      booking.clientMobile = clientMobile;
+      booking.ownership = ownership;
+      booking.type = meetingData.lead.type;
+      booking.whatsapp = meetingData.lead.whatsapp;
+    }
+    
+    // Set fields
+    booking.set({
+      developer,
+      relationshipManager,
+      projectName,
+      clientName,
+      clientMobile,
+      clientEmail,
+      ownership,
+      unit,
+      areaSQFT,
+      total,
+      propertyDetails,
+      paymentPlan,
+      paymentMode,
+      token,
+      bookingAmount,
+      clientLoyalty,
+      clientLoyaltyPerc,
+      brokerReferral,
+      brokerReferralPerc,
+      commission,
+      commissionPerc,
+      netCommission,
+      date,
+     inputStatus,
+      paymentStatus,
+      remarks,
+      passportNumber,
+      dateOfBirth,
+      typeOfProperty,
+      address,
+      ownerShipDetails,
+      bookingForm,
+      otherDocs,
+      paymentProofArr,
+    });
+
+    // if (req.user.role !== "sup_admin") {
+    //   booking.status = "pending";
+    // }
+
+    if (booking.status === "rejected") {
+      booking.status = "pending";
+    }
+
+    // Agent logic
+    const team = await Team.findOne({
+      $or: [
+        { srManager: booking.createdBy },
+        { manager: booking.createdBy },
+        { assistantManager: booking.createdBy },
+        { teamLead: booking.createdBy },
+        { agents: { $in: [booking.createdBy] } },
+      ],
+    });
+
+    const participents = [];
+    if (team) participents.push(team.srManager);
+    participents.push(booking.createdBy);
+    agents.forEach((ag) => participents.push(ag._id));
+
+    booking.agents = await populateAgentInfo(
+      agents,
+      agents.map((a) => a._id)
+    );
+
+    await booking.save();
+
+    const connection = socket.connection();
+    if (connection) {
+      connection.emit("Update Booking", {
+        actionBy: req.user._id,
+        type: "Booking",
+        id: booking._id,
+        participents,
+        notifyUsers: [],
+        message: "Update Booking",
+      });
+    }
+
+    res.status(200).json("Booking updated successfully");
+  } catch (err) {
+    console.log(err);
+    res.status(500).json("Internal server error");
+  }
+});
 router.post(
   "/updateBookingById/:id",
   [
@@ -891,6 +1542,7 @@ router.post(
       { name: "emiratesID2", maxCount: 1 },
       { name: "visa", maxCount: 1 },
       { name: "visa2", maxCount: 1 },
+      { name: "bookingForm", maxCount: 1 },
     ]),
     verifyToken,
   ],
@@ -907,6 +1559,7 @@ router.post(
       emiratesID2,
       visa,
       visa2,
+      bookingForm,
     } = req.files;
     const parsedData = JSON.parse(data);
     const imageIndexParsed = JSON.parse(imageIndex || "[]");
@@ -917,9 +1570,10 @@ router.post(
     try {
       const booking = await Booking.findById(req.params.id);
       if (!booking) return res.status(404).json("Booking not found");
+      let paymentStatus = booking.paymentStatus;
 
-      console.log("parsedData", parsedData);
-      console.log("booking", booking);
+      console.log("parsedData", parsedData, "\\n");
+      console.log("booking", booking), "\\n";
       if (
         req.user.role === "sup_admin" ||
         req.user.role === "sub_admin" ||
@@ -941,7 +1595,6 @@ router.post(
           _id: meetingId,
         }).populate("lead", "-callLogs");
 
-        console.log("inside2", meeting);
         if (!meeting) {
           return res.status(404).json("Meeting not found");
         }
@@ -1108,6 +1761,26 @@ router.post(
         booking.visa2 = secure_url;
       }
 
+      //bookingForm update
+      if (bookingForm && bookingForm[0]) {
+        let folder, publicId;
+        if (booking.bookingForm) {
+          folder = publicIdGenerator(booking.bookingForm)[0];
+          publicId = publicIdGenerator(booking.bookingForm)[1];
+        }
+
+        const secure_url = booking.bookingForm
+          ? await uploadImage(bookingForm[0], {
+              public_id: `${folder}/${publicId}`,
+              overwrite: true,
+            })
+          : await uploadImage(bookingForm[0], {
+              folder: "bookingForm",
+            });
+
+        booking.bookingForm = secure_url;
+      }
+
       //updating payment proof images
 
       if (
@@ -1181,7 +1854,9 @@ router.post(
 
       booking.agents = await populateAgentInfo(booking.agents, agentIds);
 
-      await booking.save();
+      // return;
+      const result = await booking.save();
+
       if (connection) {
         connection.emit("Update Booking", {
           actionBy: req.user._id,
@@ -1192,6 +1867,8 @@ router.post(
           message: "Update Booking",
         });
       }
+
+      //logic to move pending incentive to incentive
 
       res.status(200).json("Booking updated successfully");
     } catch (err) {
@@ -1220,6 +1897,9 @@ router.post(
         });
 
         lead = booking.meeting ? booking.meeting.lead ?? {} : {};
+
+        if (booking.status === "approved")
+          return res.status(403).json("Booking already approved");
 
         const check = await checkInTeam(req.user, booking.createdBy);
 
@@ -1253,6 +1933,7 @@ router.post(
 
           booking.remarks = req.body.remarks;
           book = await booking.save();
+          initialIncentive(booking);
         } else {
           return res.status(403).json("You are not allowed to do that");
         }
@@ -1261,6 +1942,10 @@ router.post(
           path: "meeting",
           populate: "lead",
         });
+
+        if (booking.status === "approved")
+          return res.status(403).json("Booking already approved");
+
         lead = booking.meeting
           ? booking.meeting.lead
             ? booking.meeting.lead
@@ -1332,6 +2017,7 @@ router.post(
 
         booking.remarks = req.body.remarks;
         book = await booking.save();
+        initialIncentive(booking);
       }
 
       if (connection) {
@@ -1393,7 +2079,8 @@ router.post(
             ],
           });
 
-          const message = `Booking of ${lead.clientName || ""} is Rejected`;
+          // const message = `Booking of ${lead.clientName || ""} is Rejected`;
+          const message = req.body.remarks;
 
           users.forEach((user) => {
             if (user.deviceId) {
@@ -1529,6 +2216,7 @@ router.post("/deleteBookingsById", isSupAdmin, async (req, res) => {
       booking.emiratesID2,
       booking.visa,
       booking.visa2,
+      booking.bookingForm,
     ]);
 
     for (const image of imageUrls) {
@@ -1684,7 +2372,7 @@ router.get("/getCommissionData", verifyToken, async (req, res) => {
         Booking.aggregate(monthlyPipeline),
         Booking.aggregate(yearlyPipeline),
       ]);
-    console.log(weeklyPipeline);
+    // console.log("weekly", weeklyPipeline);
     res
       .status(200)
       .json({ weeklyCommission, monthlyCommission, yearlyCommission });
@@ -2640,5 +3328,962 @@ router.post("/filterBookings", verifyToken, async (req, res) => {
     res.status(500).json("Internal server error");
   }
 });
+router.post("/confirmedBusinessBooking", verifyToken, async (req, res) => {
+  try {
+    const { startDate, endDate, value } = req.body;
+    console.log("req.body", req.body);
+
+    if (!startDate || !endDate)
+      return res
+        .status(400)
+        .json({ message: "Start date and end date are required" });
+
+    if (!value)
+      return res.status(400).json({ message: "Value field is required" });
+
+    let match = {
+      status: "approved",
+      [value]: { $exists: true, $ne: null },
+      date: { $gte: new Date(startDate), $lt: new Date(endDate) },
+    };
+
+    let pipeline = [{ $match: match }];
+
+    if (!supSubAdminArr.includes(req.user.role)) {
+      console.log("Applying team filter");
+      const teamMembers = await getTeamUsers(req.user);
+      pipeline.push({
+        $match: {
+          "agents._id": { $in: teamMembers },
+        },
+      });
+    }
+
+    pipeline.push(
+      {
+        $group: {
+          _id: {
+            // year: { $year: "$date" },
+            // month: { $month: "$date" },
+            status: { $ifNull: ["$inputStatus", null] },
+          },
+          totalValue: { $sum: `$${value}` },
+          count: { $sum: 1 },
+        },
+      },
+      { $match: { "_id.status": { $in: confirmBusinessArr } } },
+      { $sort: { "_id.year": 1, "_id.month": 1 } }
+    );
+
+    const data = await Booking.aggregate(pipeline);
+
+    const formattedData = data.map(({ _id, totalValue, count }) => ({
+      year: _id.year,
+      month: _id.month,
+      status: _id.status,
+      totalValue,
+      count,
+    }));
+
+    res.json({
+      success: true,
+      data: formattedData.length ? formattedData : [],
+    });
+  } catch (error) {
+    console.error("Error:", error);
+    res.status(500).json({ success: false, message: "Internal server error" });
+  }
+});
+router.post(
+  "/summaryOfConfirmedBusinessBooking",
+  verifyToken,
+  async (req, res) => {
+    try {
+      const { startDate, endDate, value } = req.body;
+
+      if (!startDate || !endDate || !value) {
+        return res.status(400).json({
+          success: false,
+          message: "startDate, endDate, and value are required",
+        });
+      }
+
+      const start = dayjs(startDate).startOf("day").toDate();
+      const end = dayjs(endDate).endOf("day").toDate();
+
+      // Mapping value to the corresponding status array
+      const statusMapping = {
+        cancel_business: cancelbusinessArr,
+        eoi: interestBusinessArr,
+        confirm_business: confirmBusinessArr,
+        eoi_canceled: eoiCanceledArr,
+      };
+
+      const statusArray = statusMapping[value] || [];
+
+      if (statusArray.length === 0) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid value provided",
+        });
+      }
+
+      let match = {
+        date: { $gte: start, $lte: end },
+        inputStatus: { $in: statusArray },
+        status: "approved", // Ensure only approved bookings are considered
+      };
+
+      if (!supSubAdminArr.includes(req.user.role)) {
+        console.log("Applying team filter");
+        const teamMembers = await getTeamUsers(req.user);
+        match["agents._id"] = { $in: teamMembers };
+      }
+
+      const [summary] = await Booking.aggregate([
+        { $match: match },
+        {
+          $group: {
+            _id: null,
+            total: { $sum: "$total" },
+            countTotal: { $sum: { $cond: [{ $gt: ["$total", 0] }, 1, 0] } },
+            commission: { $sum: "$commission" },
+            countCommission: {
+              $sum: { $cond: [{ $gt: ["$commission", 0] }, 1, 0] },
+            },
+            clientLoyalty: { $sum: "$clientLoyalty" },
+            countClientLoyalty: {
+              $sum: { $cond: [{ $gt: ["$clientLoyalty", 0] }, 1, 0] },
+            },
+            netCommission: { $sum: "$netCommission" },
+            countNetCommission: {
+              $sum: { $cond: [{ $gt: ["$netCommission", 0] }, 1, 0] },
+            },
+            netBrokerReferral: { $sum: "$brokerReferral" },
+            countBrokerReferral: {
+              $sum: { $cond: [{ $gt: ["$brokerReferral", 0] }, 1, 0] },
+            },
+          },
+        },
+        {
+          $project: {
+            _id: 0, // Remove the null _id from aggregation
+            total: { count: "$countTotal", total: "$total" },
+            commission: { count: "$countCommission", total: "$commission" },
+            clientLoyalty: {
+              count: "$countClientLoyalty",
+              total: "$clientLoyalty",
+            },
+            netCommission: {
+              count: "$countNetCommission",
+              total: "$netCommission",
+            },
+            brokerReferral: {
+              count: "$countBrokerReferral",
+              total: "$netBrokerReferral",
+            },
+          },
+        },
+      ]);
+
+      res.status(200).json({
+        success: true,
+        data: summary
+          ? [{ _id: new mongoose.Types.ObjectId(), ...summary }]
+          : [
+              {
+                _id: new mongoose.Types.ObjectId(),
+                total: { count: 0, total: 0 },
+                commission: { count: 0, total: 0 },
+                clientLoyalty: { count: 0, total: 0 },
+                netCommission: { count: 0, total: 0 },
+                brokerReferral: { count: 0, total: 0 },
+              },
+            ],
+      });
+    } catch (error) {
+      console.error("Error fetching summary:", error);
+      res
+        .status(500)
+        .json({ success: false, message: "Internal Server Error" });
+    }
+  }
+);
+
+router.post("/cancellationStatusBooking", verifyToken, async (req, res) => {
+  try {
+    const { startDate, endDate, value } = req.body;
+
+    if (!startDate || !endDate)
+      return res
+        .status(400)
+        .json({ message: "Start date and end date are required" });
+
+    if (!value)
+      return res.status(400).json({ message: "Value field is required" });
+
+    let matchConditions = {
+      status: "approved",
+      [value]: { $exists: true, $ne: null },
+      date: { $gte: new Date(startDate), $lt: new Date(endDate) },
+    };
+
+    if (!supSubAdminArr.includes(req.user.role)) {
+      const teamMembers = await getTeamUsers(req.user);
+      matchConditions["agents._id"] = { $in: teamMembers };
+    }
+
+    let pipeline = [
+      { $match: matchConditions },
+      {
+        $group: {
+          _id: "$inputStatus",
+          totalValue: { $sum: `$${value}` },
+          count: { $sum: 1 },
+        },
+      },
+      { $match: { _id: { $in: cancellationStatus } } },
+      { $sort: { _id: 1 } },
+      {
+        $project: {
+          _id: 0,
+          status: "$_id",
+          totalValue: 1,
+          count: 1,
+        },
+      },
+    ];
+
+    const data = await Booking.aggregate(pipeline);
+
+    res.json({
+      success: true,
+      data,
+    });
+  } catch (error) {
+    console.error("Error:", error);
+    res.status(500).json({ success: false, message: "Internal server error" });
+  }
+});
+// router.get("/reportOfInActiveEmployee", verifyToken, async (req, res) => {
+//   try {
+//     const {
+//       page = 1,
+//       limit = 10,
+//       startDate,
+//       endDate,
+//       role = "agent",
+//       search, // Search query parameter
+//     } = req.query;
+
+//     const pageNumber = parseInt(page, 10);
+//     const pageSize = parseInt(limit, 10);
+
+//     if (pageNumber < 1 || pageSize < 1) {
+//       return res
+//         .status(400)
+//         .json({ success: false, message: "Invalid pagination parameters" });
+//     }
+
+//     let matchConditions = {
+//       status: "approved",
+//       inputStatus: { $in: confirmBusinessArr },
+//     };
+
+//     // Apply date filtering
+//     if (startDate || endDate) {
+//       matchConditions.date = {};
+//       if (startDate)
+//         matchConditions.date.$gte = dayjs(startDate).startOf("day").toDate();
+//       if (endDate)
+//         matchConditions.date.$lte = dayjs(endDate).endOf("day").toDate();
+//     }
+
+//     // Restrict data access based on user role
+//     if (!supSubAdminArr.includes(req.user.role)) {
+//       console.log("Applying team filter");
+//       const teamMembers = await getTeamUsers(req.user);
+//       matchConditions["agents._id"] = { $in: teamMembers };
+//     }
+
+//     // Define search conditions
+//     let searchConditions = {};
+//     if (search) {
+//       const searchRegex = new RegExp(search, "i"); // Case-insensitive search
+//       searchConditions = {
+//         $or: [
+//           { "agentDetails.name": searchRegex },
+//           { "agentDetails.email": searchRegex },
+//         ],
+//       };
+//     }
+
+//     const pipeline = [
+//       { $match: matchConditions },
+//       { $sort: { date: -1 } },
+//       { $unwind: "$agents" },
+//       {
+//         $group: {
+//           _id: "$agents._id",
+//           lastBookingDate: { $max: "$date" },
+//           lastBookingStatus: { $first: "$inputStatus" },
+//           totalCommission: { $sum: "$agents.commission" },
+//         },
+//       },
+//       {
+//         $lookup: {
+//           from: "users",
+//           localField: "_id",
+//           foreignField: "_id",
+//           as: "agentDetails",
+//         },
+//       },
+//       { $unwind: { path: "$agentDetails", preserveNullAndEmptyArrays: true } },
+//       // 🔥 Apply search conditions at the correct stage
+//       { $match: searchConditions },
+//       {
+//         $lookup: {
+//           from: "bookings",
+//           localField: "_id",
+//           foreignField: "agents._id",
+//           as: "clientDetails",
+//         },
+//       },
+//       { $unwind: { path: "$clientDetails", preserveNullAndEmptyArrays: true } },
+//       {
+//         $project: {
+//           _id: 0,
+//           agentId: "$_id",
+//           name: "$agentDetails.name",
+//           email: "$agentDetails.email",
+//           role: { $ifNull: ["$agentDetails.role", "agent"] },
+//           lastConfirmedBookingDate: "$lastBookingDate",
+//           lastConfirmedBookingStatus: "$lastBookingStatus",
+//           revenue: "$totalCommission",
+//           clientEmail: "$clientDetails.clientEmail",
+//           clientName: "$clientDetails.clientName",
+//           daysSinceLastBooking: {
+//             $round: [
+//               {
+//                 $divide: [
+//                   { $subtract: [new Date(), "$lastBookingDate"] },
+//                   1000 * 60 * 60 * 24,
+//                 ],
+//               },
+//               0,
+//             ],
+//           },
+//         },
+//       },
+//       { $match: { role } }, // Filter by role
+//       { $sort: { lastConfirmedBookingDate: -1 } },
+//       {
+//         $facet: {
+//           metadata: [{ $count: "total" }],
+//           data: [{ $skip: (pageNumber - 1) * pageSize }, { $limit: pageSize }],
+//         },
+//       },
+//     ];
+
+//     const result = await Booking.aggregate(pipeline);
+
+//     const total = result[0].metadata.length ? result[0].metadata[0].total : 0;
+//     const agents = result[0].data;
+
+//     res.json({
+//       success: true,
+//       total,
+//       page: pageNumber,
+//       limit: pageSize,
+//       data: agents,
+//     });
+//   } catch (error) {
+//     console.error("Error fetching last confirmed booking agents:", error);
+//     res.status(500).json({ success: false, message: "Internal server error" });
+//   }
+// });
+
+router.get("/reportOfInActiveEmployee", verifyToken, async (req, res) => {
+  try {
+    const {
+      page = 1,
+      limit = 10,
+      startDate,
+      endDate,
+      role,
+      search, // Search query parameter
+    } = req.query;
+
+    const pageNumber = parseInt(page, 10);
+    const pageSize = parseInt(limit, 10);
+
+    if (pageNumber < 1 || pageSize < 1) {
+      return res
+        .status(400)
+        .json({ success: false, message: "Invalid pagination parameters" });
+    }
+
+    let userMatchConditions = {};
+
+    // Restrict based on user role
+    if (!supSubAdminArr.includes(req.user.role)) {
+      const teamMembers = await getTeamUsers(req.user);
+      userMatchConditions._id = { $in: teamMembers };
+    }
+
+    // Date filtering for bookings
+    let bookingDateConditions = {};
+    if (startDate || endDate) {
+      bookingDateConditions.date = {};
+      if (startDate)
+        bookingDateConditions.date.$gte = dayjs(startDate)
+          .startOf("day")
+          .toDate();
+      if (endDate)
+        bookingDateConditions.date.$lte = dayjs(endDate).endOf("day").toDate();
+    }
+
+    // Search conditions
+    let searchConditions = {};
+    if (search) {
+      const searchRegex = new RegExp(search, "i");
+      searchConditions = {
+        $or: [{ name: searchRegex }, { email: searchRegex }],
+      };
+    }
+
+    const pipeline = [
+      { $match: userMatchConditions },
+      {
+        $lookup: {
+          from: "bookings",
+          let: { userId: "$_id" },
+          pipeline: [
+            {
+              $match: {
+                $expr: {
+                  $and: [
+                    { $eq: ["$status", "approved"] },
+                    { $in: ["$inputStatus", confirmBusinessArr] },
+                    ...(startDate || endDate ? [bookingDateConditions] : []),
+                  ],
+                },
+              },
+            },
+            { $unwind: "$agents" },
+            { $match: { $expr: { $eq: ["$agents._id", "$$userId"] } } },
+            {
+              $project: {
+                commission: "$agents.commission",
+                date: 1,
+                inputStatus: 1,
+                clientEmail: 1,
+                clientName: 1,
+              },
+            },
+          ],
+          as: "userBookings",
+        },
+      },
+      {
+        $addFields: {
+          totalCommission: { $sum: "$userBookings.commission" },
+          lastBookingDate: { $max: "$userBookings.date" },
+          lastBookingStatus: {
+            $let: {
+              vars: {
+                sortedBookings: {
+                  $sortArray: {
+                    input: "$userBookings",
+                    sortBy: { date: -1 },
+                  },
+                },
+              },
+              in: { $arrayElemAt: ["$$sortedBookings.inputStatus", 0] },
+            },
+          },
+          latestClient: {
+            $cond: {
+              if: { $gt: [{ $size: "$userBookings" }, 0] },
+              then: {
+                $arrayElemAt: [
+                  {
+                    $sortArray: {
+                      input: "$userBookings",
+                      sortBy: { date: -1 },
+                    },
+                  },
+                  0,
+                ],
+              },
+              else: null,
+            },
+          },
+          daysSinceLastBooking: {
+            $round: [
+              {
+                $divide: [
+                  {
+                    $subtract: [
+                      new Date(),
+                      {
+                        $ifNull: [
+                          "$lastBookingDate",
+                          { $ifNull: ["$dateOfJoining", "$createdAt"] },
+                        ],
+                      },
+                    ],
+                  },
+                  1000 * 60 * 60 * 24,
+                ],
+              },
+              0,
+            ],
+          },
+        },
+      },
+      { $match: searchConditions },
+      {
+        $project: {
+          _id: 0,
+          agentId: "$_id",
+          name: 1,
+          email: 1,
+          role: 1,
+          lastConfirmedBookingDate: "$lastBookingDate",
+          lastConfirmedBookingStatus: "$lastBookingStatus",
+          revenue: "$totalCommission",
+          clientEmail: "$latestClient.clientEmail",
+          clientName: "$latestClient.clientName",
+          daysSinceLastBooking: 1,
+        },
+      },
+      { $match: { role: role || "agent" } },
+      { $sort: { daysSinceLastBooking: -1 } },
+      {
+        $facet: {
+          metadata: [{ $count: "total" }],
+          data: [{ $skip: (pageNumber - 1) * pageSize }, { $limit: pageSize }],
+        },
+      },
+    ];
+
+    const result = await User.aggregate(pipeline);
+    console.log(result);
+    const total = result[0].metadata.length ? result[0].metadata[0].total : 0;
+    const agents = result[0].data;
+
+    res.json({
+      success: true,
+      total,
+      page: pageNumber,
+      limit: pageSize,
+      data: agents,
+    });
+  } catch (error) {
+    console.error("Error fetching last confirmed booking agents:", error);
+    res.status(500).json({ success: false, message: "Internal server error" });
+  }
+});
+
+router.post("/executedBusinessBooking", verifyToken, async (req, res) => {
+  try {
+    const pipeline = [];
+    const { startDate, endDate, value } = req.body;
+
+    if (!startDate || !endDate) {
+      return res
+        .status(400)
+        .json({ message: "Start date and end date are required" });
+    }
+    if (!value) {
+      return res.status(400).json({ message: "Value field is required" });
+    }
+
+    let match = {
+      status: "approved",
+      [value]: { $exists: true, $ne: null },
+      date: { $gte: new Date(startDate), $lt: new Date(endDate) },
+    };
+
+    pipeline.push({ $match: match });
+
+    // Apply team filter if the user is not a super admin or sub admin
+    if (!supSubAdminArr.includes(req.user.role)) {
+      console.log("Applying team filter");
+      const teamMembers = await getTeamUsers(req.user);
+      pipeline.push({
+        $match: {
+          "agents._id": { $in: teamMembers },
+        },
+      });
+    }
+
+    pipeline.push(
+      {
+        $group: {
+          _id: {
+            status: { $ifNull: ["$inputStatus", null] },
+          },
+          totalValue: { $sum: `$${value}` },
+          count: { $sum: 1 },
+        },
+      },
+      { $match: { "_id.status": "eoi_picked" } },
+      { $sort: { "_id.year": 1, "_id.month": 1 } }
+    );
+
+    const data = await Booking.aggregate(pipeline);
+
+    const formattedData = data.map(({ _id, totalValue, count }) => ({
+      year: _id.year,
+      month: _id.month,
+      status: _id.status,
+      totalValue,
+      count,
+    }));
+
+    res.json({
+      success: true,
+      data: formattedData.length ? formattedData : [],
+    });
+  } catch (error) {
+    console.error("Error:", error);
+    res.status(500).json({ success: false, message: "Internal server error" });
+  }
+});
+
+// Booking Dashboard Top Performance API
+router.get("/topPerformance", verifyToken, async (req, res) => {
+  try {
+    const pipeline = [];
+    const { startDate, endDate, count } = req.query;
+
+    if (!startDate || !endDate)
+      return res
+        .status(400)
+        .json({ message: "Start date and end date are required" });
+
+    const limit = count ? parseInt(count) : 10;
+
+    let match = {
+      status: "approved",
+      date: { $gte: new Date(startDate), $lt: new Date(endDate) },
+      inputStatus: {
+        $in: confirmBusinessArr,
+      },
+    };
+
+    pipeline.push({ $match: match }, { $unwind: "$agents" });
+
+    if (!supSubAdminArr.includes(req.user.role)) {
+      console.log("Applying team filter");
+      const teamMembers = await getTeamUsers(req.user);
+      pipeline.push({
+        $match: {
+          "agents._id": {
+            $in: teamMembers,
+          },
+        },
+      });
+    }
+
+    // pipeline.push(
+    //   {
+    //     $group: {
+    //       _id: "$agents._id",
+    //       agentName: { $first: "$agents.name" },
+    //       agentRole: { $first: "$agents.role" },
+    //       totalCommission: { $sum: "$agents.commission" }, // gross revenue
+    //       commissionPercentage: { $first: "$agents.commissionPerc" },
+    //       totalBookings: { $sum: 1 },
+    //       totalBookingValue: { $sum: "$total" },
+    //       inputStatus: { $first: "$inputStatus" },
+    //       brokerReferral: { $sum: "$brokerReferral" },
+    //       clientLoyalty: { $sum: "$clientLoyalty" },
+    //       commission: { $sum: "$commission" },
+    //       netCommission: { $sum: "$netCommission" },  // net revenue
+    //     },
+    //   },
+    //   { $sort: { totalCommission: -1 } },
+    //   { $limit: limit }
+    // );
+
+    pipeline.push(
+      { $unwind: "$agents" },
+      {
+        $addFields: {
+          "agents.commissionPerc": {
+            $cond: [
+              { $ifNull: ["$agents.commissionPerc", false] },
+              "$agents.commissionPerc",
+              {
+                $cond: [
+                  {
+                    $and: [
+                      { $gt: ["$netCommission", 0] },
+                      { $gt: ["$agents.commission", 0] },
+                    ],
+                  },
+                  {
+                    $multiply: [
+                      { $divide: ["$agents.commission", "$netCommission"] },
+                      100,
+                    ],
+                  },
+                  0,
+                ],
+              },
+            ],
+          },
+        },
+      },
+      {
+        $addFields: {
+          weightedBooking: {
+            $divide: ["$agents.commissionPerc", 100],
+          },
+          agentNetCommission: {
+            $divide: [
+              { $multiply: ["$agents.commissionPerc", "$netCommission"] },
+              100,
+            ],
+          },
+        },
+      },
+      {
+        $group: {
+          _id: "$agents._id",
+          agentName: { $first: "$agents.name" },
+          agentRole: { $first: "$agents.role" },
+          totalCommission: { $sum: "$agents.commission" }, // Gross revenue
+          totalBookingWeight: { $sum: "$weightedBooking" },
+          commissionPercentage: { $first: "$agents.commissionPerc" },
+          totalBookingValue: { $sum: "$total" },
+          inputStatus: { $first: "$inputStatus" },
+          brokerReferral: { $sum: "$brokerReferral" },
+          clientLoyalty: { $sum: "$clientLoyalty" },
+          commission: { $sum: "$commission" },
+          netCommission: { $sum: "$agentNetCommission" }, // Net revenue
+        },
+      },
+      { $sort: { totalCommission: -1 } },
+      { $limit: limit }
+    );
+
+    const data = await Booking.aggregate(pipeline);
+
+    res.json({
+      success: true,
+      data: data.length ? data : [],
+    });
+  } catch (error) {
+    console.error("Error:", error);
+    res.status(500).json({ success: false, message: "Internal server error" });
+  }
+});
+
+router.get("/topDeveloper", verifyToken, async (req, res) => {
+  try {
+    const { startDate, endDate, count } = req.query;
+
+    if (!startDate || !endDate) {
+      return res
+        .status(400)
+        .json({ message: "Start date and end date are required" });
+    }
+
+    const limit = count ? parseInt(count) : 10;
+
+    let match = {
+      status: "approved",
+      date: { $gte: new Date(startDate), $lt: new Date(endDate) },
+      inputStatus: {
+        $in: confirmBusinessArr,
+      },
+    };
+
+    // Apply team filter if the user is not a super admin or sub admin
+    if (!supSubAdminArr.includes(req.user.role)) {
+      console.log("Applying team filter");
+      const teamMembers = await getTeamUsers(req.user);
+      match["agents._id"] = { $in: teamMembers };
+    }
+
+    const data = await Booking.aggregate([
+      { $match: match },
+      {
+        $group: {
+          _id: "$developer",
+          totalBookings: { $sum: 1 },
+          totalBookingValue: { $sum: "$total" },
+          totalCommission: { $sum: "$commission" },
+          clientLoyalty: { $sum: "$clientLoyalty" },
+          netCommission: { $sum: "$netCommission" },
+          brokerReferral: { $sum: "$brokerReferral" },
+        },
+      },
+      { $sort: { totalBookingValue: -1 } },
+      { $limit: limit },
+      {
+        $lookup: {
+          from: "developers",
+          localField: "_id",
+          foreignField: "_id",
+          as: "developerDetails",
+        },
+      },
+      { $unwind: "$developerDetails" },
+      {
+        $project: {
+          _id: 1,
+          developerName: "$developerDetails.name",
+          totalBookings: 1,
+          totalBookingValue: 1,
+          totalCommission: 1,
+          clientLoyalty: 1,
+          brokerReferral: 1,
+          netCommission: 1,
+        },
+      },
+    ]);
+
+    res.json({
+      success: true,
+      data: data.length ? data : [],
+    });
+  } catch (error) {
+    console.error("Error:", error);
+    res.status(500).json({ success: false, message: "Internal server error" });
+  }
+});
+
+router.get("/topTeamPerformance", verifyToken, async (req, res) => {
+  try {
+    const { startDate, endDate, count } = req.query;
+
+    if (!startDate || !endDate) {
+      return res
+        .status(400)
+        .json({ message: "Start date and end date are required" });
+    }
+
+    const limit = count ? parseInt(count) : 10;
+
+    const match = {
+      status: "approved",
+      date: { $gte: new Date(startDate), $lt: new Date(endDate) },
+    };
+
+    const pipeline = [
+      { $match: match },
+      { $unwind: "$agents" },
+      {
+        $lookup: {
+          from: "teams",
+          localField: "agents._id",
+          foreignField: "agents",
+          as: "teamDetails",
+        },
+      },
+      { $unwind: "$teamDetails" },
+      {
+        $group: {
+          _id: "$teamDetails._id",
+          teamName: { $first: "$teamDetails.name" },
+          srManager: { $first: "$teamDetails.srManager" },
+          manager: { $first: "$teamDetails.manager" },
+          assistantManager: { $first: "$teamDetails.assistantManager" },
+          teamLead: { $first: "$teamDetails.teamLead" },
+          totalBookings: { $sum: 1 },
+          totalBookingValue: { $sum: "$total" },
+          totalCommission: { $sum: "$agents.commission" },
+          netCommission: { $sum: "$netCommission" },
+          clientLoyalty: { $sum: "$clientLoyalty" },
+          brokerReferral: { $sum: "$brokerReferral" },
+        },
+      },
+      { $sort: { totalBookingValue: -1 } },
+      { $limit: limit },
+      {
+        $lookup: {
+          from: "users",
+          localField: "srManager",
+          foreignField: "_id",
+          as: "srManagerDetails",
+        },
+      },
+      {
+        $lookup: {
+          from: "users",
+          localField: "manager",
+          foreignField: "_id",
+          as: "managerDetails",
+        },
+      },
+      {
+        $lookup: {
+          from: "users",
+          localField: "assistantManager",
+          foreignField: "_id",
+          as: "assistantManagerDetails",
+        },
+      },
+      {
+        $lookup: {
+          from: "users",
+          localField: "teamLead",
+          foreignField: "_id",
+          as: "teamLeadDetails",
+        },
+      },
+      {
+        $project: {
+          _id: 1,
+          teamName: 1,
+          totalBookings: 1,
+          totalBookingValue: 1,
+          totalCommission: 1,
+          netCommission: 1,
+          clientLoyalty: 1,
+          brokerReferral: 1,
+          srManager: {
+            $ifNull: [
+              { $arrayElemAt: ["$srManagerDetails.name", 0] },
+              "Unknown",
+            ],
+          },
+          manager: {
+            $ifNull: [{ $arrayElemAt: ["$managerDetails.name", 0] }, "Unknown"],
+          },
+          assistantManager: {
+            $ifNull: [
+              { $arrayElemAt: ["$assistantManagerDetails.name", 0] },
+              "Unknown",
+            ],
+          },
+          teamLead: {
+            $ifNull: [
+              { $arrayElemAt: ["$teamLeadDetails.name", 0] },
+              "Unknown",
+            ],
+          },
+        },
+      },
+    ];
+
+    const data = await Booking.aggregate(pipeline);
+
+    res.json({
+      success: true,
+      data: data.length ? data : [],
+    });
+  } catch (error) {
+    console.error("Error:", error);
+    res.status(500).json({ success: false, message: "Internal server error" });
+  }
+});
+
+router.post("/updatePayment/:id", isSupAndSubAdmin, updateBookingPayment);
 
 module.exports = router;

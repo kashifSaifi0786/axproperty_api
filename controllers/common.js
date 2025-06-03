@@ -582,11 +582,19 @@ const calculateLeaves = async (userId, creditedAdvanceLeave = false) => {
 
     // if (!user.lastAccrualDate || !lastAccrue.isSameOrAfter(thisMonthStart)) {
     console.log("in");
-    user.totalLeaves = convertedNumber * leavePerDay;
+    // user.totalLeaves = convertedNumber * leavePerDay;
+    user.totalLeaves = user.totalLeaves + leavePerDay;
 
     //leave reset or add
-    if (convertedNumber === 1) {
+    //Previous logic changed by new policy
+    // if (convertedNumber === 1 ) {
+
+    // December reset leaves, on january leaves become 2.5 (New Login)
+
+    if (dayjs().month() === 0) {
       console.log("first month");
+
+      user.totalLeaves = leavePerDay;
       user.usedLeaves = 0;
       user.usedAdvanceLeaves = 0;
       user.advanceLeaves = 0;
@@ -620,10 +628,6 @@ const calculateLeaves = async (userId, creditedAdvanceLeave = false) => {
 function convertNumber(num) {
   return ((num - 1) % 12) + 1;
 }
-
-console.log(dayjs("2024-03-13").diff(dayjs("2024-03-12"), "day"));
-
-module.exports = { calculateLeaves };
 
 module.exports = {
   getTeamUsers,

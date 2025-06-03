@@ -17,12 +17,14 @@ const { getTeamUsers } = require("../../controllers/common");
 const dayjs = require("dayjs");
 const { supSubAdminArr } = require("../../utils/common");
 const mongoose = require("mongoose");
+const { userExcel } = require("../../controllers/excel");
 
 router.get("/", verifyToken, async (req, res) => {
   const search = req?.query?.search;
   // const sort = req.query.sort || '';  //new
   const page = req?.query?.page || 1;
   const status = req?.query?.status || "";
+  const download = req?.query?.download || false;
   const per_page = 10;
   let query = {};
   const pipeline = [];
@@ -156,6 +158,11 @@ router.get("/", verifyToken, async (req, res) => {
     //   return user;
     // });
 
+    if (download === "true") {
+      await userExcel(data, res);
+      return;
+    }
+
     res.status(200).json({
       data,
       ...(page !== "all" && {
@@ -226,6 +233,30 @@ router.post("/sendInvitation/:id", isSupAndSubAdmin, async (req, res) => {
   } catch (err) {
     console.log(err);
     res.status(500).json("Internal server error");
+  }
+});
+router.post("/update-devices/:userId", isSupAndSubAdmin, async (req, res) => {
+  const { userId } = req.params;
+  const { devices } = req.body;
+
+  try {
+    if (!Array.isArray(devices)) {
+      return res.status(400).json({ message: "Devices must be an array" });
+    }
+
+    const user = await User.findById(userId);
+    if (!user) {
+      return res.status(404).json({ message: "User not found" });
+    }
+
+    user.devices = devices;
+
+    await user.save();
+
+    res.status(200).json({ message: "Devices updated successfully", user });
+  } catch (err) {
+    console.error("Error updating devices:", err);
+    res.status(500).json({ message: "Internal Server Error" });
   }
 });
 

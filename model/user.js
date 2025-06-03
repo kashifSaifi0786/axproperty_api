@@ -11,11 +11,13 @@ const userSchema = new mongoose.Schema(
     mobile: { type: String },
     role: { type: String, required: true },
     customId: { type: String, unique: true, required: true },
+    devices: [String],
     empCode: String,
     deviceId: String,
     salary: String,
     dateOfJoining: Date,
     DOB: Date,
+    exitDate: Date,
     notifications: [
       {
         message: { type: String },
@@ -82,6 +84,7 @@ const userSchema = new mongoose.Schema(
     visaFile: [String],
     isApproved: { type: Boolean, default: false },
     isInvited: { type: Boolean, default: false },
+    isPoolRestrict: { type: Boolean, default: false },
     status: {
       type: String,
       default: "new",
@@ -91,6 +94,8 @@ const userSchema = new mongoose.Schema(
     addedFrom: { type: String, enum: ["crms", "hrms"], default: "crms" },
     linkDate: Date,
     isEditable: [String],
+    dailyClaim: { type: Number, default: 0 }, // Daily Lead claim limit, resets daily
+
     totalLeaves: { type: Number, default: 0 },
     usedLeaves: { type: Number, default: 0 },
 

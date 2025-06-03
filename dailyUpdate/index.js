@@ -11,6 +11,12 @@ const {
   testing,
 } = require("../controllers/attendance");
 const { accrueLeaves } = require("../controllers/leave");
+const { resetLeadClaimLimit } = require("../controllers/user");
+const { leadStatus } = require("../utils/menuItems");
+const Lead = require("../model/lead");
+const { leadDistribution } = require("../controllers/project");
+
+const timezone = "Asia/Dubai";
 
 const meetingsCheck = async () => {
   const expo = new Expo();
@@ -282,19 +288,402 @@ const sendPunchNotification = async () => {
   ]);
 };
 
+// const sendBirthdayGreetings = async () => {
+//   try {
+//     const expo = new Expo();
+//     const today = new Date();
+//     const todayStr = `${today.getMonth() + 1}-${today.getDate()}`; // Format: MM-DD
+//     console.log("📅 Today:", todayStr);
+
+//     // Fetch onboard users with DOB and deviceId
+//     const users = await User.find(
+//       {
+//         activeStatus: "onboard",
+//         DOB: { $exists: true },
+//         deviceId: { $ne: null },
+//       },
+//       { name: 1, DOB: 1, deviceId: 1 }
+//     );
+
+//     if (!users.length) {
+//       console.log("🚫 No onboard users found.");
+//       return;
+//     }
+
+//     const messages = [];
+//     const birthdayUsers = [];
+
+//     // 1️⃣ Identify birthday users and send personal greeting
+//     users.forEach((user) => {
+//       const dob = new Date(user.DOB);
+//       const dobStr = `${dob.getMonth() + 1}-${dob.getDate()}`;
+//       const isValidToken = Expo.isExpoPushToken(user.deviceId);
+
+//       if (dobStr === todayStr && isValidToken) {
+//         birthdayUsers.push(user);
+//         messages.push({
+//           to: user.deviceId,
+//           title: "🎉 Happy Birthday!",
+//           body: `🎂🎈 Happy Birthday, ${user.name}! Wishing you a fantastic day ahead! 🎊`,
+//         });
+//       }
+//     });
+
+//     if (!birthdayUsers.length) {
+//       console.log("🎂 No birthdays today.");
+//       return;
+//     }
+
+//     // 2️⃣ Notify everyone about the birthday(s) (including birthday users about other birthday users)
+//     const birthdayNames = birthdayUsers.map((u) => u.name);
+
+//     users.forEach((user) => {
+//       const isValidToken = Expo.isExpoPushToken(user.deviceId);
+//       if (!isValidToken) return;
+
+//       birthdayNames.forEach((name) => {
+//         if (user.name !== name) {
+//           messages.push({
+//             to: user.deviceId,
+//             title: "🎉 Birthday Notification",
+//             body: "It's ${name}'s birthday today! 🎉🎂 Let's wish them an amazing day filled with joy and celebration!"
+//           });
+//         }
+//       });
+//     });
+
+//     // 3️⃣ Send notifications in chunks
+//     if (messages.length) {
+//       const chunks = expo.chunkPushNotifications(messages);
+//       for (const chunk of chunks) {
+//         await expo.sendPushNotificationsAsync(chunk);
+//       }
+//       console.log(`✅ Sent ${messages.length} notifications.`);
+//     } else {
+//       console.log("⚠️ No valid messages to send.");
+//     }
+//   } catch (error) {
+//     console.error("❌ Error in sendBirthdayGreetings:", error);
+//   }
+// };
+
+const sendBirthdayGreetings = async () => {
+  try {
+    const expo = new Expo();
+    const today = dayjs();
+
+    // ✅ Step 1: Fetch all onboard users with DOB and device tokens
+    const users = await User.find(
+      {
+        activeStatus: "onboard",
+        DOB: { $exists: true },
+        deviceId: { $ne: null },
+      },
+      { name: 1, DOB: 1, deviceId: 1 }
+    );
+
+    if (!users.length) {
+      console.log("🚫 No onboard users found.");
+      return;
+    }
+
+    const birthdayUsers = [];
+    const birthdayNames = [];
+    const birthdayTokens = new Map();
+
+    console.log(users);
+    // ✅ Step 2: Separate birthday users using dayjs().isSame()
+    for (const user of users) {
+      const dob = dayjs(user.DOB);
+      const isBirthday =
+        dob.isSame(today, "date") && dob.isSame(today, "month");
+
+      if (isBirthday && Expo.isExpoPushToken(user.deviceId)) {
+        birthdayUsers.push(user);
+        birthdayNames.push(user.name);
+        birthdayTokens.set(user.deviceId, user.name);
+      }
+    }
+
+    if (!birthdayUsers.length) {
+      console.log("🎂 No birthdays today.");
+      return;
+    }
+
+    const allBirthdayMessage = `It's ${birthdayNames.join(
+      ", "
+    )}'s birthday today! 🎉🎂 Let's wish them well!`;
+
+    const messages = [];
+
+    // ✅ Step 3: Prepare all push messages in one loop
+    for (const user of users) {
+      const { name, deviceId } = user;
+      if (!Expo.isExpoPushToken(deviceId)) continue;
+
+      if (birthdayTokens.has(deviceId)) {
+        // Send birthday greeting
+        messages.push({
+          to: deviceId,
+          title: "🎉 Happy Birthday!",
+          body: `🎂🎈 Happy Birthday, ${name}! Wishing you a fantastic day ahead! 🎊`,
+        });
+
+        // Optional: Also show other birthdays to birthday user
+        // const others = birthdayNames.filter((n) => n !== name);
+        // if (others.length) {
+        //   messages.push({
+        //     to: deviceId,
+        //     title: "🎉 Other Birthdays Today",
+        //     body: `It's also ${others.join(", ")}'s birthday today! 🎉🎂`,
+        //   });
+        // }
+      }
+
+      messages.push({
+        to: deviceId,
+        title: "🎉 Birthday Notification",
+        body: allBirthdayMessage,
+      });
+    }
+
+    // ✅ Step 4: Send notifications in chunks
+    const chunks = expo.chunkPushNotifications(messages);
+    await Promise.all(
+      chunks.map((chunk) => expo.sendPushNotificationsAsync(chunk))
+    );
+
+    console.log(`✅ Sent ${messages.length} birthday notifications.`);
+  } catch (error) {
+    console.error("❌ Error in sendBirthdayGreetings:", error);
+  }
+};
+
+const sendVisaExpiryNotifications = async () => {
+  try {
+    const expo = new Expo();
+    const today = new Date();
+
+    // Calculate the date 7 days from now
+    const sevenDaysLater = new Date(today);
+    sevenDaysLater.setDate(sevenDaysLater.getDate() + 7);
+    const sevenDaysLaterStr = `${
+      sevenDaysLater.getMonth() + 1
+    }-${sevenDaysLater.getDate()}`;
+    console.log("📅 Checking for visas expiring on:", sevenDaysLaterStr);
+
+    // Fetch onboard users with visa expiry date and deviceId
+    const users = await User.find(
+      {
+        activeStatus: "onboard",
+        "visa.vExpiry": { $exists: true },
+        deviceId: { $ne: null },
+      },
+      { name: 1, visa: 1, deviceId: 1 }
+    );
+
+    if (!users.length) {
+      console.log("🚫 No onboard users found.");
+      return;
+    }
+
+    const messages = [];
+    const hrUsers = await User.find(
+      {
+        email: {
+          $in: ["hr@axproperty.com", "aakriti.bisht@axproperty.com"],
+        },
+        deviceId: { $ne: null },
+      },
+      { name: 1, email: 1, deviceId: 1 }
+    );
+
+    users.forEach((user) => {
+      const expiryDate = new Date(user.visa.vExpiry);
+      const expiryStr = `${expiryDate.getMonth() + 1}-${expiryDate.getDate()}`;
+      const isValidToken = Expo.isExpoPushToken(user.deviceId);
+
+      if (expiryStr === sevenDaysLaterStr && isValidToken) {
+        hrUsers.forEach(async (hrUser) => {
+          messages.push({
+            to: hrUser.deviceId,
+            title: "📅 Visa Expiry Reminder",
+            body: `Hey ${
+              user.name
+            }, your visa is expiring on ${expiryDate.toDateString()}. Please take necessary action.`,
+          });
+
+          const htmlContent = `
+  <div style="font-family: 'Roboto', sans-serif; background-color: #f0f4f8; padding: 40px;">
+    <div style="max-width: 600px; margin: auto; background-color: #ffffff; padding: 30px; border-radius: 10px;">
+      <h1 style="color: #2c3e50; font-size: 24px;">📢 Visa Expiry Reminder</h1>
+      <p style="font-size: 16px; color: #333;">Hello HR Team,</p>
+      <p style="font-size: 16px;">We would like to remind you that <span style="font-weight: bold; color: #0056b3;">${
+        user.name
+      }</span>'s visa will expire on 
+        <span style="background-color: #ffeeba; padding: 2px 8px; border-radius: 4px;">${expiryDate.toDateString()}</span>.</p>
+      <p style="font-size: 15px; color: #555;">Kindly make the necessary arrangements to renew it at the earliest convenience.</p>
+      <p style="font-size: 14px; color: #999; margin-top: 30px;">Thanks,<br>AX Property Real Estate Broker LLC</p>
+    </div>
+  </div>
+`;
+
+          const mailOptions = {
+            from: process.env.SMTP_EMAIL, // Sender's email address
+            to: hrUser.email, // Recipient's email address
+            subject: "📅 Visa Expiry Reminder",
+            html: htmlContent,
+          };
+          const data = await mailService(mailOptions);
+        });
+      }
+    });
+
+    if (messages.length) {
+      const chunks = expo.chunkPushNotifications(messages);
+      for (const chunk of chunks) {
+        await expo.sendPushNotificationsAsync(chunk);
+      }
+      console.log(`✅ Sent ${messages.length} visa expiry notifications.`);
+    } else {
+      console.log("⚠️ No visa expiry notifications to send.");
+    }
+  } catch (error) {
+    console.error("❌ Error in sendVisaExpiryGreetings:", error);
+  }
+};
+
+const WORK_START = 10;
+const WORK_END = 20; // Updated to 8 PM
+
+const REQUIRED_WORK_HOURS = 8;
+
+function calculateWorkingHours(start, end) {
+  let totalHours = 0;
+  let current = dayjs(start);
+  const endTime = dayjs(end);
+
+  while (current.isBefore(endTime)) {
+    const workStart = current.hour(WORK_START).minute(0).second(0);
+    const workEnd = current.hour(WORK_END).minute(0).second(0);
+
+    if (endTime.isBefore(workStart)) break;
+
+    const from = current.isAfter(workStart) ? current : workStart;
+    const to = endTime.isBefore(workEnd) ? endTime : workEnd;
+
+    if (from.isBefore(to)) {
+      totalHours += to.diff(from, "minute") / 60;
+    }
+
+    current = current.add(1, "day").hour(WORK_START).minute(0).second(0);
+  }
+
+  return totalHours;
+}
+
+
+
+
+const autoAssign = async () => {
+  const currentHour = new Date().getHours();
+  if (currentHour < 10 || currentHour >= 20) return;
+
+  const tenDaysAgo = dayjs().subtract(10, "day").toDate();
+
+  try {
+    //Find lead for assign only and no longer 10 days
+    const leads = await Lead.find({
+      status: leadStatus.assign,
+      createdAt: { $gte: tenDaysAgo },
+    });
+    console.log(leads.length);
+
+    await Promise.all(
+      leads.map(async (lead) => {
+        const hoursElapsed = calculateWorkingHours(
+          dayjs(lead.statusChangedAt),
+          dayjs()
+        );
+        if (hoursElapsed < REQUIRED_WORK_HOURS) return;
+
+        //3rd argument is check duplicate
+        await leadDistribution(lead, "Forwarded by TAT", false);
+        lead.statusChangedAt = dayjs().toDate();
+
+        if(lead.type === "lead" && !lead.self){
+          lead.isPooled = false
+        }
+        await lead.save();
+        console.log(lead.name + " pass\n\n");
+      })
+    );
+    console.log("Leads Auto assign completed");
+  } catch (error) {
+    console.error("❌ Reassignment job failed:", error);
+  }
+};
+
+// mark lead for pool
+const markLeadForPool = async () => {
+  const leadPoolStatuses = [
+    leadStatus.assign,
+    leadStatus.new,
+    leadStatus.no_response,
+    leadStatus.not_able_to_connect,
+  ];
+  const leadPoolStartDate = dayjs.tz("2024-12-01");
+  const inactivityPeriod = dayjs().subtract(3, "day");
+  const self = false;
+  const type = "lead";
+
+  try {
+    const updateLead = await Lead.updateMany(
+      {
+        isPooled: { $ne: true },
+        type,
+        status: { $in: leadPoolStatuses },
+        self,
+        updatedAt: { $lte: inactivityPeriod.toDate() },
+        createdAt: { $gte: leadPoolStartDate.toDate() },
+      },
+      {
+        $set: { isPooled: true },
+      }
+    );
+    console.log(`${updateLead.modifiedCount} leads marked as pooled.`);
+  } catch (err) {
+    console.error("Error updating pooled leads:", err);
+  }
+};
+
+cron.schedule("0 10-20 * * *", markLeadForPool);
+cron.schedule("0 10-20 * * *", autoAssign);
+
+
 // cron.schedule("*/20 * * * * *", leaveCredit);
 cron.schedule("0 6 * * *", accrueLeaves);
+cron.schedule("10 6 * * *", resetLeadClaimLimit, {
+  timezone,
+});
 cron.schedule("0 8 * * *", updateAttData, {
-  timezone: "Asia/Dubai",
+  timezone,
 });
 cron.schedule("45 23 * * *", updateAttData, {
-  timezone: "Asia/Dubai",
+  timezone,
 });
 cron.schedule("59 7 * * *", deleteTodayAtt, {
-  timezone: "Asia/Dubai",
+  timezone,
 });
 cron.schedule("0 10  * * *", meetingsCheck);
 cron.schedule("30 10,12,14,16,18 * * *", meetingUpdatingReminder);
+cron.schedule("0 1 * * *", sendVisaExpiryNotifications, {
+  timezone,
+});
+
+cron.schedule("0 8 * * *", sendBirthdayGreetings, {
+  timezone,
+});
 
 // cron.schedule("*/20 * * * * *", accrueLeaves);
 // cron.schedule("*/20 * * * * *", meetingUpdatingReminder);

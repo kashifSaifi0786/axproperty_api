@@ -31,7 +31,13 @@ const attendanceSchema = new mongoose.Schema(
     remarks: {
       type: String,
     },
+    deviceIP: String,
+    deviceToken: String,
     resolveRemarks: String,
+    isApproved: {
+      type: Boolean,
+      default: false,
+    },
     status: {
       type: String,
       enum: ["absent", "present", "halfDay", "leave"],

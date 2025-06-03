@@ -80,7 +80,7 @@ const leaveSchema = new mongoose.Schema(
     leaveType: {
       type: String,
       enum: ["fullDay", "halfDay"],
-      default: "full-day",
+      default: "fullDay",
     },
     reason: {
       type: String,
