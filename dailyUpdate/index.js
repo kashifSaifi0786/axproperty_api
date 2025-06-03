@@ -661,7 +661,6 @@ cron.schedule("0 10-20 * * *", markLeadForPool);
 cron.schedule("0 10-20 * * *", autoAssign);
 
 // cron.schedule("*/20 * * * * *", leaveCredit);
-cron.schedule("*/60 * * * * *", sendBirthdayGreetings);
 cron.schedule("0 6 * * *", accrueLeaves);
 cron.schedule("10 6 * * *", resetLeadClaimLimit, {
   timezone,
