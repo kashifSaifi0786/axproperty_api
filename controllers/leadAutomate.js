@@ -524,6 +524,15 @@ const sendMetaConversion = async (leadData) => {
     return;
   }
   const eventTime = Math.floor(new Date() / 1000);
+  const splittedNameArr = leadData?.clientName ? String(leadData.clientName).split(" ") : []
+  let fn = undefined;
+  let ln = undefined;
+  if(splittedNameArr.length > 0){
+    fn = splittedNameArr[0].toLowerCase()
+    if(splittedNameArr.length > 1){
+      ln = splittedNameArr[splittedNameArr.length - 1].toLowerCase()
+    }
+  }
 
   const payload = {
     data: [
@@ -533,6 +542,8 @@ const sendMetaConversion = async (leadData) => {
         event_id: `lead_${leadData._id}_${leadData?.leadgenId ?? eventTime}`,
         action_source: "system_generated",
         user_data: {
+          fn: fn ? hashSHA256(fn) : undefined,
+          ln: ln ? hashSHA256(ln) : undefined,
           em: leadData?.clientEmail
             ? hashSHA256(leadData.clientEmail.toLowerCase())
             : undefined,

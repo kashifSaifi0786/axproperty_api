@@ -203,6 +203,7 @@ router.get("/", verifyToken, async (req, res) => {
     agent,
     exclude = "{}",
     teamId = null,
+    dateKey = 'createdAt',
   } = req.query;
   const page = parseInt(req.query.page) || 1;
   const limit = parseInt(req.query.limit) || 10;
@@ -330,7 +331,8 @@ router.get("/", verifyToken, async (req, res) => {
       if (endDate) dateFilter.$lte = end;
       pipeline.push({
         $match: {
-          [downloadExcel === "true" ? "createdAt" : "updatedAt"]: dateFilter,
+          // [downloadExcel === "true" ? "createdAt" : "updatedAt"]: dateFilter,
+          [downloadExcel === "true" ? "createdAt" : dateKey]: dateFilter,
         },
       });
     }
