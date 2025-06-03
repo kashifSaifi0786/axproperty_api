@@ -265,12 +265,23 @@ const leadDistribution = async (
   // Logic to calculate lead distribution based on project status and sr manager
   try {
     // Retrieve the project by ID
+    let assignedMember;
     const project = await Project.findOne({ formId: lead.formId });
+    const query = {
+      $or: [
+        { clientMobile: lead.clientMobile },
+        { clientEmail: lead.clientEmail },
+      ],
+    };
+    if (lead._id) {
+      query._id = { $ne: lead._id };
+    }
+    const existingLead = await Lead.findOne(query);
 
-    if (!project) {
-      //commented due to client wants to disable this functionality for some time
-      // console.log("Adding Meta Lead Without Project");
-      // lead.name = "Anonymous";
+    if (existingLead && duplicateCheck) {
+      assignedMember = existingLead.assign;
+      additional = additionalMessage + "(Duplicate)";
+    } else if (!project) {
       lead.status = leadStatus.assign;
       const assigningUser = await User.findOne({
         email: "yazdan@axproperty.com",
@@ -282,7 +293,6 @@ const leadDistribution = async (
         additional: additionalMessage,
       });
     } else {
-      console.log("project", project);
       const members = project.members;
       if (!members || members.length === 0) {
         throw new Error("No members found in the project");
@@ -295,65 +305,38 @@ const leadDistribution = async (
       ) {
         project.lastAssignedIndex = 0;
       }
-
-      const existingLead = await Lead.findOne({
-        $or: [
-          { clientMobile: lead.clientMobile },
-          { clientEmail: lead.clientEmail },
-        ],
-      });
-
-      let assignedMember;
-      let additional = additionalMessage;
-      if (existingLead && duplicateCheck) {
-        const hr = await User.findOne({ email: "hr@axproperty.com" });
-        if (hr) {
-          assignedMember = hr._id;
-        } else {
-          assignedMember = members[project.lastAssignedIndex];
-
-          project.lastAssignedIndex =
-            (project.lastAssignedIndex + 1) % members.length;
-        }
-        additional = additional + "(Duplicate)";
+      if (!isLocalNumber(lead.clientMobile) && !project.isRoadShow) {
+        //International leads to sr manager
+        const assigningUser = await User.findOne({ role: assigningRole });
+        assignedMember = assigningUser;
       } else {
-        if (!isLocalNumber(lead.clientMobile) && !project.isRoadShow) {
-          //International leads to sr manager
-          const assigningUser = await User.findOne({ role: assigningRole });
-          assignedMember = assigningUser;
-        } else {
-          // local leads to users
-          assignedMember = members[project.lastAssignedIndex];
+        // local leads to users
+        assignedMember = members[project.lastAssignedIndex];
 
-          project.lastAssignedIndex =
-            (project.lastAssignedIndex + 1) % members.length;
-        }
+        project.lastAssignedIndex =
+          (project.lastAssignedIndex + 1) % members.length;
       }
-
-      // Get the member to assign the lead to
-
-      // Update the lead document to set the assigned member
-      lead.assign = assignedMember;
-      lead.assignedAt = dayjs().toDate();
-      lead.projectId = project._id;
-      lead.name = project.projectName;
-      // lead.isSocial = true;
-      lead.assignedUsers?.push({
-        userId: assignedMember,
-        additional: additional,
-      });
-
-      project.leads.push(lead._id);
-
-      // Update the last assigned  to the next member in a cyclic manner
-      // project.lastAssignedIndex =
-      //   (project.lastAssignedIndex + 1) % members.length;
-      await project.save();
-
-      console.log(
-        `Lead ${lead.leadgenId} assigned to member ${assignedMember}`
-      );
     }
+    // Update the lead document to set the assigned member
+    lead.assign = assignedMember;
+    lead.assignedAt = dayjs().toDate();
+    lead.projectId = project._id;
+    lead.name = project.projectName;
+    // lead.isSocial = true;
+    lead.assignedUsers?.push({
+      userId: assignedMember,
+      additional: additional,
+    });
+
+    project.leads.push(lead._id);
+
+    // Update the last assigned  to the next member in a cyclic manner
+    // project.lastAssignedIndex =
+    //   (project.lastAssignedIndex + 1) % members.length;
+    await project.save();
+
+    console.log(`Lead ${lead.leadgenId} assigned to member ${assignedMember}`);
+    // }
   } catch (error) {
     console.error("Error in assigning lead:", error);
   }
