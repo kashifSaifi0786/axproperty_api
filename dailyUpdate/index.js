@@ -4,7 +4,7 @@ const Team = require("../model/team");
 const User = require("../model/user");
 const mailService = require("../mailService");
 const { Expo } = require("expo-server-sdk");
-const dayjs = require("dayjs");
+const { dayjs } = require("../utils/commonMethod");
 const {
   updateAttData,
   deleteTodayAtt,
@@ -395,8 +395,9 @@ const sendBirthdayGreetings = async () => {
     // ✅ Step 2: Separate birthday users using dayjs().isSame()
     for (const user of users) {
       const dob = dayjs(user.DOB);
+
       const isBirthday =
-        dob.isSame(today, "date") && dob.isSame(today, "month");
+        dob.date() === today.date() && dob.month() === today.month();
 
       if (isBirthday && Expo.isExpoPushToken(user.deviceId)) {
         birthdayUsers.push(user);
@@ -412,7 +413,7 @@ const sendBirthdayGreetings = async () => {
 
     const allBirthdayMessage = `It's ${birthdayNames.join(
       ", "
-    )}'s birthday today! 🎉🎂 Let's wish them well!`;
+    )}'s birthday today! 🎉🎂 Let's wish them well! Lets Celebrate`;
 
     const messages = [];
 
@@ -426,7 +427,9 @@ const sendBirthdayGreetings = async () => {
         messages.push({
           to: deviceId,
           title: "🎉 Happy Birthday!",
-          body: `🎂🎈 Happy Birthday, ${name}! Wishing you a fantastic day ahead! 🎊`,
+          body: `Thank you for being an integral part of our team.
+Wishing you success, joy, and new opportunities in the year ahead.
+Happy Birthday, ${name}! 🎈`,
         });
 
         // Optional: Also show other birthdays to birthday user
@@ -582,9 +585,6 @@ function calculateWorkingHours(start, end) {
   return totalHours;
 }
 
-
-
-
 const autoAssign = async () => {
   const currentHour = new Date().getHours();
   if (currentHour < 10 || currentHour >= 20) return;
@@ -611,8 +611,8 @@ const autoAssign = async () => {
         await leadDistribution(lead, "Forwarded by TAT", false);
         lead.statusChangedAt = dayjs().toDate();
 
-        if(lead.type === "lead" && !lead.self){
-          lead.isPooled = false
+        if (lead.type === "lead" && !lead.self) {
+          lead.isPooled = false;
         }
         await lead.save();
         console.log(lead.name + " pass\n\n");
@@ -659,7 +659,6 @@ const markLeadForPool = async () => {
 
 cron.schedule("0 10-20 * * *", markLeadForPool);
 cron.schedule("0 10-20 * * *", autoAssign);
-
 
 // cron.schedule("*/20 * * * * *", leaveCredit);
 cron.schedule("0 6 * * *", accrueLeaves);
