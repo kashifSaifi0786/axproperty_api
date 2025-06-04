@@ -1,9 +1,9 @@
 const Recruitment = require("../model/hrms/recruitment");
-
+const mailService = require("../mailService");
 const addRecruitment = async (req, res) => {
   try {
     const check_recruitment = await Recruitment.findOne({
-      name: req.body.name,
+      email: req.body.email,
     });
     if (check_recruitment) {
       return res.status(400).json({
@@ -14,6 +14,7 @@ const addRecruitment = async (req, res) => {
     } else {
       const basic_Info = {
         name: req.body.name,
+        lastName: req.body.lastName,
         email: req.body.email,
         mobile: req.body.mobile,
         qualification: req.body.qualification,
@@ -106,9 +107,101 @@ const RescheduleInterview = async (req, res) => {
     };
     const updatedCandidate = await Recruitment.findByIdAndUpdate(
       candidateId,
-      { $push: { progress: progressData } },
+      {
+        $set: {
+          "interview.scheduledBy": req.user._id,
+          "interview.interviewDatetime": req.body.time,
+          "interview.status": req.body.stage,
+        },
+        $push: { progress: progressData },
+      },
       { new: true }
     );
+    //   const htmlContent = `
+    //   <div style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f4f6f8; padding: 40px;">
+    //     <div style="max-width: 600px; margin: auto; background-color: #ffffff; border-radius: 10px; padding: 30px; box-shadow: 0 0 10px rgba(0,0,0,0.08);">
+    //       <div style="border-bottom: 2px solid #3498db; padding-bottom: 10px; margin-bottom: 20px;">
+    //         <h2 style="color: #2c3e50; font-size: 24px; margin: 0;">🔔 Interview Rescheduled Notification</h2>
+    //       </div>
+
+    //       <p style="font-size: 16px; color: #333;">Dear <strong>${
+    //         check_candidate.name
+    //       }</strong>,</p>
+
+    //       <p style="font-size: 15px; color: #555; line-height: 1.6;">
+    //         This is to inform you that your interview has been <strong style="color: #d35400;">rescheduled</strong>. Please see the updated details below:
+    //       </p>
+
+    //       <table style="width: 100%; border-collapse: collapse; font-size: 15px; margin: 20px 0;">
+    //         <tr>
+    //           <td style="padding: 10px; background-color: #f9f9f9; font-weight: bold;">📅 Date & Time:</td>
+    //           <td style="padding: 10px; background-color: #f9f9f9;">${time}</td>
+    //         </tr>
+    //         <tr>
+    //           <td style="padding: 10px; font-weight: bold;">📝 Remarks:</td>
+    //           <td style="padding: 10px;">${
+    //             remarks || "No additional remarks."
+    //           }</td>
+    //         </tr>
+    //       </table>
+
+    //       <p style="font-size: 15px; color: #555;">
+    //         If you have any questions or would like to further discuss the new schedule, feel free to reach out.
+    //       </p>
+
+    //       <p style="margin-top: 30px; font-size: 14px; color: #999;">
+    //         Best Regards,<br>
+    //         <strong style="color: #2c3e50;">HR Team</strong><br>
+    //         AX Property Real Estate Broker LLC
+    //       </p>
+    //     </div>
+    //   </div>
+    // `;
+
+    const htmlContent = `
+  <div style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f4f6f8; padding: 40px;">
+    <div style="max-width: 600px; margin: auto; background-color: #ffffff; border-radius: 10px; padding: 30px; box-shadow: 0 0 10px rgba(0,0,0,0.08);">
+      <div style="border-bottom: 2px solid #3498db; padding-bottom: 10px; margin-bottom: 20px;">
+        <h2 style="color: #2c3e50; font-size: 24px; margin: 0;">🔔 Interview Rescheduled Notification</h2>
+      </div>
+
+      <p style="font-size: 16px; color: #333;">Dear <strong>${
+        check_candidate.name
+      }</strong>,</p>
+
+      <p style="font-size: 15px; color: #555; line-height: 1.6;">
+        This is to inform you that your interview has been <strong style="color: #d35400;">rescheduled</strong>. Please see the updated details below:
+      </p>
+
+      <div style="background-color: #f9f9f9; padding: 15px; border-radius: 8px; margin: 20px 0;">
+        <p style="margin: 0; font-weight: bold; color: #2c3e50;">📅 Date & Time:</p>
+        <p style="margin: 5px 0 15px 0; color: #555;">${time}</p>
+
+        <p style="margin: 0; font-weight: bold; color: #2c3e50;">📝 Remarks:</p>
+        <p style="margin: 5px 0 0 0; color: #555;">${
+          remarks || "No additional remarks."
+        }</p>
+      </div>
+
+      <p style="font-size: 15px; color: #555;">
+        If you have any questions or would like to further discuss the new schedule, feel free to reach out.
+      </p>
+
+      <p style="margin-top: 30px; font-size: 14px; color: #999;">
+        Best Regards,<br>
+        <strong style="color: #2c3e50;">HR Team</strong><br>
+        AX Property Real Estate Broker LLC
+      </p>
+    </div>
+  </div>
+`;
+    const mailOptions = {
+      from: process.env.SMTP_EMAIL,
+      to: check_candidate.email,
+      subject: "Reschedule Interview",
+      html: htmlContent,
+    };
+    await mailService(mailOptions);
     return res.status(200).json({
       success: true,
       message: "Interview rescheduled successfully",

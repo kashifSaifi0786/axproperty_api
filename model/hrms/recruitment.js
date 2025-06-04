@@ -4,6 +4,7 @@ const RecruitmentSchema = new mongoose.Schema(
   {
     // 1. Basic Info
     name: { type: String, required: true },
+    lastName: { type: String, required: true },
     email: { type: String, required: true, index: true }, // frequently searched
     mobile: { type: String, required: true, index: true },
     qualification: String,
