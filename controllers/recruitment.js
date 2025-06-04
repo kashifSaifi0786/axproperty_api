@@ -323,7 +323,13 @@ const postInterviewProcess = async (req, res) => {
 
 const getAllcandidate = async (req, res) => {
   try {
-    const { page = 1, limit = 10, search = "" } = req.query;
+    const {
+      page = 1,
+      limit = 10,
+      search = "",
+      sortBy = "createdAt",
+      sortOrder = "desc",
+    } = req.query;
 
     const orConditions = [];
 
@@ -352,10 +358,15 @@ const getAllcandidate = async (req, res) => {
 
     const query = orConditions.length ? { $or: orConditions } : {};
 
+    const sortField =
+      sortBy === "interviewDate" ? "interview.interviewDatetime" : sortBy;
+    const sortOptions = {};
+    sortOptions[sortField] = sortOrder === "asc" ? 1 : -1;
+    console.log("qwertyuio", sortOptions);
     const getAlldata = await Recruitment.find(query)
       .skip((page - 1) * limit)
       .limit(Number(limit))
-      .sort({ createdAt: -1 });
+      .sort(sortOptions);
 
     const total = await Recruitment.countDocuments(query);
 
@@ -379,6 +390,35 @@ const getAllcandidate = async (req, res) => {
   }
 };
 
+const deleteMultipleInterviews = async (req, res) => {
+  try {
+    const { candidateIds } = req.body;
+
+    if (!Array.isArray(candidateIds) || candidateIds.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: "Please provide an array of interview IDs to delete.",
+      });
+    }
+
+    const result = await Recruitment.deleteMany({
+      _id: { $in: candidateIds },
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: `${result.deletedCount} interview(s) deleted successfully.`,
+      data: null,
+    });
+  } catch (error) {
+    console.error("Error deleting interviews:", error);
+    return res.status(500).json({
+      success: false,
+      message: "An error occurred while deleting interviews.",
+    });
+  }
+};
+
 module.exports = {
   addRecruitment,
   changeStatus,
@@ -387,4 +427,5 @@ module.exports = {
   deleteRecruitment,
   postInterviewProcess,
   getAllcandidate,
+  deleteMultipleInterviews,
 };

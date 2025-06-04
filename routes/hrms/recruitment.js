@@ -7,6 +7,7 @@ const {
   deleteRecruitment,
   postInterviewProcess,
   getAllcandidate,
+  deleteMultipleInterviews,
 } = require("../../controllers/recruitment");
 const { isSupAndSubAdmin } = require("../../middleware/access");
 
@@ -17,5 +18,10 @@ router.get("/:candidateId", isSupAndSubAdmin, candidateDetail);
 router.get("/", isSupAndSubAdmin, getAllcandidate);
 router.delete("/:candidateId", isSupAndSubAdmin, deleteRecruitment);
 router.post("/post-intervierw-process", isSupAndSubAdmin, postInterviewProcess);
+router.post(
+  "/delete-multiple-candidate",
+  isSupAndSubAdmin,
+  deleteMultipleInterviews
+);
 
 module.exports = router;
