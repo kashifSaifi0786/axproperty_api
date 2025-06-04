@@ -303,6 +303,22 @@ const postInterviewProcess = async (req, res) => {
     });
   }
 };
+const getAllcandidate = async (req, res) => {
+  try {
+    const getAlldata = await Recruitment.find();
+    return res.status(200).json({
+      success: true,
+      message: "candidate list here ",
+      data: getAlldata,
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message,
+      data: null,
+    });
+  }
+};
 module.exports = {
   addRecruitment,
   changeStatus,
@@ -310,4 +326,5 @@ module.exports = {
   candidateDetail,
   deleteRecruitment,
   postInterviewProcess,
+  getAllcandidate,
 };
