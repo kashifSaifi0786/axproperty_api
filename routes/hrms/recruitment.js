@@ -6,7 +6,7 @@ const {
   candidateDetail,
   deleteRecruitment,
   postInterviewProcess,
-  getAllcandidate
+  getAllcandidate,
 } = require("../../controllers/recruitment");
 const { isSupAndSubAdmin } = require("../../middleware/access");
 
