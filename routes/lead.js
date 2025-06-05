@@ -63,11 +63,12 @@ const {
   leadPoolList,
   claimLead,
   sendToLeadPool,
-  pushNotification
+  pushNotification,
 } = require("../controllers/lead");
 const { commonGetLeadQuery } = require("../utils/commonQueries");
 const { leadExcel } = require("../controllers/excel");
 const { sendMetaConversion } = require("../controllers/leadAutomate");
+const Project = require("../model/projects");
 
 router.post("/", verifyToken, async (req, res) => {
   let lead;
@@ -194,6 +195,7 @@ router.get("/", verifyToken, async (req, res) => {
   const type = req.query.type || "lead";
   const status = req.query.status || "";
   const projectId = req.query.projectId || "";
+  const source = req.query.source || "";
   const individual = req.query.individual;
   let {
     srManager,
@@ -203,7 +205,7 @@ router.get("/", verifyToken, async (req, res) => {
     agent,
     exclude = "{}",
     teamId = null,
-    dateKey = 'createdAt',
+    dateKey = "createdAt",
   } = req.query;
   const page = parseInt(req.query.page) || 1;
   const limit = parseInt(req.query.limit) || 10;
@@ -314,9 +316,33 @@ router.get("/", verifyToken, async (req, res) => {
     }
 
     if (projectId) {
+      const project = await Project.findById(projectId).select("projectName");
+      if (project) {
+        pipeline.push({
+          $match: {
+            $or: [
+              { projectId: new mongoose.Types.ObjectId(projectId) },
+              {
+                name: {
+                  $regex: new RegExp(escapeRegExp(project?.projectName), "i"),
+                },
+              },
+            ],
+          },
+        });
+      } else {
+        pipeline.push({
+          $match: {
+            projectId: new mongoose.Types.ObjectId(projectId),
+          },
+        });
+      }
+    }
+
+    if (source) {
       pipeline.push({
         $match: {
-          projectId: new mongoose.Types.ObjectId(projectId),
+          source: new RegExp(escapeRegExp(String(source)), "i"),
         },
       });
     }
@@ -379,7 +405,12 @@ router.get("/", verifyToken, async (req, res) => {
         const users = await getTeamUsers(req.user);
         pipeline.push({
           $match: {
-            assign: { $in: users.map(id => id?.toString()).filter(id => !excludeIds.includes(id)).map(id => new mongoose.Types.ObjectId(id)) }
+            assign: {
+              $in: users
+                .map((id) => id?.toString())
+                .filter((id) => !excludeIds.includes(id))
+                .map((id) => new mongoose.Types.ObjectId(id)),
+            },
           },
         });
       } else {
@@ -428,7 +459,17 @@ router.get("/", verifyToken, async (req, res) => {
             $or: [
               selfQuery,
               {
-                $and: [{ self: false }, { assign: { $in: users.map(id => id?.toString()).filter(id => !excludeIds.includes(id)).map(id => new mongoose.Types.ObjectId(id)) } }],
+                $and: [
+                  { self: false },
+                  {
+                    assign: {
+                      $in: users
+                        .map((id) => id?.toString())
+                        .filter((id) => !excludeIds.includes(id))
+                        .map((id) => new mongoose.Types.ObjectId(id)),
+                    },
+                  },
+                ],
               },
             ],
           },
@@ -1522,6 +1563,6 @@ router.put(
 );
 
 router.get("/download-invoice/:id", downloadInvoice);
-router.post("/notification", isSupAndSubAdmin, pushNotification)
+router.post("/notification", isSupAndSubAdmin, pushNotification);
 
 module.exports = router;
