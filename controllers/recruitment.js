@@ -64,7 +64,7 @@ const changeStatus = async (req, res) => {
       stage: req.body.newStatus,
       updatedBy: req.user._id,
       date: new Date(),
-      remarks: `this candidate for ${newStatus}`,
+      remarks: req.body.remarks || `this candidate for ${req.body.newStatus}`,
     };
     const updatedCandidate = await Recruitment.findByIdAndUpdate(
       { _id: check_candidate._id },
@@ -80,6 +80,7 @@ const changeStatus = async (req, res) => {
       data: updatedCandidate,
     });
   } catch (error) {
+    console.log("error", error);
     return res.status(500).json({
       success: false,
       message: error.message,
