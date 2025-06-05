@@ -256,7 +256,7 @@ const candidateDetail = async (req, res) => {
 const deleteRecruitment = async (req, res) => {
   try {
     const { candidateId } = req.params;
-    const check_candidate = await Recruitment.findOne(candidateId);
+    const check_candidate = await Recruitment.findById(candidateId);
     if (!check_candidate) {
       return res.status(400).json({
         success: false,
