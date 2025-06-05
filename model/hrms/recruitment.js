@@ -37,6 +37,7 @@ const RecruitmentSchema = new mongoose.Schema(
       joiningDate: Date,
       designation: String,
       reportingManager: String,
+      offerlLetter: String,
       pnl: String,
       remarks: String,
     },

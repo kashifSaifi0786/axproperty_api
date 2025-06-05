@@ -64,7 +64,7 @@ const changeStatus = async (req, res) => {
       stage: req.body.newStatus,
       updatedBy: req.user._id,
       date: new Date(),
-      remarks: `this candidate for ${newStatus}`,
+      remarks: req.body.remarks || `this candidate for ${req.body.newStatus}`,
     };
     const updatedCandidate = await Recruitment.findByIdAndUpdate(
       { _id: check_candidate._id },
@@ -80,6 +80,7 @@ const changeStatus = async (req, res) => {
       data: updatedCandidate,
     });
   } catch (error) {
+    console.log("error", error);
     return res.status(500).json({
       success: false,
       message: error.message,
@@ -219,7 +220,10 @@ const RescheduleInterview = async (req, res) => {
 const candidateDetail = async (req, res) => {
   try {
     const { candidateId } = req.params;
-    const check_candidate = await Recruitment.findById(candidateId);
+    const check_candidate = await Recruitment.findById(candidateId).populate(
+      "referredBy",
+      "name lastName"
+    );
     if (!check_candidate) {
       return res.status(400).json({
         success: false,
@@ -227,10 +231,18 @@ const candidateDetail = async (req, res) => {
         data: null,
       });
     }
+    const fullName = check_candidate.referredBy
+      ? `${check_candidate.referredBy.name} ${check_candidate.referredBy.lastName}`
+      : null;
+
+    const candidateData = {
+      ...check_candidate.toObject(),
+      referredBy: fullName,
+    };
     return res.status(200).json({
       success: true,
       message: "Candidate detail found",
-      data: check_candidate,
+      data: candidateData,
     });
   } catch (error) {
     return res.status(500).json({
@@ -244,7 +256,7 @@ const candidateDetail = async (req, res) => {
 const deleteRecruitment = async (req, res) => {
   try {
     const { candidateId } = req.params;
-    const check_candidate = await Recruitment.findById(candidateId);
+    const check_candidate = await Recruitment.findOne(candidateId);
     if (!check_candidate) {
       return res.status(400).json({
         success: false,
@@ -268,11 +280,12 @@ const deleteRecruitment = async (req, res) => {
 };
 const postInterviewProcess = async (req, res) => {
   try {
-    const check_candidate = await Recruitment.findOne({ candidateId });
+    const { candidateId } = req.body;
+    const check_candidate = await Recruitment.findById(candidateId);
     if (!check_candidate) {
       return res.status(500).json({
         success: false,
-        message: "candidate  detail are not found ",
+        message: "candidate detail are not found ",
         data: null,
       });
     }
@@ -284,10 +297,14 @@ const postInterviewProcess = async (req, res) => {
       reportingManager: req.body.reportingManager,
       pnl: req.body.pnl,
       remarks: req.body.remarks,
+      offerLetter: req.body.offerLetter,
+      cv: {
+        afterInterview: req.body.afterInterview,
+      },
     };
     const updatedCandidate = await Recruitment.findByIdAndUpdate(
       candidateId,
-      { $push: { offer: offer } },
+      { $set: { offer: offer } },
       { new: true }
     );
     return res.status(200).json({
@@ -296,6 +313,7 @@ const postInterviewProcess = async (req, res) => {
       data: updatedCandidate,
     });
   } catch (error) {
+    console.log("error:", error);
     return res.status(500).json({
       success: false,
       message: error.message,
@@ -303,13 +321,66 @@ const postInterviewProcess = async (req, res) => {
     });
   }
 };
+
 const getAllcandidate = async (req, res) => {
   try {
-    const getAlldata = await Recruitment.find();
+    const {
+      page = 1,
+      limit = 10,
+      search = "",
+      sortBy = "createdAt",
+      sortOrder = "desc",
+    } = req.query;
+
+    const orConditions = [];
+
+    if (search) {
+      const searchParts = search.trim().split(" ");
+      if (searchParts.length > 1) {
+        const firstNameRegex = { $regex: searchParts[0], $options: "i" };
+        const lastNameRegex = {
+          $regex: searchParts.slice(1).join(" "),
+          $options: "i",
+        };
+
+        orConditions.push({
+          $and: [{ name: firstNameRegex }, { lastName: lastNameRegex }],
+        });
+      } else {
+        const searchRegex = { $regex: search, $options: "i" };
+        orConditions.push(
+          { name: searchRegex },
+          { lastName: searchRegex },
+          { email: searchRegex },
+          { mobile: searchRegex }
+        );
+      }
+    }
+
+    const query = orConditions.length ? { $or: orConditions } : {};
+
+    const sortField =
+      sortBy === "interviewDate" ? "interview.interviewDatetime" : sortBy;
+    const sortOptions = {};
+    sortOptions[sortField] = sortOrder === "asc" ? 1 : -1;
+    console.log("qwertyuio", sortOptions);
+    const getAlldata = await Recruitment.find(query)
+      .skip((page - 1) * limit)
+      .limit(Number(limit))
+      .sort(sortOptions);
+
+    const total = await Recruitment.countDocuments(query);
+
     return res.status(200).json({
       success: true,
-      message: "candidate list here ",
+      message: "Candidate list retrieved successfully",
       data: getAlldata,
+      pagination: {
+        total,
+        page: Number(page),
+        limit: Number(limit),
+        totalPages: Math.ceil(total / limit),
+      },
     });
   } catch (error) {
     return res.status(500).json({
@@ -319,6 +390,36 @@ const getAllcandidate = async (req, res) => {
     });
   }
 };
+
+const deleteMultipleInterviews = async (req, res) => {
+  try {
+    const { candidateIds } = req.body;
+
+    if (!Array.isArray(candidateIds) || candidateIds.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: "Please provide an array of interview IDs to delete.",
+      });
+    }
+
+    const result = await Recruitment.deleteMany({
+      _id: { $in: candidateIds },
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: `${result.deletedCount} interview(s) deleted successfully.`,
+      data: null,
+    });
+  } catch (error) {
+    console.error("Error deleting interviews:", error);
+    return res.status(500).json({
+      success: false,
+      message: "An error occurred while deleting interviews.",
+    });
+  }
+};
+
 module.exports = {
   addRecruitment,
   changeStatus,
@@ -327,4 +428,5 @@ module.exports = {
   deleteRecruitment,
   postInterviewProcess,
   getAllcandidate,
+  deleteMultipleInterviews,
 };
