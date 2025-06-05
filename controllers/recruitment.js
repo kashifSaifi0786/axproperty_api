@@ -51,8 +51,8 @@ const addRecruitment = async (req, res) => {
 };
 const changeStatus = async (req, res) => {
   try {
-    const { candidateId } = req.params;
-    const check_candidate = await Recruitment.findOne(candidateId);
+    const { candidateId } = req.query;
+    const check_candidate = await Recruitment.findById(candidateId);
     if (!check_candidate) {
       return res.status(400).json({
         success: false,
