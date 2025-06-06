@@ -36,7 +36,7 @@ const addRecruitment = async (req, res) => {
       };
       const data = await Recruitment.create(basic_Info);
       return res.status(200).json({
-        success: false,
+        success: true,
         message: "candidate detail add succesfully ",
         data: data,
       });
@@ -220,25 +220,18 @@ const RescheduleInterview = async (req, res) => {
 const candidateDetail = async (req, res) => {
   try {
     const { candidateId } = req.params;
-    const check_candidate = await Recruitment.findById(candidateId).populate(
+    const candidateData = await Recruitment.findById(candidateId).populate(
       "referredBy",
-      "name lastName"
+      "name lastName role"
     );
-    if (!check_candidate) {
+    if (!candidateData) {
       return res.status(400).json({
         success: false,
         message: "Candidate details not found",
         data: null,
       });
     }
-    const fullName = check_candidate.referredBy
-      ? `${check_candidate.referredBy.name} ${check_candidate.referredBy.lastName}`
-      : null;
 
-    const candidateData = {
-      ...check_candidate.toObject(),
-      referredBy: fullName,
-    };
     return res.status(200).json({
       success: true,
       message: "Candidate detail found",
