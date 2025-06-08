@@ -1,6 +1,9 @@
 const Booking = require("../model/booking");
 const { paymentStatusKeys } = require("../utils/menuItems");
 const { incentiveMoveToBooking } = require("./incentive");
+const {
+  handleBookingPaymentForTeamIncentive,
+} = require("./TeamIncentive/teamIncentive");
 
 const validPaymentStatus = [
   paymentStatusKeys.not_received,
@@ -25,12 +28,18 @@ const updateBookingPayment = async (req, res) => {
 
     booking.paymentStatus = paymentStatus;
 
-    if (booking.paymentStatus === paymentStatusKeys.received) {
-      console.log("move incentive");
-      await incentiveMoveToBooking(booking);
-    }
-
     await booking.save();
+
+    if (booking.paymentStatus === paymentStatusKeys.received) {
+      setImmediate(async () => {
+        try {
+          await incentiveMoveToBooking(booking);
+          await handleBookingPaymentForTeamIncentive(booking);
+        } catch (err) {
+          console.error("Background incentive calculation after payment failed:", err);
+        }
+      });
+    }
 
     res.status(200).json("Payment Status updated successfully");
   } catch (err) {

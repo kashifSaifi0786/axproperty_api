@@ -608,7 +608,7 @@ async function assignLeads(assign, leads, assignBy) {
     { _id: { $in: leads } },
     {
       $set: {
-        team,
+        team: team?._id,
         assign,
         assignedAt: dayjs().toDate(),
         status: leadStatus.assign,
