@@ -92,8 +92,38 @@ const RefferalDetail = async (req, res) => {
       .json({ success: false, message: error.message, data: null });
   }
 };
+
+const deleteRefferal = async (req, res) => {
+  try {
+    const { refferal_ids } = req.body;
+
+    if (!Array.isArray(refferal_ids) || refferal_ids.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: "Please provide an array of refferal IDs to delete.",
+      });
+    }
+
+    const result = await Refferal.deleteMany({
+      _id: { $in: refferal_ids },
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: `${result.deletedCount} refferal(s) deleted successfully.`,
+      data: null,
+    });
+  } catch (error) {
+    console.error("Error deleting refferal:", error);
+    return res.status(500).json({
+      success: false,
+      message: "An error occurred while deleting refferal.",
+    });
+  }
+};
 module.exports = {
   addRefferal,
   getRefferal,
   RefferalDetail,
+  deleteRefferal,
 };
