@@ -74,7 +74,7 @@ const RefferalDetail = async (req, res) => {
   try {
     const { refferal_id } = req.params;
     const refferal_detail = await Refferal.findById(refferal_id);
-    if (refferal_detail) {
+    if (!refferal_detail) {
       return res.status(400).json({
         success: false,
         message: "refferal not found here",

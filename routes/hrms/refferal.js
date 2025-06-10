@@ -10,5 +10,5 @@ const {
 router.post("/", isSupAndSubAdmin, addRefferal);
 router.get("/", isSupAndSubAdmin, getRefferal);
 router.get("/:refferal_id", isSupAndSubAdmin, RefferalDetail);
-router.delete("/:refferal_id", isSupAndSubAdmin, deleteRefferal);
+router.post("/delete", isSupAndSubAdmin, deleteRefferal);
 module.exports = router;
