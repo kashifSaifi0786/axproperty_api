@@ -1,22 +1,59 @@
+const booking = require("../model/booking");
 const Refferal = require("../model/hrms/refferal");
 
 const addRefferal = async (req, res) => {
   try {
-    const check_refferal = await Refferal.findOne({ email: req.body.email });
-    if (check_refferal) {
+    const { booking_id, status } = req.params;
+    const check_booking = await booking.findById(booking_id);
+    if (!check_booking) {
       return res.status(400).json({
         success: false,
-        message: "refferal already exist",
+        message: "booking is not found",
         data: null,
       });
+    }
+    let Refferal_status = "";
+    let amount;
+    if (status === "clientLoyality") {
+      Refferal_status = "clientLoyality";
+      amount = check_booking.clientLoyalty || 0;
+    } else if (status === "bookingRefferal") {
+      Refferal_status = "bookingRefferal";
+      amount = check_booking.brokerReferral || 0;
     } else {
-      const data = await Refferal.create(req.body);
-      return res.status(200).json({
-        success: true,
-        message: "refferal add successfully",
-        data: data,
+      return res.status(400).json({
+        success: false,
+        message:
+          "Invalid status provided. Must be 'clientLoyality' or 'bookingRefferal'.",
+        data: null,
       });
     }
+    const referal_data = {
+      booking_id: req.body.booking_id,
+      ClinetName: req.body.ClinetName,
+      mobile: req.body.mobile,
+      email: req.body.email,
+      passport_number: req.body.Passport_number,
+      Eid: req.body.Eid,
+      Nationality: req.body.Nationality,
+      Address: req.body.Address,
+      ProjectNumber: req.body.ProjectNumber,
+      UnitName: req.body.UnitName,
+      DeveloperName: req.body.DeveloperName,
+      type: Refferal_status,
+      clientLoyalityAmount: clientLoyalityAmount,
+      BookingRefferalAmount: BookingRefferalAmount,
+      Status: req.body.Status,
+      passport: req.body.passport,
+      visa: req.body.visa,
+      Eid_document: req.body.Eid_dcoument,
+    };
+    const data = await Refferal.create(referal_data);
+    return res.status(200).json({
+      success: true,
+      message: "refferal add successfully",
+      data: data,
+    });
   } catch (error) {
     return res.status(500).json({
       success: false,
