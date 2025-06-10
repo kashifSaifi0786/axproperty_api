@@ -63,11 +63,13 @@ const {
   leadPoolList,
   claimLead,
   sendToLeadPool,
-  pushNotification
+  pushNotification,
 } = require("../controllers/lead");
 const { commonGetLeadQuery } = require("../utils/commonQueries");
 const { leadExcel } = require("../controllers/excel");
 const { sendMetaConversion } = require("../controllers/leadAutomate");
+const { sendWMessage } = require("../services/twilioClient");
+const { twTemp } = require("../utils/twilioTemplates");
 
 router.post("/", verifyToken, async (req, res) => {
   let lead;
@@ -374,7 +376,12 @@ router.get("/", verifyToken, async (req, res) => {
         const users = await getTeamUsers(req.user);
         pipeline.push({
           $match: {
-            assign: { $in: users.map(id => id?.toString()).filter(id => !excludeIds.includes(id)).map(id => new mongoose.Types.ObjectId(id)) }
+            assign: {
+              $in: users
+                .map((id) => id?.toString())
+                .filter((id) => !excludeIds.includes(id))
+                .map((id) => new mongoose.Types.ObjectId(id)),
+            },
           },
         });
       } else {
@@ -423,7 +430,17 @@ router.get("/", verifyToken, async (req, res) => {
             $or: [
               selfQuery,
               {
-                $and: [{ self: false }, { assign: { $in: users.map(id => id?.toString()).filter(id => !excludeIds.includes(id)).map(id => new mongoose.Types.ObjectId(id)) } }],
+                $and: [
+                  { self: false },
+                  {
+                    assign: {
+                      $in: users
+                        .map((id) => id?.toString())
+                        .filter((id) => !excludeIds.includes(id))
+                        .map((id) => new mongoose.Types.ObjectId(id)),
+                    },
+                  },
+                ],
               },
             ],
           },
@@ -577,12 +594,12 @@ async function assignLeads(assign, leads, assignBy) {
   );
 
   const lds = await Lead.find({ _id: { $in: leads } });
-  const message = `${
-    lds.length > 1 ? lds.length + " New Leads" : "New Leads"
-  } Assigned`;
+
+  const messagePrefix = lds.length > 1 ? lds.length + " New Leads" : "New Lead";
+  const message = `${messagePrefix} Assigned`;
 
   const user = await User.findById(assign).select(
-    "name email notifications deviceId"
+    "name email notifications deviceId mobile"
   );
   if (!user) throw new Error("User not found");
   user.notifications.unshift({ message, type: "Lead" });
@@ -604,6 +621,20 @@ async function assignLeads(assign, leads, assignBy) {
       message,
     });
   }
+
+  const mobileNumber = user.mobile?.replace(/[+-]/g, "");
+  //whatsapp message
+  await sendWMessage({
+    to: mobileNumber,
+    contendSid: twTemp.assignLead,
+    body: {
+      1: `${user.name} ${user.lastName || ""}`,
+      2: messagePrefix,
+      3: dayjs().toDate().toLocaleString(),
+    },
+  });
+
+  //email message
   mailService(mailOptions);
 
   const expo = new Expo();
@@ -1516,6 +1547,6 @@ router.put(
 );
 
 router.get("/download-invoice/:id", downloadInvoice);
-router.post("/notification", isSupAndSubAdmin, pushNotification)
+router.post("/notification", isSupAndSubAdmin, pushNotification);
 
 module.exports = router;
