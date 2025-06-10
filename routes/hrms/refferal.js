@@ -7,7 +7,7 @@ const {
   deleteRefferal,
 } = require("../../controllers/refferal");
 
-router.post("/", isSupAndSubAdmin, addRefferal);
+router.post("/:booking_id/:status", isSupAndSubAdmin, addRefferal);
 router.get("/", isSupAndSubAdmin, getRefferal);
 router.get("/:refferal_id", isSupAndSubAdmin, RefferalDetail);
 router.post("/delete", isSupAndSubAdmin, deleteRefferal);
