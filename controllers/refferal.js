@@ -13,13 +13,13 @@ const addRefferal = async (req, res) => {
       });
     }
     let Refferal_status = "";
-    let amount;
+    let Refferal_Amount;
     if (status === "clientLoyality") {
       Refferal_status = "clientLoyality";
-      amount = check_booking.clientLoyalty || 0;
+      Refferal_Amount = check_booking.clientLoyalty || 0;
     } else if (status === "bookingRefferal") {
       Refferal_status = "bookingRefferal";
-      amount = check_booking.brokerReferral || 0;
+      Refferal_Amount = check_booking.brokerReferral || 0;
     } else {
       return res.status(400).json({
         success: false,
@@ -33,7 +33,7 @@ const addRefferal = async (req, res) => {
       ClinetName: req.body.ClinetName,
       mobile: req.body.mobile,
       email: req.body.email,
-      passport_number: req.body.Passport_number,
+      Passport_number: req.body.Passport_number,
       Eid: req.body.Eid,
       Nationality: req.body.Nationality,
       Address: req.body.Address,
@@ -41,12 +41,11 @@ const addRefferal = async (req, res) => {
       UnitName: req.body.UnitName,
       DeveloperName: req.body.DeveloperName,
       type: Refferal_status,
-      clientLoyalityAmount: amount,
-      BookingRefferalAmount: amount,
+      RefferalAmount: Refferal_Amount,
       Status: req.body.Status,
       passport: req.body.passport,
       visa: req.body.visa,
-      Eid_document: req.body.Eid_dcoument,
+      Eid_dcoument: req.body.Eid_dcoument,
     };
     const data = await Refferal.create(referal_data);
     return res.status(200).json({
