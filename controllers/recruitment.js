@@ -316,23 +316,32 @@ const getAllcandidate = async (req, res) => {
       sortBy === "interviewDate" ? "interview.interviewDatetime" : sortBy;
     const sortOptions = {};
     sortOptions[sortField] = sortOrder === "asc" ? 1 : -1;
-    console.log("qwertyuio", sortOptions);
+
+    const totalItem = await Recruitment.countDocuments(query);
+    const totalPages = Math.ceil(totalItem / limit);
+    const currentPage = Number(page);
+    const hasNext = currentPage < totalPages;
+    const hasPrev = currentPage > 1;
+
     const getAlldata = await Recruitment.find(query)
-      .skip((page - 1) * limit)
+      .skip((currentPage - 1) * limit)
       .limit(Number(limit))
       .sort(sortOptions);
-
-    const total = await Recruitment.countDocuments(query);
 
     return res.status(200).json({
       success: true,
       message: "Candidate list retrieved successfully",
       data: getAlldata,
       pagination: {
-        total,
-        page: Number(page),
+        currentPage,
+        hasNext,
+        hasPrev,
         limit: Number(limit),
-        totalPages: Math.ceil(total / limit),
+        next: hasNext ? currentPage + 1 : null,
+        prev: hasPrev ? currentPage - 1 : null,
+        pageCounter: currentPage,
+        totalItem,
+        totalPages,
       },
     });
   } catch (error) {

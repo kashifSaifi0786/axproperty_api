@@ -79,22 +79,31 @@ const getRefferal = async (req, res) => {
 
     const query = orConditions.length ? { $or: orConditions } : {};
 
+    const totalItem = await Refferal.countDocuments(query);
+    const totalPages = Math.ceil(totalItem / limit);
+    const currentPage = Number(page);
+    const hasNext = currentPage < totalPages;
+    const hasPrev = currentPage > 1;
+
     const referrals = await Refferal.find(query)
-      .skip((page - 1) * limit)
+      .skip((currentPage - 1) * limit)
       .limit(Number(limit))
       .sort({ createdAt: -1 });
-
-    const total = await Refferal.countDocuments(query);
 
     return res.status(200).json({
       success: true,
       message: "Referral list fetched successfully",
       data: referrals,
       pagination: {
-        total,
-        page: Number(page),
+        currentPage,
+        hasNext,
+        hasPrev,
         limit: Number(limit),
-        totalPages: Math.ceil(total / limit),
+        next: hasNext ? currentPage + 1 : null,
+        prev: hasPrev ? currentPage - 1 : null,
+        pageCounter: currentPage,
+        totalItem,
+        totalPages,
       },
     });
   } catch (error) {
