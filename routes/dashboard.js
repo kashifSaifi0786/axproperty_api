@@ -11,6 +11,7 @@ const { default: mongoose } = require("mongoose");
 const dayjs = require("dayjs");
 const isSameOrAfter = require("dayjs/plugin/isSameOrAfter.js");
 const { meetingsQuery, bookingQuery } = require("../utils/commonQueries.js");
+const { confirmBusinessArr } = require("../utils/menuItems.js");
 dayjs.extend(isSameOrAfter);
 
 const getStartOf = (unit) => {
@@ -500,19 +501,13 @@ router.get("/lead-project-wise", verifyToken, async (req, res) => {
           },
         },
         {
-          $lookup: {
-            from: "projects",
-            localField: "projectId",
-            foreignField: "_id",
-            as: "project",
-          },
-        },
-        {
-          $unwind: "$project",
+          $addFields: {
+            projectName: "$name"
+          }
         },
         {
           $group: {
-            _id: "$project.projectName",
+            _id: "$projectName",
             count: { $sum: 1 },
           },
         },
@@ -618,7 +613,7 @@ router.get("/closing-lead-project-wise", verifyToken, async (req, res) => {
       ...[
         {
           $match: {
-            status: { $regex: /^executed$/i },
+            status: { $in: confirmBusinessArr },
             type: "lead",
           },
         },

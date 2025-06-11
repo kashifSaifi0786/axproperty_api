@@ -9,6 +9,7 @@ const config = require("../utils/config");
 const { default: Expo } = require("expo-server-sdk");
 const User = require("../model/user");
 const { leadStatus } = require("../utils/menuItems");
+const JSONbig = require("json-bigint")({ storeAsString: true });
 
 // Parse incoming request bodies as JSON
 
@@ -16,8 +17,6 @@ const VERIFY_TOKEN = "my_verify_token"; // Token to verify the webhook
 const APP_ID = "497657243241828"; // Your App ID
 const APP_SECRET = "6f6668bec23b20a09790e34f2d142f64"; // Your App Secret
 const PIXEL_ID = "500781749465576"; // Replace with your Pixel ID
-let USER_ACCESS_TOKEN =
-  "EAAHEnds0DWQBO3ubLpwIQxVHKgFpDZCjzYzRQ5vtRWuGZB7sPjHWt6x10hsTIw596OSG18Sm73qtDeChevQM5kTDGgTLJrKdONCokwWEzMHZBYaorUShTQ0izYZAnuBt42OxerfWPypoGkUuojHWHpA7RNv0ZCIJOwePEK1wGM1PxsWeHanMo"; // Replace with a valid token
 
 // Utility to hash data
 const hashValue = (value) =>
@@ -179,7 +178,7 @@ const getPageName = async (pageId) => {
     const response = await axios.get(
       `https://graph.facebook.com/v17.0/${pageId}`,
       {
-        params: { access_token: USER_ACCESS_TOKEN, fields: "name" },
+        params: { access_token: process.env.USER_ACCESS_TOKEN, fields: "name" },
       }
     );
     return response.data.name || "Unknown Page";
@@ -246,7 +245,10 @@ const postWebhook = async (req, res) => {
                 `New lead generated on Page: ${pageName}, Lead ID: ${leadId}`
               );
 
-              const leadData = await fetchLeadById(leadId, USER_ACCESS_TOKEN);
+              const leadData = await fetchLeadById(
+                leadId,
+                process.env.USER_ACCESS_TOKEN
+              );
               console.log("lead data", leadData);
               if (leadData) {
                 // await processLead(
@@ -376,7 +378,9 @@ const getTikTokData = async (req, res) => {
   const notificationTitle = "Lead from TikTok";
 
   try {
-    const { request_id, entry: leads, event } = req.body;
+    // BIg int parsing logic
+    const body = JSONbig.parse(req.rawBody);
+    const { entry: leads, event, content } = body;
 
     if (event === "tiktok.ping") {
       const parsedContent = JSON.parse(content || "{}");
@@ -400,65 +404,61 @@ const getTikTokData = async (req, res) => {
           ad_id,
           ad_name,
           id,
+          advertiser_id,
+          advertiser_name,
           lead_source,
           create_time,
         } = lead;
 
-        if (lead_source == "INSTANT_FORM") {
-          // Convert lead_data (array of { field, value }) to key-value object
-          const leadFields = lead_data.reduce((acc, { field, value }) => {
-            acc[field] = value;
-            return acc;
-          }, {});
+        const leadFields = lead_data.reduce((acc, { field, value }) => {
+          acc[field] = value;
+          return acc;
+        }, {});
 
-          const leadId = id || "N/A";
-          const formId = page_id || "N/A";
-          const formName = page_name || "N/A";
-          const clientName = leadFields.name || "N/A";
-          const clientEmail = leadFields.email || "N/A";
-          const pn = parsePhoneNumber(leadFields.phone_number);
-          const countryCode = pn?.countryCode || "91";
-          const number = pn?.number?.significant || "0000000000";
-          const clientMobile = `${countryCode}-${number}`;
-          const whatsapp = `${config.whatsappPrefix}${countryCode}${number}`;
+        const leadId = id || "N/A";
+        const formId = page_id || "N/A";
+        const formName = page_name || "N/A";
+        const clientName = leadFields.name || "N/A";
+        const clientEmail = leadFields.email || "N/A";
+        const pn = parsePhoneNumber(leadFields.phone_number);
+        const countryCode = pn?.countryCode || "91";
+        const number = pn?.number?.significant || "0000000000";
+        const clientMobile = `${countryCode}-${number}`;
+        const whatsapp = `${config.whatsappPrefix}${countryCode}${number}`;
 
-          const data = {
-            formId,
-            name: formName,
-            leadgenId: leadId,
-            type: "lead",
-            clientName,
-            clientEmail,
-            clientMobile,
-            whatsapp,
-            source,
-            isSocial: true,
-            status: leadStatus.assign,
-            comments: `for the testing ad id :${ad_id ?? "NA"} and camp_id:${
-              campaign_id ?? "NA"
-            }`,
-          };
+        const data = {
+          formId,
+          name: formName,
+          leadgenId: leadId,
+          type: "lead",
+          clientName,
+          clientEmail,
+          clientMobile,
+          whatsapp,
+          source,
+          isSocial: true,
+          status: leadStatus.assign,
+        };
 
-          const newLead = new Lead(data);
-          await leadDistribution(newLead, "Automatic Lead assigned by TikTok.");
-          await newLead.save();
+        const newLead = new Lead(data);
+        await leadDistribution(newLead, "Automatic Lead assigned by TikTok.");
+        await newLead.save();
 
-          const message = `New Lead (${clientName}) assigned to you`;
+        const message = `New Lead (${clientName}) assigned to you`;
 
-          const user = await User.findById(newLead.assign).select(
-            "name email deviceId"
-          );
+        const user = await User.findById(newLead.assign).select(
+          "name email deviceId"
+        );
 
-          const expo = new Expo();
-          if (user && user?.deviceId && Expo.isExpoPushToken(user?.deviceId)) {
-            expo.sendPushNotificationsAsync([
-              {
-                to: user.deviceId,
-                title: notificationTitle,
-                body: message,
-              },
-            ]);
-          }
+        const expo = new Expo();
+        if (user && user?.deviceId && Expo.isExpoPushToken(user?.deviceId)) {
+          expo.sendPushNotificationsAsync([
+            {
+              to: user.deviceId,
+              title: notificationTitle,
+              body: message,
+            },
+          ]);
         }
       }
     }
@@ -508,6 +508,15 @@ const sendMetaConversion = async (leadData) => {
     return;
   }
   const eventTime = Math.floor(new Date() / 1000);
+  const splittedNameArr = leadData?.clientName ? String(leadData.clientName).split(" ") : []
+  let fn = undefined;
+  let ln = undefined;
+  if(splittedNameArr.length > 0){
+    fn = splittedNameArr[0].toLowerCase()
+    if(splittedNameArr.length > 1){
+      ln = splittedNameArr[splittedNameArr.length - 1].toLowerCase()
+    }
+  }
 
   const payload = {
     data: [
@@ -517,6 +526,8 @@ const sendMetaConversion = async (leadData) => {
         event_id: `lead_${leadData._id}_${leadData?.leadgenId ?? eventTime}`,
         action_source: "system_generated",
         user_data: {
+          fn: fn ? hashSHA256(fn) : undefined,
+          ln: ln ? hashSHA256(ln) : undefined,
           em: leadData?.clientEmail
             ? hashSHA256(leadData.clientEmail.toLowerCase())
             : undefined,
