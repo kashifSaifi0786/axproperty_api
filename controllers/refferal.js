@@ -157,9 +157,49 @@ const deleteRefferal = async (req, res) => {
     });
   }
 };
+
+const updateStatus = async (req, res) => {
+  try {
+    const { refferal_id } = req.query;
+    const check_referal = await Refferal.findById(refferal_id);
+    if (!check_referal) {
+      return res.status(400).json({
+        success: true,
+        message: "refferal is not found ",
+        data: null,
+      });
+    }
+    if (check_referal.Status === "Paid") {
+      return res.status(400).json({
+        success: false,
+        message: "refferal already paid ",
+        data: null,
+      });
+    }
+    const update_status = await Refferal.findByIdAndUpdate(
+      {
+        _id: refferal_id,
+      },
+      {
+        $set: { Status: req.body.Status },
+      }
+    );
+    return res.status(201).json({
+      success: true,
+      message: "reffreal status update successfully",
+      data: update_status,
+    });
+    await find;
+  } catch (error) {
+    return res
+      .status(500)
+      .json({ success: false, message: error.message, data: null });
+  }
+};
 module.exports = {
   addRefferal,
   getRefferal,
   RefferalDetail,
   deleteRefferal,
+  updateStatus,
 };

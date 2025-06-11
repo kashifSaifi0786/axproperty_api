@@ -118,46 +118,6 @@ const RescheduleInterview = async (req, res) => {
       },
       { new: true }
     );
-    //   const htmlContent = `
-    //   <div style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f4f6f8; padding: 40px;">
-    //     <div style="max-width: 600px; margin: auto; background-color: #ffffff; border-radius: 10px; padding: 30px; box-shadow: 0 0 10px rgba(0,0,0,0.08);">
-    //       <div style="border-bottom: 2px solid #3498db; padding-bottom: 10px; margin-bottom: 20px;">
-    //         <h2 style="color: #2c3e50; font-size: 24px; margin: 0;">🔔 Interview Rescheduled Notification</h2>
-    //       </div>
-
-    //       <p style="font-size: 16px; color: #333;">Dear <strong>${
-    //         check_candidate.name
-    //       }</strong>,</p>
-
-    //       <p style="font-size: 15px; color: #555; line-height: 1.6;">
-    //         This is to inform you that your interview has been <strong style="color: #d35400;">rescheduled</strong>. Please see the updated details below:
-    //       </p>
-
-    //       <table style="width: 100%; border-collapse: collapse; font-size: 15px; margin: 20px 0;">
-    //         <tr>
-    //           <td style="padding: 10px; background-color: #f9f9f9; font-weight: bold;">📅 Date & Time:</td>
-    //           <td style="padding: 10px; background-color: #f9f9f9;">${time}</td>
-    //         </tr>
-    //         <tr>
-    //           <td style="padding: 10px; font-weight: bold;">📝 Remarks:</td>
-    //           <td style="padding: 10px;">${
-    //             remarks || "No additional remarks."
-    //           }</td>
-    //         </tr>
-    //       </table>
-
-    //       <p style="font-size: 15px; color: #555;">
-    //         If you have any questions or would like to further discuss the new schedule, feel free to reach out.
-    //       </p>
-
-    //       <p style="margin-top: 30px; font-size: 14px; color: #999;">
-    //         Best Regards,<br>
-    //         <strong style="color: #2c3e50;">HR Team</strong><br>
-    //         AX Property Real Estate Broker LLC
-    //       </p>
-    //     </div>
-    //   </div>
-    // `;
 
     const htmlContent = `
   <div style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f4f6f8; padding: 40px;">
