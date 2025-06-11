@@ -1,6 +1,9 @@
 const Lead = require("../model/lead");
 const User = require("../model/user");
+const Recruitment = require("../model/hrms/recruitment");
 const exceljs = require("exceljs");
+const path = require("path");
+const fs = require("fs");
 const {
   leadTypeObj,
   statusObj,
@@ -124,6 +127,7 @@ const leadExcel = async (pipeline = [], res) => {
       { header: "Status", key: "status", width: 30 },
       { header: "Self", key: "self", width: 30 },
       { header: "Assigned", key: leadStatus.assign, width: 30 },
+      { header: "Assigned At", key: "assignedAt", width: 30 },
       { header: "Created At", key: "createdAt", width: 30 },
       { header: "Last Update", key: "updatedAt", width: 30 },
       { header: "Team", key: "team", width: 30 },
@@ -153,6 +157,7 @@ const leadExcel = async (pipeline = [], res) => {
         status: statusObj[doc.status],
         self: selfObj[doc.self],
         assign: `${assign?.name} (${userTypes[assign?.role]})`,
+        assignedAt: doc?.assignedAt ? `${formatDate(doc.assignedAt)} ${formatTime(doc.assignedAt)}` : "-",
         createdAt: `${formatDate(doc.createdAt)} ${formatTime(doc.createdAt)}`,
         updatedAt: `${formatDate(doc.updatedAt)} ${formatTime(doc.updatedAt)}`,
         team: teamText,
@@ -595,8 +600,103 @@ const bookingExcel = async (pipeline = [], res) => {
   }
 };
 
+const downloadRecruitmentExcel = async (req, res) => {
+  try {
+    const candidates = await Recruitment.find()
+      .populate("referredBy", "name lastName")
+      .populate("interview.scheduledBy", "name lastName")
+      .lean();
+
+    if (!candidates.length) {
+      return res
+        .status(404)
+        .json({ success: false, message: "No candidates found" });
+    }
+
+    const workbook = new exceljs.Workbook();
+    const worksheet = workbook.addWorksheet("Recruitment");
+
+    worksheet.columns = [
+      { header: "Name", key: "name", width: 20 },
+      { header: "Last Name", key: "lastName", width: 20 },
+      { header: "Email", key: "email", width: 30 },
+      { header: "Mobile", key: "mobile", width: 20 },
+      { header: "Qualification", key: "qualification", width: 20 },
+      { header: "Real Estate Exp", key: "realEstateExperience", width: 20 },
+      { header: "Asking Salary", key: "askingSalary", width: 15 },
+      { header: "Referred By", key: "referredBy", width: 25 },
+      { header: "Interview Date", key: "interviewDatetime", width: 25 },
+      { header: "Interview Status", key: "interviewStatus", width: 20 },
+      { header: "Scheduled By", key: "scheduledBy", width: 25 },
+      { header: "Salary Offered", key: "salaryOffered", width: 15 },
+      { header: "Offer Accepted", key: "offerAccepted", width: 15 },
+      { header: "Joining Date", key: "joiningDate", width: 20 },
+      { header: "Designation", key: "designation", width: 20 },
+      { header: "Reporting Manager", key: "reportingManager", width: 25 },
+    ];
+
+    const formatValue = (value) =>
+      value === undefined || value === null ? "" : value;
+
+    candidates.forEach((c) => {
+      worksheet.addRow({
+        name: formatValue(c.name),
+        lastName: formatValue(c.lastName),
+        email: formatValue(c.email),
+        mobile: formatValue(c.mobile),
+        qualification: formatValue(c.qualification),
+        realEstateExperience: formatValue(c.realEstateExperience),
+        askingSalary: formatValue(c.askingSalary),
+        referredBy: c.referredBy
+          ? `${formatValue(c.referredBy.name)} ${formatValue(
+              c.referredBy.lastName
+            )}`
+          : "",
+        interviewDatetime: c.interview?.interviewDatetime
+          ? new Date(c.interview.interviewDatetime).toLocaleString()
+          : "",
+        interviewStatus: formatValue(c.interview?.status),
+        scheduledBy: c.interview?.scheduledBy
+          ? `${formatValue(c.interview.scheduledBy.name)} ${formatValue(
+              c.interview.scheduledBy.lastName
+            )}`
+          : "",
+        salaryOffered: formatValue(c.offer?.salaryOffered),
+        offerAccepted: c.offer?.offerAccepted ? "Yes" : "No",
+        joiningDate: c.offer?.joiningDate
+          ? new Date(c.offer.joiningDate).toLocaleDateString()
+          : "",
+        designation: formatValue(c.offer?.designation),
+        reportingManager: formatValue(c.offer?.reportingManager),
+      });
+    });
+
+    const fileName = `recruitment_export_${Date.now()}.xlsx`;
+    const filePath = path.join(__dirname, "../tmp", fileName);
+    fs.mkdirSync(path.dirname(filePath), { recursive: true });
+    await workbook.xlsx.writeFile(filePath);
+    res.setHeader(
+      "Content-Type",
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    );
+    res.setHeader("Content-Disposition", `attachment; filename=${fileName}`);
+
+    res.download(filePath, fileName, (err) => {
+      if (err) {
+        console.error("Download error:", err);
+        return res.status(500).send("Failed to download file.");
+      }
+      fs.unlinkSync(filePath);
+    });
+  } catch (error) {
+    console.error("Excel Export Error:", error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
 module.exports = {
   leadExcel,
   userExcel,
   bookingExcel,
+  downloadRecruitmentExcel,
 };

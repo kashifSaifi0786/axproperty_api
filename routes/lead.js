@@ -68,6 +68,8 @@ const {
 const { commonGetLeadQuery } = require("../utils/commonQueries");
 const { leadExcel } = require("../controllers/excel");
 const { sendMetaConversion } = require("../controllers/leadAutomate");
+
+const Project = require("../model/projects");
 const { sendWMessage } = require("../services/twilioClient");
 const { twTemp } = require("../utils/twilioTemplates");
 
@@ -110,6 +112,7 @@ router.post("/", verifyToken, async (req, res) => {
             ...lead,
             team: team._id,
             assign,
+            assignedAt: dayjs().toDate(),
             status: "new",
             assignedUsers: [{ userId: assign }],
           }))
@@ -119,6 +122,7 @@ router.post("/", verifyToken, async (req, res) => {
           ...data,
           team: team._id,
           assign,
+          assignedAt: dayjs().toDate(),
           status: "new",
           assignedUsers: [{ userId: assign }],
         });
@@ -135,6 +139,7 @@ router.post("/", verifyToken, async (req, res) => {
           ...data,
           status: "new",
           assign: req.user._id,
+          assignedAt: dayjs().toDate(),
           self: true,
         };
         leadData.assignedUsers = [];
@@ -193,6 +198,7 @@ router.get("/", verifyToken, async (req, res) => {
   const type = req.query.type || "lead";
   const status = req.query.status || "";
   const projectId = req.query.projectId || "";
+  const source = req.query.source || "";
   const individual = req.query.individual;
   let {
     srManager,
@@ -202,6 +208,7 @@ router.get("/", verifyToken, async (req, res) => {
     agent,
     exclude = "{}",
     teamId = null,
+    dateKey = "createdAt",
   } = req.query;
   const page = parseInt(req.query.page) || 1;
   const limit = parseInt(req.query.limit) || 10;
@@ -312,9 +319,33 @@ router.get("/", verifyToken, async (req, res) => {
     }
 
     if (projectId) {
+      const project = await Project.findById(projectId).select("projectName");
+      if (project) {
+        pipeline.push({
+          $match: {
+            $or: [
+              { projectId: new mongoose.Types.ObjectId(projectId) },
+              {
+                name: {
+                  $regex: new RegExp(escapeRegExp(project?.projectName), "i"),
+                },
+              },
+            ],
+          },
+        });
+      } else {
+        pipeline.push({
+          $match: {
+            projectId: new mongoose.Types.ObjectId(projectId),
+          },
+        });
+      }
+    }
+
+    if (source) {
       pipeline.push({
         $match: {
-          projectId: new mongoose.Types.ObjectId(projectId),
+          source: new RegExp(escapeRegExp(String(source)), "i"),
         },
       });
     }
@@ -329,7 +360,8 @@ router.get("/", verifyToken, async (req, res) => {
       if (endDate) dateFilter.$lte = end;
       pipeline.push({
         $match: {
-          [downloadExcel === "true" ? "createdAt" : "updatedAt"]: dateFilter,
+          // [downloadExcel === "true" ? "createdAt" : "updatedAt"]: dateFilter,
+          [downloadExcel === "true" ? "createdAt" : dateKey]: dateFilter,
         },
       });
     }
@@ -579,8 +611,9 @@ async function assignLeads(assign, leads, assignBy) {
     { _id: { $in: leads } },
     {
       $set: {
-        team,
+        team: team?._id,
         assign,
+        assignedAt: dayjs().toDate(),
         status: leadStatus.assign,
         statusInfo: "",
       },

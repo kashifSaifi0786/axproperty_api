@@ -61,6 +61,9 @@ const {
   incentiveMoveToBooking,
 } = require("../controllers/incentive");
 const { updateBookingPayment } = require("../controllers/booking");
+const {
+  initialCalcTeamIncentives,
+} = require("../controllers/TeamIncentive/teamIncentive");
 
 // let confirmBusinessArr = [
 //   "204complete_spa_pending",
@@ -198,6 +201,44 @@ router.post("/V2", verifyToken, async (req, res) => {
     booking.type = lead.type;
     booking.whatsapp = lead.whatsapp;
     booking.createdByName = req.user.name;
+
+    // save current team
+    let assigendUser = req.user._id;
+    let teamForSnapShot = undefined;
+    const leadInfo = await Lead.findById(lead);
+    if (leadInfo && leadInfo.assign) {
+      assigendUser = leadInfo.assign;
+      teamForSnapShot = await Team.findOne({
+        $or: [
+          { srManager: assigendUser },
+          { manager: assigendUser },
+          { assistantManager: assigendUser },
+          { teamLead: assigendUser },
+          { agents: { $in: [assigendUser] } },
+        ],
+      });
+    } else {
+      teamForSnapShot = await Team.findOne({
+        $or: [
+          { srManager: assigendUser },
+          { manager: assigendUser },
+          { assistantManager: assigendUser },
+          { teamLead: assigendUser },
+          { agents: { $in: [assigendUser] } },
+        ],
+      });
+    }
+
+    if (teamForSnapShot) {
+      booking.teamSnapshot = {
+        teamId: teamForSnapShot._id,
+        srManager: teamForSnapShot.srManager,
+        manager: teamForSnapShot.manager,
+        assistantManager: teamForSnapShot.assistantManager,
+        teamLead: teamForSnapShot.teamLead,
+        agents: teamForSnapShot.agents,
+      };
+    }
 
     let agentIds = booking.agents.map((agent) => agent._id);
     //populating agents, adding name, role and more
@@ -408,6 +449,7 @@ router.post("/V2", verifyToken, async (req, res) => {
     res.status(500).json("Internal server error");
   }
 });
+
 router.post(
   "/",
   [
@@ -476,6 +518,44 @@ router.post(
       booking.type = lead.type;
       booking.whatsapp = lead.whatsapp;
       booking.createdByName = req.user.name;
+
+      // save current team
+      let assigendUser = req.user._id;
+      let teamForSnapShot = undefined;
+      const leadInfo = await Lead.findById(lead);
+      if (leadInfo && leadInfo.assign) {
+        assigendUser = leadInfo.assign;
+        teamForSnapShot = await Team.findOne({
+          $or: [
+            { srManager: assigendUser },
+            { manager: assigendUser },
+            { assistantManager: assigendUser },
+            { teamLead: assigendUser },
+            { agents: { $in: [assigendUser] } },
+          ],
+        });
+      } else {
+        teamForSnapShot = await Team.findOne({
+          $or: [
+            { srManager: assigendUser },
+            { manager: assigendUser },
+            { assistantManager: assigendUser },
+            { teamLead: assigendUser },
+            { agents: { $in: [assigendUser] } },
+          ],
+        });
+      }
+
+      if (teamForSnapShot) {
+        booking.teamSnapshot = {
+          teamId: teamForSnapShot._id,
+          srManager: teamForSnapShot.srManager,
+          manager: teamForSnapShot.manager,
+          assistantManager: teamForSnapShot.assistantManager,
+          teamLead: teamForSnapShot.teamLead,
+          agents: teamForSnapShot.agents,
+        };
+      }
 
       const team =
         req.user.role !== "sup_admin" && req.user.role !== "sub_admin"
@@ -929,7 +1009,10 @@ router.get("/", verifyToken, async (req, res) => {
             },
           });
         } else if (commonIds.length === 0 && excludeIds.length > 0) {
-          const userIds = ids.map(id => id?.toString()).filter(id => !excludeIds.includes(id)).map(id => new mongoose.Types.ObjectId(id))
+          const userIds = ids
+            .map((id) => id?.toString())
+            .filter((id) => !excludeIds.includes(id))
+            .map((id) => new mongoose.Types.ObjectId(id));
           pipeline.push(bookingQuery(req.user, userIds));
         }
       } else {
@@ -1440,7 +1523,7 @@ router.post("/updateBookingByIdV2/:id", verifyToken, async (req, res) => {
       booking.type = meetingData.lead.type;
       booking.whatsapp = meetingData.lead.whatsapp;
     }
-    
+
     // Set fields
     booking.set({
       developer,
@@ -1466,7 +1549,7 @@ router.post("/updateBookingByIdV2/:id", verifyToken, async (req, res) => {
       commissionPerc,
       netCommission,
       date,
-     inputStatus,
+      inputStatus,
       paymentStatus,
       remarks,
       passportNumber,
@@ -1933,7 +2016,14 @@ router.post(
 
           booking.remarks = req.body.remarks;
           book = await booking.save();
-          initialIncentive(booking);
+          setImmediate(async () => {
+            try {
+              await initialIncentive(booking);
+              await initialCalcTeamIncentives(booking);
+            } catch (err) {
+              console.error("Background incentive calculation failed:", err);
+            }
+          });
         } else {
           return res.status(403).json("You are not allowed to do that");
         }
@@ -2017,7 +2107,14 @@ router.post(
 
         booking.remarks = req.body.remarks;
         book = await booking.save();
-        initialIncentive(booking);
+        setImmediate(async () => {
+          try {
+            await initialIncentive(booking);
+            await initialCalcTeamIncentives(booking);
+          } catch (err) {
+            console.error("Background incentive calculation failed:", err);
+          }
+        });
       }
 
       if (connection) {
