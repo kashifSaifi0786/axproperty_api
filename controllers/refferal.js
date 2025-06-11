@@ -64,7 +64,13 @@ const addRefferal = async (req, res) => {
 
 const getRefferal = async (req, res) => {
   try {
-    const { page = 1, limit = 10, search = "" } = req.query;
+    const {
+      page = 1,
+      limit = 10,
+      search = "",
+      sortBy = "createdAt",
+      sortOrder = "desc",
+    } = req.query;
 
     const orConditions = [];
 
@@ -85,10 +91,13 @@ const getRefferal = async (req, res) => {
     const hasNext = currentPage < totalPages;
     const hasPrev = currentPage > 1;
 
+    const sortOptions = {};
+    sortOptions[sortBy] = sortOrder === "asc" ? 1 : -1;
+
     const referrals = await Refferal.find(query)
       .skip((currentPage - 1) * limit)
       .limit(Number(limit))
-      .sort({ createdAt: -1 });
+      .sort(sortOptions);
 
     return res.status(200).json({
       success: true,
