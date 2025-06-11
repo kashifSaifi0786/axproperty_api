@@ -213,6 +213,7 @@ const claimLead = async (req, res) => {
     lead.status = leadStatus.assign;
     lead.statusChangedAt = dayjs().toDate();
     lead.assign = user._id;
+    lead.assignedAt = dayjs().toDate();
     lead.assignedUsers.push({
       userId: user._id,
       additional: message,
