@@ -30,7 +30,7 @@ const addRefferal = async (req, res) => {
     }
     const referal_data = {
       booking_id: req.body.booking_id,
-      ClinetName: req.body.ClinetName,
+      clinetName: req.body.clinetName,
       mobile: req.body.mobile,
       email: req.body.email,
       Passport_number: req.body.Passport_number,
@@ -43,7 +43,7 @@ const addRefferal = async (req, res) => {
       type: Refferal_status,
       RefferalAmount: Refferal_Amount,
       Status: req.body.Status,
-      passport: req.body.passport,
+      Passport: req.body.Passport,
       visa: req.body.visa,
       Eid_dcoument: req.body.Eid_dcoument,
     };
