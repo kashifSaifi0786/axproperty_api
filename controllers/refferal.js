@@ -182,7 +182,8 @@ const updateStatus = async (req, res) => {
       },
       {
         $set: { Status: req.body.Status },
-      }
+      },
+      { new: true }
     );
     return res.status(201).json({
       success: true,
