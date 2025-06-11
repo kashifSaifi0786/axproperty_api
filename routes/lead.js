@@ -895,10 +895,10 @@ router.post("/statusUpdateById/:id", verifyToken, async (req, res) => {
       ],
     });
 
+    let date = dayjs(followUpTime);
     if (status && status !== lead.status) {
       let from = lead.status;
       let to = status;
-      let date = dayjs(followUpTime);
 
       lead.statusHistory = [
         ...lead.statusHistory,
@@ -906,24 +906,24 @@ router.post("/statusUpdateById/:id", verifyToken, async (req, res) => {
       ];
       lead.status = to;
       lead.statusChangedAt = dayjs().toDate();
-
-      if (lead.status === "followUp_required") {
-        schedule.scheduleJob(date, async function () {
-          const expo = new Expo();
-          const user = await User.findById(lead.assign);
-          if (user && user.deviceId && Expo.isExpoPushToken(user.deviceId)) {
-            console.log("run");
-            expo.sendPushNotificationsAsync([
-              {
-                to: user.deviceId,
-                title: "leads",
-                body: `Follow Up Notification for ${lead.name}`,
-              },
-            ]);
-          }
-        });
-      }
     }
+    if (lead.status === "followUp_required") {
+      schedule.scheduleJob(date.toDate(), async function () {
+        const expo = new Expo();
+        const user = await User.findById(lead.assign);
+        if (user && user.deviceId && Expo.isExpoPushToken(user.deviceId)) {
+          console.log("run");
+          expo.sendPushNotificationsAsync([
+            {
+              to: user.deviceId,
+              title: "leads",
+              body: `Follow Up Notification for ${lead.name}`,
+            },
+          ]);
+        }
+      });
+    }
+
     lead.statusInfo = req.body.statusInfo;
 
     if (comments && lead.comments !== comments) {
