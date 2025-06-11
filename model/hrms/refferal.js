@@ -2,7 +2,7 @@ const mongoose = require("mongoose");
 
 const RefferalSchema = new mongoose.Schema({
   booking_id: { type: mongoose.Schema.Types.ObjectId, ref: "Booking" },
-  ClinetName: { type: String, required: true },
+  clinetName: { type: String, required: true },
   mobile: { type: String, required: true, index: true },
   email: { type: String, required: true, index: true },
   Passport_number: { type: String, required: false },
@@ -24,7 +24,7 @@ const RefferalSchema = new mongoose.Schema({
     enum: ["Paid", "unPaid"],
     default: "unPaid",
   },
-  passport: { type: String, required: false },
+  Passport: { type: String, required: false },
   visa: { type: String, required: false },
   Eid_dcoument: { type: String, required: false },
 });
