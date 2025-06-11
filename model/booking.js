@@ -147,6 +147,34 @@ const bookingSchema = new mongoose.Schema(
         role: String,
       },
     ],
+    teamSnapshot: new mongoose.Schema(
+      {
+        teamId: { type: mongoose.Schema.Types.ObjectId, ref: "Team" },
+        srManager: {
+          type: mongoose.Schema.Types.ObjectId,
+          ref: "User",
+        },
+        manager: {
+          type: mongoose.Schema.Types.ObjectId,
+          ref: "User",
+        },
+        assistantManager: {
+          type: mongoose.Schema.Types.ObjectId,
+          ref: "User",
+        },
+        teamLead: {
+          type: mongoose.Schema.Types.ObjectId,
+          ref: "User",
+        },
+        agents: [
+          {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "User",
+          },
+        ],
+      },
+      { timestamps: false, _id: false }
+    )
   },
   {
     timestamps: true,
@@ -207,5 +235,5 @@ bookingSchema.pre("save", function (next) {
 });
 
 bookingSchema.plugin(aggregatePaginate);
-
+bookingSchema.index({ 'teamSnapshot.teamId': 1, date: 1, paymentStatus: 1 });
 module.exports = mongoose.model("Booking", bookingSchema);
