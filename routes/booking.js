@@ -61,7 +61,9 @@ const {
   incentiveMoveToBooking,
 } = require("../controllers/incentive");
 const { updateBookingPayment } = require("../controllers/booking");
-const { initialCalcTeamIncentives } = require("../controllers/TeamIncentive/teamIncentive");
+const {
+  initialCalcTeamIncentives,
+} = require("../controllers/TeamIncentive/teamIncentive");
 
 // let confirmBusinessArr = [
 //   "204complete_spa_pending",
@@ -448,7 +450,6 @@ router.post("/V2", verifyToken, async (req, res) => {
   }
 });
 
-
 router.post(
   "/",
   [
@@ -827,7 +828,6 @@ router.post(
     }
   }
 );
-
 
 router.get("/", verifyToken, async (req, res) => {
   // console.log("dekho data aaya kya");
