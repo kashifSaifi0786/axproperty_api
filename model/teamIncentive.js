@@ -1,4 +1,6 @@
 const mongoose = require("mongoose");
+const aggregatePaginate = require("mongoose-aggregate-paginate-v2");
+
 
 const teamIncentiveSchema = new mongoose.Schema(
   {
@@ -66,4 +68,6 @@ const teamIncentiveSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+teamIncentiveSchema.index({ teamId: 1, year: 1, month: 1 });
+teamIncentiveSchema.plugin(aggregatePaginate)
 module.exports = mongoose.model("TeamIncentive", teamIncentiveSchema);
