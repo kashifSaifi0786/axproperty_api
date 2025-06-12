@@ -12,29 +12,6 @@ const addRecruitment = async (req, res) => {
         data: null,
       });
     } else {
-      const basic_Info = {
-        name: req.body.name,
-        lastName: req.body.lastName,
-        email: req.body.email,
-        mobile: req.body.mobile,
-        qualification: req.body.qualification,
-        realEstateExperience: req.body.realEstateExperience,
-        askingSalary: req.body.askingsalary,
-        referredBy: req.body.referredBy,
-        interview: {
-          scheduledBy: req.body.referredBy,
-          interviewDatetime: req.body.date,
-        },
-        cv: {
-          beforeInterview: req.body.beforeInterview,
-          afterInterview: req.body.afterInterview,
-        },
-        progress: {
-          updatedBy: req.body.referredBy,
-          date: req.body.date,
-        },
-      };
-
       const date = new Date(req.body.date);
 
       // Format for a specific locale and options
@@ -81,6 +58,28 @@ const addRecruitment = async (req, res) => {
     </div>
   </div>
 `;
+      const basic_Info = {
+        name: req.body.name,
+        lastName: req.body.lastName,
+        email: req.body.email,
+        mobile: req.body.mobile,
+        qualification: req.body.qualification,
+        realEstateExperience: req.body.realEstateExperience,
+        askingSalary: req.body.askingsalary,
+        referredBy: req.body.referredBy,
+        interview: {
+          scheduledBy: req.body.referredBy,
+          interviewDatetime: req.body.date,
+        },
+        cv: {
+          beforeInterview: req.body.beforeInterview,
+          afterInterview: req.body.afterInterview,
+        },
+        progress: {
+          updatedBy: req.body.referredBy,
+          date: req.body.date,
+        },
+      };
       const mailOptions = {
         from: process.env.SMTP_EMAIL,
         to: basic_Info.email,
@@ -173,8 +172,6 @@ const RescheduleInterview = async (req, res) => {
       { new: true }
     );
     const date = new Date(req.body.time);
-
-    // Format for a specific locale and options
     const formattedDate = date.toLocaleString("en-US", {
       weekday: "long",
       year: "numeric",
@@ -436,7 +433,7 @@ const deleteMultipleInterviews = async (req, res) => {
 
     return res.status(200).json({
       success: true,
-      message: `${result.deletedCount} interview(s) deleted successfully.`,
+      message: `interview deleted successfully.`,
       data: null,
     });
   } catch (error) {
