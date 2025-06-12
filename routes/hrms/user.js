@@ -417,8 +417,8 @@ router.post("/", isSupAndSubAdmin, async (req, res) => {
       // text: `${process.env["CLIENT_URL"]}/?type=${user.isInvited ? 'existing' : 'new'}&token=${token}`,
       text: `${process.env["CLIENT_URL"]}/UserApplication?type=${
         user.isInvited ? "existing" : "new"
-      }&id=${user._id}&filled=${user.isFilled}&name=${user.name}&lastName=${
-        user.lastName
+      }&id=${user._id}&filled=${user.isFilled}&name=${
+        user.name
       }&token=${token}`,
     };
     mailService(mailOptionsDocs);
