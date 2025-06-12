@@ -34,7 +34,7 @@ const addRecruitment = async (req, res) => {
         <h2 style="color: #2c3e50; font-size: 26px; margin: 0;">✅ Interview Scheduled</h2>
       </div>
 
-      <p style="font-size: 16px; color: #333;">Hi <strong>${basic_Info.name}</strong>,</p>
+      <p style="font-size: 16px; color: #333;">Hi <strong>${req.body.name}</strong>,</p>
 
       <p style="font-size: 15px; color: #555; line-height: 1.6;">
         We are pleased to inform you that your interview has been <strong style="color: #27ae60;">scheduled</strong>.
@@ -95,6 +95,7 @@ const addRecruitment = async (req, res) => {
       });
     }
   } catch (error) {
+    console.log("error:", error);
     return res.status(500).json({
       success: false,
       message: error.message,
