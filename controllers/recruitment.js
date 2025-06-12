@@ -436,7 +436,7 @@ const deleteMultipleInterviews = async (req, res) => {
 
     return res.status(200).json({
       success: true,
-      message: `${result.deletedCount} interview(s) deleted successfully.`,
+      message: `interview deleted successfully.`,
       data: null,
     });
   } catch (error) {
