@@ -1,7 +1,11 @@
 const { default: mongoose } = require("mongoose");
 const Project = require("../model/projects");
 const { supSubAdminArr } = require("../utils/common");
-const { paginationKeys, isLocalNumber, dayjs } = require("../utils/commonMethod");
+const {
+  paginationKeys,
+  isLocalNumber,
+  dayjs,
+} = require("../utils/commonMethod");
 const { projectValidation } = require("../utils/validations");
 const User = require("../model/user");
 const Lead = require("../model/lead");
@@ -262,11 +266,13 @@ const leadDistribution = async (
   duplicateCheck = true
 ) => {
   const assigningRole = "sr_manager";
+  let additional = additionalMessage;
+  let assignedMember;
   // Logic to calculate lead distribution based on project status and sr manager
   try {
     // Retrieve the project by ID
-    let assignedMember;
     const project = await Project.findOne({ formId: lead.formId });
+
     const query = {
       $or: [
         { clientMobile: lead.clientMobile },
@@ -278,21 +284,19 @@ const leadDistribution = async (
     }
     const existingLead = await Lead.findOne(query);
 
+    // Duplicate check
     if (existingLead && duplicateCheck) {
       assignedMember = existingLead.assign;
       additional = additionalMessage + "(Duplicate)";
-    } else if (!project) {
+    } // if no project
+    else if (!project) {
       lead.status = leadStatus.assign;
       const assigningUser = await User.findOne({
         email: "yazdan@axproperty.com",
       });
-      lead.assign = assigningUser;
-      lead.assignedAt = dayjs().toDate();
-      lead.assignedUsers?.push({
-        userId: assigningUser?._id,
-        additional: additionalMessage,
-      });
-    } else {
+      assignedMember = assigningUser?._id;
+    }  // if project
+    else {
       const members = project.members;
       if (!members || members.length === 0) {
         throw new Error("No members found in the project");
@@ -300,40 +304,45 @@ const leadDistribution = async (
 
       // Retrieve the last assigned member index, or initialize it
       if (
-        !project.lastAssignedIndex ||
+        typeof project.lastAssignedIndex !== "number" ||
         project.lastAssignedIndex >= members.length
       ) {
         project.lastAssignedIndex = 0;
       }
+
       if (!isLocalNumber(lead.clientMobile) && !project.isRoadShow) {
         //International leads to sr manager
         const assigningUser = await User.findOne({ role: assigningRole });
-        assignedMember = assigningUser;
+        assignedMember = assigningUser?._id;
       } else {
         // local leads to users
         assignedMember = members[project.lastAssignedIndex];
-
         project.lastAssignedIndex =
           (project.lastAssignedIndex + 1) % members.length;
       }
+      project.leads.push(lead._id);
+      await project.save();
     }
-    // Update the lead document to set the assigned member
+
+    if (typeof assignedMember === "object" && assignedMember._id) {
+      assignedMember = assignedMember._id;
+    }
     lead.assign = assignedMember;
     lead.assignedAt = dayjs().toDate();
-    lead.projectId = project._id;
-    lead.name = project.projectName;
+    if (project) {
+      lead.projectId = project._id;
+      lead.name = project.projectName;
+    }
+
+    // Ensure assignedUsers array exists
+    if (!Array.isArray(lead.assignedUsers)) {
+      lead.assignedUsers = [];
+    }
     // lead.isSocial = true;
     lead.assignedUsers?.push({
       userId: assignedMember,
       additional: additional,
     });
-
-    project.leads.push(lead._id);
-
-    // Update the last assigned  to the next member in a cyclic manner
-    // project.lastAssignedIndex =
-    //   (project.lastAssignedIndex + 1) % members.length;
-    await project.save();
 
     console.log(`Lead ${lead.leadgenId} assigned to member ${assignedMember}`);
     // }
