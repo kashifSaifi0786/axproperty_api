@@ -164,7 +164,7 @@ const deleteRefferal = async (req, res) => {
 
     return res.status(200).json({
       success: true,
-      message: `refferal deleted successfully.`,
+      message: `${result.deletedCount} refferal(s) deleted successfully.`,
       data: null,
     });
   } catch (error) {

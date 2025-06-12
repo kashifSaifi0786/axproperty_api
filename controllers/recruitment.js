@@ -34,60 +34,6 @@ const addRecruitment = async (req, res) => {
           date: req.body.date,
         },
       };
-
-      const date = new Date(req.body.date);
-
-      // Format for a specific locale and options
-      const formattedDate = date.toLocaleString("en-US", {
-        weekday: "long",
-        year: "numeric",
-        month: "long",
-        day: "numeric",
-        hour: "numeric",
-        minute: "2-digit",
-        hour12: true,
-        timeZoneName: "short", // Optional: shows time zone abbreviation
-      });
-
-      const htmlContent = `
-  <div style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f4f6f8; padding: 40px;">
-    <div style="max-width: 600px; margin: auto; background-color: #ffffff; border-radius: 12px; padding: 30px; box-shadow: 0 2px 12px rgba(0,0,0,0.08);">
-
-      <div style="border-bottom: 2px solid #27ae60; padding-bottom: 12px; margin-bottom: 25px;">
-        <h2 style="color: #2c3e50; font-size: 26px; margin: 0;">✅ Interview Scheduled</h2>
-      </div>
-
-      <p style="font-size: 16px; color: #333;">Hi <strong>${basic_Info.name}</strong>,</p>
-
-      <p style="font-size: 15px; color: #555; line-height: 1.6;">
-        We are pleased to inform you that your interview has been <strong style="color: #27ae60;">scheduled</strong>.
-        Please find the interview details below:
-      </p>
-
-      <div style="background-color: #f0f4f8; padding: 18px; border-radius: 10px; margin: 25px 0;">
-        <p style="margin: 0; font-weight: bold; color: #2c3e50;">📅 <span style="font-weight: normal;">Date & Time:</span></p>
-        <p style="margin: 5px 0 15px 0; color: #555; font-size: 15px;">${formattedDate}</p>
-
-
-      <p style="font-size: 15px; color: #555;">
-        Please be prepared and reach out if you have any questions. We look forward to speaking with you.
-      </p>
-
-      <p style="margin-top: 35px; font-size: 14px; color: #999;">
-        Best Regards,<br>
-        <strong style="color: #2c3e50;">HR Team</strong><br>
-        AX Property Real Estate Broker LLC
-      </p>
-    </div>
-  </div>
-`;
-      const mailOptions = {
-        from: process.env.SMTP_EMAIL,
-        to: basic_Info.email,
-        subject: "schedule Interview",
-        html: htmlContent,
-      };
-      await mailService(mailOptions);
       const data = await Recruitment.create(basic_Info);
       return res.status(200).json({
         success: true,
@@ -172,19 +118,7 @@ const RescheduleInterview = async (req, res) => {
       },
       { new: true }
     );
-    const date = new Date(req.body.time);
 
-    // Format for a specific locale and options
-    const formattedDate = date.toLocaleString("en-US", {
-      weekday: "long",
-      year: "numeric",
-      month: "long",
-      day: "numeric",
-      hour: "numeric",
-      minute: "2-digit",
-      hour12: true,
-      timeZoneName: "short", // Optional: shows time zone abbreviation
-    });
     const htmlContent = `
   <div style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f4f6f8; padding: 40px;">
     <div style="max-width: 600px; margin: auto; background-color: #ffffff; border-radius: 10px; padding: 30px; box-shadow: 0 0 10px rgba(0,0,0,0.08);">
@@ -202,7 +136,7 @@ const RescheduleInterview = async (req, res) => {
 
       <div style="background-color: #f9f9f9; padding: 15px; border-radius: 8px; margin: 20px 0;">
         <p style="margin: 0; font-weight: bold; color: #2c3e50;">📅 Date & Time:</p>
-        <p style="margin: 5px 0 15px 0; color: #555;">${formattedDate}</p>
+        <p style="margin: 5px 0 15px 0; color: #555;">${time}</p>
 
         <p style="margin: 0; font-weight: bold; color: #2c3e50;">📝 Remarks:</p>
         <p style="margin: 5px 0 0 0; color: #555;">${
