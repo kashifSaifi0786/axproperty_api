@@ -12,7 +12,7 @@ const {
 const { commonGetLeadQuery } = require("../utils/commonQueries");
 const User = require("../model/user");
 const { supSubAdminArr } = require("../utils/common");
-const { userRoles, leadStatus } = require("../utils/menuItems");
+const { userRoles, leadStatus, modules } = require("../utils/menuItems");
 const { getUsersForLeadPool } = require("./user");
 const { getTeamUsers } = require("./common");
 const { Expo } = require("expo-server-sdk");
@@ -263,24 +263,20 @@ const pushNotification = async (req, res) => {
     // Find the user assigned to the lead
     const assignedUser = await User.findById(checkLead.assign);
     if (!assignedUser || !assignedUser.deviceId) {
-      return res
-        .status(404)
-        .json({
-          success: false,
-          message: "Device ID not found for assigned user",
-          data: null,
-        });
+      return res.status(404).json({
+        success: false,
+        message: "Device ID not found for assigned user",
+        data: null,
+      });
     }
 
     // Validate Expo push token
     if (!Expo.isExpoPushToken(assignedUser.deviceId)) {
-      return res
-        .status(400)
-        .json({
-          success: false,
-          message: "Invalid Expo push token",
-          data: null,
-        });
+      return res.status(400).json({
+        success: false,
+        message: "Invalid Expo push token",
+        data: null,
+      });
     }
 
     const notificationMessage = [
@@ -288,6 +284,7 @@ const pushNotification = async (req, res) => {
         to: assignedUser.deviceId,
         title: "📢 Notify Team Member",
         body: message,
+        data: { id: leadId, module: modules.lead },
       },
     ];
 
@@ -297,13 +294,11 @@ const pushNotification = async (req, res) => {
       await expo.sendPushNotificationsAsync(chunk);
     }
 
-    return res
-      .status(200)
-      .json({
-        success: true,
-        message: "Notification sent successfully",
-        data: null,
-      });
+    return res.status(200).json({
+      success: true,
+      message: "Notification sent successfully",
+      data: null,
+    });
   } catch (error) {
     console.error("Error in pushNotification:", error);
     return res.status(500).json({
