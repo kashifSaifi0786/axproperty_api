@@ -157,7 +157,9 @@ const leadExcel = async (pipeline = [], res) => {
         status: statusObj[doc.status],
         self: selfObj[doc.self],
         assign: `${assign?.name} (${userTypes[assign?.role]})`,
-        assignedAt: doc?.assignedAt ? `${formatDate(doc.assignedAt)} ${formatTime(doc.assignedAt)}` : "-",
+        assignedAt: doc?.assignedAt
+          ? `${formatDate(doc.assignedAt)} ${formatTime(doc.assignedAt)}`
+          : "-",
         createdAt: `${formatDate(doc.createdAt)} ${formatTime(doc.createdAt)}`,
         updatedAt: `${formatDate(doc.updatedAt)} ${formatTime(doc.updatedAt)}`,
         team: teamText,
@@ -603,8 +605,11 @@ const bookingExcel = async (pipeline = [], res) => {
 const downloadRecruitmentExcel = async (req, res) => {
   try {
     const candidates = await Recruitment.find()
-      .populate("referredBy", "name lastName")
-      .populate("interview.scheduledBy", "name lastName")
+      .populate([
+        { path: "referredBy", select: "name lastName" },
+        { path: "interview.scheduledBy", select: "name lastName" },
+        { path: "offer.reportingManager", select: "name lastName " },
+      ])
       .lean();
 
     if (!candidates.length) {
@@ -667,7 +672,11 @@ const downloadRecruitmentExcel = async (req, res) => {
           ? new Date(c.offer.joiningDate).toLocaleDateString()
           : "",
         designation: formatValue(c.offer?.designation),
-        reportingManager: formatValue(c.offer?.reportingManager),
+        reportingManager: c.offer?.reportingManager
+          ? `${formatValue(c.offer.reportingManager.name)} ${formatValue(
+              c.offer.reportingManager.lastName
+            )}`
+          : "",
       });
     });
 
