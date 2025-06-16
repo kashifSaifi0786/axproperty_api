@@ -36,9 +36,9 @@ const RecruitmentSchema = new mongoose.Schema(
       offerAccepted: { type: Boolean, default: false },
       joiningDate: Date,
       designation: String,
-      reportingManager: String,
+      reportingManager: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
       offerlLetter: String,
-      pnl: String,
+      pnl: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
       remarks: String,
     },
 
