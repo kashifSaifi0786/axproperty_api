@@ -351,13 +351,13 @@ const postInterviewProcess = async (req, res) => {
 const getAllcandidate = async (req, res) => {
   try {
     const {
-      page = 1,
       limit = 20,
       search = "",
       sortBy = "createdAt",
       sortOrder = "desc",
       downloadExcel = "false",
     } = req.query;
+    const page = parseInt(req.query.page) || 1;
 
     const orConditions = [];
 
