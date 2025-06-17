@@ -157,7 +157,9 @@ const leadExcel = async (pipeline = [], res) => {
         status: statusObj[doc.status],
         self: selfObj[doc.self],
         assign: `${assign?.name} (${userTypes[assign?.role]})`,
-        assignedAt: doc?.assignedAt ? `${formatDate(doc.assignedAt)} ${formatTime(doc.assignedAt)}` : "-",
+        assignedAt: doc?.assignedAt
+          ? `${formatDate(doc.assignedAt)} ${formatTime(doc.assignedAt)}`
+          : "-",
         createdAt: `${formatDate(doc.createdAt)} ${formatTime(doc.createdAt)}`,
         updatedAt: `${formatDate(doc.updatedAt)} ${formatTime(doc.updatedAt)}`,
         team: teamText,
@@ -603,8 +605,11 @@ const bookingExcel = async (pipeline = [], res) => {
 const downloadRecruitmentExcel = async (req, res) => {
   try {
     const candidates = await Recruitment.find()
-      .populate("referredBy", "name lastName")
-      .populate("interview.scheduledBy", "name lastName")
+      .populate([
+        { path: "referredBy", select: "name lastName" },
+        { path: "interview.scheduledBy", select: "name lastName" },
+        { path: "offer.reportingManager", select: "name lastName " },
+      ])
       .lean();
 
     if (!candidates.length) {
@@ -635,6 +640,43 @@ const downloadRecruitmentExcel = async (req, res) => {
       { header: "Reporting Manager", key: "reportingManager", width: 25 },
     ];
 
+    const capitalizeFirstLetter = (str) =>
+      typeof str === "string" && str.length
+        ? str.charAt(0).toUpperCase() + str.slice(1).toLowerCase()
+        : "";
+    const normalizeDesignation = (designation) => {
+      if (!designation || typeof designation !== "string") return "";
+
+      const standardDesignations = [
+        "Portfolio Manager",
+        "Sr. Portfolio Manager",
+        "Area Manager",
+        "Sr. Area Manager",
+        "Regional Manager",
+        "Sr. Regional Manager",
+        "Vice President Sales",
+        "Director",
+        "CEO",
+        "IT Manager",
+        "IT Executive",
+        "Marketing Manager",
+        "Marketing Executive",
+        "Accountant",
+        "Finance Executive",
+        "Finance Manager",
+        "HR Manager",
+        "Recruiter",
+        "Administrator",
+        "Receptionist",
+        "Content Creator",
+      ];
+
+      const match = standardDesignations.find(
+        (d) => d.toLowerCase() === designation.toLowerCase()
+      );
+      return match || designation;
+    };
+
     const formatValue = (value) =>
       value === undefined || value === null ? "" : value;
 
@@ -655,7 +697,9 @@ const downloadRecruitmentExcel = async (req, res) => {
         interviewDatetime: c.interview?.interviewDatetime
           ? new Date(c.interview.interviewDatetime).toLocaleString()
           : "",
-        interviewStatus: formatValue(c.interview?.status),
+        interviewStatus: capitalizeFirstLetter(
+          formatValue(c.interview?.status)
+        ),
         scheduledBy: c.interview?.scheduledBy
           ? `${formatValue(c.interview.scheduledBy.name)} ${formatValue(
               c.interview.scheduledBy.lastName
@@ -666,8 +710,12 @@ const downloadRecruitmentExcel = async (req, res) => {
         joiningDate: c.offer?.joiningDate
           ? new Date(c.offer.joiningDate).toLocaleDateString()
           : "",
-        designation: formatValue(c.offer?.designation),
-        reportingManager: formatValue(c.offer?.reportingManager),
+        designation: normalizeDesignation(formatValue(c.offer?.designation)),
+        reportingManager: c.offer?.reportingManager
+          ? `${formatValue(c.offer.reportingManager.name)} ${formatValue(
+              c.offer.reportingManager.lastName
+            )}`
+          : "",
       });
     });
 

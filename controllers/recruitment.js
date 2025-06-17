@@ -1,5 +1,7 @@
 const Recruitment = require("../model/hrms/recruitment");
 const mailService = require("../mailService");
+const { downloadRecruitmentExcel } = require("../controllers/excel");
+
 const addRecruitment = async (req, res) => {
   try {
     const check_recruitment = await Recruitment.findOne({
@@ -244,10 +246,17 @@ const RescheduleInterview = async (req, res) => {
 const candidateDetail = async (req, res) => {
   try {
     const { candidateId } = req.params;
-    const candidateData = await Recruitment.findById(candidateId).populate(
-      "referredBy",
-      "name lastName role"
-    );
+    const candidateData = await Recruitment.findById(candidateId).populate([
+      { path: "referredBy", select: "name lastName role " },
+      {
+        path: "offer.pnl",
+        select: "name lastName role",
+      },
+      {
+        path: "offer.reportingManager",
+        select: "name lastName role",
+      },
+    ]);
     if (!candidateData) {
       return res.status(400).json({
         success: false,
@@ -342,12 +351,13 @@ const postInterviewProcess = async (req, res) => {
 const getAllcandidate = async (req, res) => {
   try {
     const {
-      page = 1,
-      limit = 10,
+      limit = 20,
       search = "",
       sortBy = "createdAt",
       sortOrder = "desc",
+      downloadExcel = "false",
     } = req.query;
+    const page = parseInt(req.query.page) || 1;
 
     const orConditions = [];
 
@@ -387,7 +397,22 @@ const getAllcandidate = async (req, res) => {
     const hasNext = currentPage < totalPages;
     const hasPrev = currentPage > 1;
 
+    if (downloadExcel === "true") {
+      return await downloadRecruitmentExcel(req, res);
+    }
+
     const getAlldata = await Recruitment.find(query)
+      .populate([
+        { path: "referredBy", select: "name lastName role " },
+        {
+          path: "offer.pnl",
+          select: "name lastName role",
+        },
+        {
+          path: "offer.reportingManager",
+          select: "name lastName role",
+        },
+      ])
       .skip((currentPage - 1) * limit)
       .limit(Number(limit))
       .sort(sortOptions);

@@ -28,7 +28,7 @@ const leadSchema = new mongoose.Schema(
     isMetaConversionsAPICalled: {
       type: mongoose.Schema.Types.Boolean,
       required: false,
-      default: false
+      default: false,
     },
     projectId: mongoose.Schema.Types.ObjectId,
     callLogs: [
@@ -75,10 +75,11 @@ const leadSchema = new mongoose.Schema(
         createdAt: { type: Date, default: Date.now },
       },
     ],
-    claimCount:{type: Number, default: 0},
+    claimCount: { type: Number, default: 0 },
+    claimedAt: Date,
     isPooled: {
       type: mongoose.Schema.Types.Boolean,
-      required: false
+      required: false,
     },
   },
   { timestamps: true }
