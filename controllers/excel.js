@@ -640,6 +640,43 @@ const downloadRecruitmentExcel = async (req, res) => {
       { header: "Reporting Manager", key: "reportingManager", width: 25 },
     ];
 
+    const capitalizeFirstLetter = (str) =>
+      typeof str === "string" && str.length
+        ? str.charAt(0).toUpperCase() + str.slice(1).toLowerCase()
+        : "";
+    const normalizeDesignation = (designation) => {
+      if (!designation || typeof designation !== "string") return "";
+
+      const standardDesignations = [
+        "Portfolio Manager",
+        "Sr. Portfolio Manager",
+        "Area Manager",
+        "Sr. Area Manager",
+        "Regional Manager",
+        "Sr. Regional Manager",
+        "Vice President Sales",
+        "Director",
+        "CEO",
+        "IT Manager",
+        "IT Executive",
+        "Marketing Manager",
+        "Marketing Executive",
+        "Accountant",
+        "Finance Executive",
+        "Finance Manager",
+        "HR Manager",
+        "Recruiter",
+        "Administrator",
+        "Receptionist",
+        "Content Creator",
+      ];
+
+      const match = standardDesignations.find(
+        (d) => d.toLowerCase() === designation.toLowerCase()
+      );
+      return match || designation;
+    };
+
     const formatValue = (value) =>
       value === undefined || value === null ? "" : value;
 
@@ -660,7 +697,9 @@ const downloadRecruitmentExcel = async (req, res) => {
         interviewDatetime: c.interview?.interviewDatetime
           ? new Date(c.interview.interviewDatetime).toLocaleString()
           : "",
-        interviewStatus: formatValue(c.interview?.status),
+        interviewStatus: capitalizeFirstLetter(
+          formatValue(c.interview?.status)
+        ),
         scheduledBy: c.interview?.scheduledBy
           ? `${formatValue(c.interview.scheduledBy.name)} ${formatValue(
               c.interview.scheduledBy.lastName
@@ -671,7 +710,7 @@ const downloadRecruitmentExcel = async (req, res) => {
         joiningDate: c.offer?.joiningDate
           ? new Date(c.offer.joiningDate).toLocaleDateString()
           : "",
-        designation: formatValue(c.offer?.designation),
+        designation: normalizeDesignation(formatValue(c.offer?.designation)),
         reportingManager: c.offer?.reportingManager
           ? `${formatValue(c.offer.reportingManager.name)} ${formatValue(
               c.offer.reportingManager.lastName
