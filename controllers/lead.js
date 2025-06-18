@@ -214,11 +214,16 @@ const claimLead = async (req, res) => {
     lead.statusChangedAt = dayjs().toDate();
     lead.assign = user._id;
     lead.assignedAt = dayjs().toDate();
+    lead.claimedAt = dayjs().toDate();
     lead.assignedUsers.push({
       userId: user._id,
       additional: message,
     });
 
+    let claimCount = lead.claimCount || "-";
+    claimCount++;
+
+    lead.claimCount = claimCount;
     lead.isPooled = false;
 
     const result = await lead.save();
