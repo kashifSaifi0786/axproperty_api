@@ -22,6 +22,7 @@ const RecruitmentSchema = new mongoose.Schema(
         default: "scheduled",
         index: true,
       },
+      remarks: String,
     },
 
     // 3. CVs

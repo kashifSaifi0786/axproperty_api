@@ -78,7 +78,7 @@ const addRecruitment = async (req, res) => {
           afterInterview: req.body.afterInterview,
         },
         progress: {
-          updatedBy: req.body.referredBy,
+          updatedBy: req.user._id,
           date: req.body.date,
         },
       };
@@ -328,9 +328,15 @@ const postInterviewProcess = async (req, res) => {
         afterInterview: req.body.afterInterview,
       },
     };
+    const progress = {
+      stage: "postInterview",
+      updatedBy: req.user._id,
+      date: new Date(),
+      remarks: req.body.remarks || `this candidate for ${req.body.newStatus}`,
+    };
     const updatedCandidate = await Recruitment.findByIdAndUpdate(
       candidateId,
-      { $set: { offer: offer } },
+      { $set: { offer: offer }, $push: { progress: progress } },
       { new: true }
     );
     return res.status(200).json({
