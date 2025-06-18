@@ -12,14 +12,14 @@ const addRefferal = async (req, res) => {
         data: null,
       });
     }
-    let Refferal_status = "";
-    let Refferal_Amount;
+    let referralStatus = "";
+    let referralAmount;
     if (status === "clientLoyality") {
-      Refferal_status = "clientLoyality";
-      Refferal_Amount = check_booking.clientLoyalty || 0;
+      referralStatus = "clientLoyality";
+      referralAmount = check_booking.clientLoyalty || 0;
     } else if (status === "bookingRefferal") {
-      Refferal_status = "bookingRefferal";
-      Refferal_Amount = check_booking.brokerReferral || 0;
+      referralStatus = "bookingRefferal";
+      referralAmount = check_booking.brokerReferral || 0;
     } else {
       return res.status(400).json({
         success: false,
@@ -28,26 +28,26 @@ const addRefferal = async (req, res) => {
         data: null,
       });
     }
-    const referal_data = {
-      booking_id: req.body.booking_id,
-      clinetName: req.body.clinetName,
+    const referralData = {
+      bookingId: req.body.bookingId,
+      clientName: req.body.clientName,
       mobile: req.body.mobile,
       email: req.body.email,
-      Passport_number: req.body.Passport_number,
-      Eid: req.body.Eid,
-      Nationality: req.body.Nationality,
-      Address: req.body.Address,
-      ProjectNumber: req.body.ProjectNumber,
-      UnitName: req.body.UnitName,
-      DeveloperName: req.body.DeveloperName,
-      type: Refferal_status,
-      RefferalAmount: Refferal_Amount,
-      Status: req.body.Status,
-      Passport: req.body.Passport,
-      visa: req.body.visa,
-      Eid_dcoument: req.body.Eid_dcoument,
+      passportNumber: req.body.passportNumber,
+      eidNumber: req.body.eidNumber,
+      nationality: req.body.nationality,
+      address: req.body.address,
+      projectNumber: req.body.projectNumber,
+      unitName: req.body.unitName,
+      developerName: req.body.developerName,
+      type: referralStatus,
+      referralAmount: referralAmount,
+      status: req.body.status,
+      passportDocument: req.body.passportDocument,
+      visaDocument: req.body.visaDocument,
+      eidDocument: req.body.eidDocument,
     };
-    const data = await Refferal.create(referal_data);
+    const data = await Refferal.create(referralData);
     return res.status(200).json({
       success: true,
       message: "refferal add successfully",
@@ -187,7 +187,7 @@ const updateStatus = async (req, res) => {
         data: null,
       });
     }
-    if (check_referal.Status === "Paid") {
+    if (check_referal.status === "Paid") {
       return res.status(400).json({
         success: false,
         message: "refferal already paid ",
@@ -199,7 +199,7 @@ const updateStatus = async (req, res) => {
         _id: refferal_id,
       },
       {
-        $set: { Status: req.body.Status },
+        $set: { status: req.body.status },
       },
       { new: true }
     );
@@ -208,7 +208,6 @@ const updateStatus = async (req, res) => {
       message: "reffreal status update successfully",
       data: update_status,
     });
-    await find;
   } catch (error) {
     return res
       .status(500)
