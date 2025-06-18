@@ -207,17 +207,22 @@ router.post("/sendInvitation/:id", isSupAndSubAdmin, async (req, res) => {
       }
     );
 
+    const queryParams = new URLSearchParams({
+      type: user.isInvited ? "existing" : "new",
+      id: user._id,
+      filled: user.isFilled,
+      name: user.name,
+      token: token,
+    });
+
     const mailOptions = {
       from: process.env.SMTP_EMAIL, // Sender's email address
       to: user.email, // Recipient's email address
-      cc: `kashif@swavishsoftware.com`,
-      subject: "",
-      // text: `${process.env["CLIENT_URL"]}/?type=${user.isInvited ? 'existing' : 'new'}&token=${token}`,
-      text: `${process.env["CLIENT_URL"]}/UserApplication?type=${
-        user.isInvited ? "existing" : "new"
-      }&id=${user._id}&filled=${user.isFilled}&name=${
-        user.name
-      }&token=${token}`,
+      cc: `dev1@swavishtek.com`,
+      subject: "Invitation",
+      text: `${
+        process.env["CLIENT_URL"]
+      }/UserApplication?${queryParams.toString()}`,
     };
     mailService(mailOptions);
 
@@ -409,17 +414,23 @@ router.post("/", isSupAndSubAdmin, async (req, res) => {
       }
     );
 
+    const queryParams = new URLSearchParams({
+      type: user.isInvited ? "existing" : "new",
+      id: user._id,
+      filled: user.isFilled,
+      name: user.name,
+      token: token,
+    });
+
     const mailOptionsDocs = {
       from: process.env.SMTP_EMAIL, // Sender's email address
       to: user.email, // Recipient's email address
       cc: `kashif@swavishsoftware.com`,
       subject: "Invitation",
       // text: `${process.env["CLIENT_URL"]}/?type=${user.isInvited ? 'existing' : 'new'}&token=${token}`,
-      text: `${process.env["CLIENT_URL"]}/UserApplication?type=${
-        user.isInvited ? "existing" : "new"
-      }&id=${user._id}&filled=${user.isFilled}&name=${
-        user.name
-      }&token=${token}`,
+      text: `${
+        process.env["CLIENT_URL"]
+      }/UserApplication?${queryParams.toString()}`,
     };
     mailService(mailOptionsDocs);
 
@@ -703,19 +714,24 @@ router.post("/accessUpdate/:id", isSupAndSubAdmin, async (req, res) => {
       }
     );
 
+    const queryParams = new URLSearchParams({
+      type: user.isInvited ? "existing" : "new",
+      id: user._id,
+      filled: user.isFilled,
+      name: user.name,
+      token: token,
+    });
+
     let text = `Remarks - ${remark}
-    Link - ${process.env["CLIENT_URL"]}/UserApplication?type=${
-      user.isInvited ? "existing" : "new"
-    }&id=${user._id}&filled=${user.isFilled}&name=${user.name}&lastName=${
-      user.lastName
-    }&token=${token}`;
+    Link - ${
+      process.env["CLIENT_URL"]
+    }/UserApplication?${queryParams.toString()}`;
 
     const mailOptionsDocs = {
       from: process.env.SMTP_EMAIL, // Sender's email address
       to: user.email, // Recipient's email address
       cc: `kashif@swavishsoftware.com`,
       subject: "Invitation",
-      // text: `${process.env["CLIENT_URL"]}/?type=${user.isInvited ? 'existing' : 'new'}&token=${token}`,
       text,
     };
     mailService(mailOptionsDocs);
