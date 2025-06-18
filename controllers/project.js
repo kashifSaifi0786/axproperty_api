@@ -282,11 +282,21 @@ const leadDistribution = async (
     if (lead._id) {
       query._id = { $ne: lead._id };
     }
-    const existingLead = await Lead.findOne(query);
+    const existingLead = await Lead.findOne(query).populate("assign").lean();
 
     // Duplicate check
     if (existingLead && duplicateCheck) {
-      assignedMember = existingLead.assign;
+      // if assigned user is resigned or terminated
+      if(!existingLead?.assign || 
+        typeof existingLead?.assign !== "object" ||
+      existingLead.assign?.activeStatus !== "onboard"){
+        const assigningUser = await User.findOne({
+          email: "admin@axproperty.com",
+        });
+        assignedMember = assigningUser?._id;
+      }else {
+        assignedMember = existingLead.assign?._id ?? existingLead.assign;
+      }
       additional = additionalMessage + "(Duplicate)";
     } // if no project
     else if (!project) {
