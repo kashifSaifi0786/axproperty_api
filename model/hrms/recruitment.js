@@ -46,6 +46,14 @@ const RecruitmentSchema = new mongoose.Schema(
       {
         stage: {
           type: String,
+          enum: [
+            "scheduled",
+            "reschedule",
+            "selected",
+            "rejected",
+            "notComing",
+            "postInterview",
+          ],
           default: "scheduled",
         },
         updatedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
