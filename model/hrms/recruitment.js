@@ -11,7 +11,7 @@ const RecruitmentSchema = new mongoose.Schema(
     realEstateExperience: { type: String },
     askingSalary: Number,
     referredBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
-
+    designation: String,
     // 2. Interview Info
     interview: {
       scheduledBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
@@ -36,7 +36,6 @@ const RecruitmentSchema = new mongoose.Schema(
       salaryOffered: Number,
       offerAccepted: { type: Boolean, default: false },
       joiningDate: Date,
-      designation: String,
       reportingManager: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
       offerlLetter: String,
       pnl: { type: mongoose.Schema.Types.ObjectId, ref: "User" },

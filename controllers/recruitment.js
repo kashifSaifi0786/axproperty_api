@@ -69,6 +69,7 @@ const addRecruitment = async (req, res) => {
         realEstateExperience: req.body.realEstateExperience,
         askingSalary: req.body.askingsalary,
         referredBy: req.body.referredBy,
+        designation: req.body.designation,
         interview: {
           scheduledBy: req.body.referredBy,
           interviewDatetime: req.body.date,
@@ -319,7 +320,6 @@ const postInterviewProcess = async (req, res) => {
       salaryOffered: req.body.salaryOffered,
       offerAccepted: req.body.offerAccepted,
       joiningDate: req.body.joiningDate,
-      designation: req.body.designation,
       reportingManager: req.body.reportingManager,
       pnl: req.body.pnl,
       remarks: req.body.remarks,
