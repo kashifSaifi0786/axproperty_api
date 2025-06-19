@@ -55,6 +55,7 @@ const RecruitmentSchema = new mongoose.Schema(
             "postInterview",
           ],
           default: "scheduled",
+          index: true,
         },
         updatedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
         date: { type: Date, default: Date.now },
