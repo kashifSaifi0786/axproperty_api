@@ -564,7 +564,6 @@ router.delete("/:id", isSupAndSubAdmin, async (req, res) => {
 });
 
 router.put("/leadAssignById", verifyToken, async (req, res) => {
-  // console.log("jdfskjfdsjfj", req.body);
   const { assign, leads } = req.body;
   const connection = socket.connection();
   const participents = [];
@@ -632,7 +631,7 @@ async function assignLeads(assign, leads, assignBy) {
   const message = `${messagePrefix} Assigned`;
 
   const user = await User.findById(assign).select(
-    "name email notifications deviceId mobile"
+    "name email lastName notifications deviceId mobile"
   );
   if (!user) throw new Error("User not found");
   user.notifications.unshift({ message, type: "Lead" });
