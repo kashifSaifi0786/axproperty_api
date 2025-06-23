@@ -1,6 +1,7 @@
 const Recruitment = require("../model/hrms/recruitment");
 const mailService = require("../mailService");
 const { downloadRecruitmentExcel } = require("../controllers/excel");
+const { changeStatusSchema } = require("../utils/validations");
 
 const addRecruitment = async (req, res) => {
   try {
@@ -108,6 +109,14 @@ const addRecruitment = async (req, res) => {
 };
 const changeStatus = async (req, res) => {
   try {
+    const { error, value } = changeStatusSchema.validate(req.body);
+    if (error) {
+      return res.status(400).json({
+        success: false,
+        message: error.details[0].message,
+        data: null,
+      });
+    }
     const { candidateId } = req.query;
     const check_candidate = await Recruitment.findById(candidateId);
     if (!check_candidate) {
