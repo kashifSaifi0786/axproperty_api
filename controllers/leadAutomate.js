@@ -508,6 +508,7 @@ const getTikTokData = async (req, res) => {
 const crypto = require("crypto");
 const lead = require("../model/lead");
 const { sendWMessage } = require("../services/twilioClient");
+const { twTemp } = require("../utils/twilioTemplates");
 
 function hashSHA256(value) {
   return crypto.createHash("sha256").update(value).digest("hex");
