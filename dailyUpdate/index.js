@@ -509,9 +509,11 @@ const sendVisaExpiryNotifications = async () => {
           messages.push({
             to: hrUser.deviceId,
             title: "📅 Visa Expiry Reminder",
-            body: `Hey ${user.name}, your visa is expiring on ${expiryDate
-              .toDate()
-              .toDateString()}. Please take necessary action.`,
+            body: `This is a reminder that ${username} visa is due to expire on ${expiryDate}
+            Kindly take the necessary steps for renewal to avoid any inconvenience.
+            If you have already initiated the process, please disregard this message.
+            Thank you.
+            AX Premium Properties - HR Department`,
           });
 
           const htmlContent = `
