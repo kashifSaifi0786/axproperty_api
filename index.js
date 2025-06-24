@@ -26,6 +26,11 @@ const dailyUpdate = require("./dailyUpdate");
 const socket = require("./socket");
 const HrmsAdminSettings = require("./routes/hrms/hrmsAdminSettings");
 
+// payroll
+const departmentRouter = require("./routes/payroll/department");
+const shiftRouter = require("./routes/payroll/shift");
+const offDaysRouter = require("./routes/payroll/offDays");
+
 dotenv.config();
 
 cloudinary.config({
@@ -77,6 +82,14 @@ app.use("/api/hrms/att", hrmsAttRouter);
 app.use("/api/hrms/dashboard", hrmsDashboardRouter);
 app.use("/api/hrms/hrms-settings", HrmsAdminSettings);
 app.use("/api", leadRouter);
+
+
+// payroll
+app.use("/api/departments", departmentRouter);
+app.use("/api/shifts", shiftRouter);
+app.use("/api/offdays", offDaysRouter);
+
+
 
 app.get("/health", (req, res) => {
   res.status(200).json({
