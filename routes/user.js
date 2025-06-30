@@ -66,14 +66,18 @@ router.post("/", isSupAndSubAdmin, async (req, res) => {
 router.get("/", verifyToken, async (req, res) => {
   try {
     let users = [];
+    let secret = JSON.parse(process.env["SECRET_USER"] || "[]");
 
     if (req.user.role === "sup_admin" || req.user.role === "sub_admin") {
-      users = await User.find()
+      users = await User.find({ email: { $nin: secret } })
         .select("name email role customId createdAt updatedAt")
         .sort({ createdAt: -1 });
     } else {
       users = await User.find({
-        role: { $nin: ["sup_admin", "sub_admin"] },
+        $and: [
+          { role: { $nin: ["sup_admin", "sub_admin"] } },
+          { email: { $nin: secret } },
+        ],
       })
         .select("name email role customId createdAt updatedAt")
         .sort({

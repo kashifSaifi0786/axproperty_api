@@ -169,6 +169,12 @@ const leavePayTypes = {
   unpaid: "unpaid",
 };
 
+const modules = {
+  lead: "leads",
+  meeting: "meetings",
+  booking: "bookings",
+};
+
 module.exports = {
   leadTypeObj,
   statusObj,
@@ -192,4 +198,5 @@ module.exports = {
   confirmBusinessArr,
   eoiCanceledArr,
   buisnessObj,
+  modules,
 };
