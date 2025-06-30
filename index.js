@@ -32,6 +32,7 @@ const Refferal = require("./routes/hrms/refferal");
 const departmentRouter = require("./routes/payroll/department");
 const shiftRouter = require("./routes/payroll/shift");
 const offDaysRouter = require("./routes/payroll/offDays");
+const holidaysRouter = require("./routes/payroll/holiday");
 
 dotenv.config();
 
@@ -91,6 +92,7 @@ app.use("/api/refferal", Refferal);
 app.use("/api/departments", departmentRouter);
 app.use("/api/shifts", shiftRouter);
 app.use("/api/offdays", offDaysRouter);
+app.use("/api/holidays", holidaysRouter);
 
 
 

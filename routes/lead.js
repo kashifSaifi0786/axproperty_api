@@ -70,6 +70,7 @@ const { leadExcel } = require("../controllers/excel");
 const { sendMetaConversion } = require("../controllers/leadAutomate");
 
 const Project = require("../model/projects");
+
 const { sendWMessage } = require("../services/twilioClient");
 const { twTemp } = require("../utils/twilioTemplates");
 
@@ -508,13 +509,13 @@ router.get("/", verifyToken, async (req, res) => {
             { clientMobile: regex },
             { whatsapp: regex },
             { status: regex },
-            { comments: regex },
+            // { comments: regex },
             { "assign.name": regex },
             { "assign.lastName": regex },
             { "assign.email": regex },
             { "assign.mobile": regex },
             { "assign.empCode": regex },
-            { "team.name": regex },
+            // { "team.name": regex },
             // Add other fields you want to search in here
           ],
         },
