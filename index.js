@@ -27,6 +27,7 @@ const socket = require("./socket");
 const HrmsAdminSettings = require("./routes/hrms/hrmsAdminSettings");
 const Recruitment = require("./routes/hrms/recruitment");
 const Refferal = require("./routes/hrms/refferal");
+const Allowance = require("./routes/hrms/allowance");
 
 dotenv.config();
 
@@ -80,6 +81,7 @@ app.use("/api/hrms/hrms-settings", HrmsAdminSettings);
 app.use("/api", leadRouter);
 app.use("/api/recruitment", Recruitment);
 app.use("/api/refferal", Refferal);
+app.use("/api/allowance", Allowance);
 
 app.get("/health", (req, res) => {
   res.status(200).json({
