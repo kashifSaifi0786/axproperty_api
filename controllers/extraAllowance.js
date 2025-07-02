@@ -1,116 +1,12 @@
 const extraAllowance = require("../model/hrms/extraAllowance");
-
-// const addExtraAllowance = async (req, res) => {
-//   try {
-//     const { group, user, date, amount, title, remarks } = req.body;
-
-//     if (!Array.isArray(group) || !Array.isArray(user)) {
-//       return res.status(400).json({
-//         success: false,
-//         message: "groups and users must be arrays",
-//         data: null,
-//       });
-//     }
-//     let createdAllowances = [];
-//     let skipped = [];
-//     for (const groupId of group) {
-//       for (const userId of user) {
-//         const exists = await extraAllowance.findOne({
-//           group: groupId,
-//           user: userId,
-//         });
-//         if (exists) {
-//           skipped.push({ group: groupId, user: userId });
-//           continue;
-//         }
-//         const allowanceData = {
-//           group: groupId,
-//           user: userId,
-//           date,
-//           amount,
-//           title,
-//           remarks,
-//         };
-
-//         const newAllowance = await extraAllowance.create(allowanceData);
-//         createdAllowances.push(newAllowance);
-//       }
-//     }
-//     return res.status(200).json({
-//       success: true,
-//       message: "add allowance successfully",
-//       data: newAllowance,
-//     });
-//   } catch (error) {
-//     return res
-//       .status(500)
-//       .json({ success: false, message: error.message, data: null });
-//   }
-// };
-
+const User = require("../model/user");
 const addExtraAllowance = async (req, res) => {
   try {
-    const { group, user, date, amount, title, remarks } = req.body;
-
-    if (!Array.isArray(group) || !Array.isArray(user)) {
-      return res.status(400).json({
-        success: false,
-        message: "groups and users must be arrays",
-        data: null,
-      });
-    }
-
-    let createdAllowances = [];
-    let skipped = [];
-
-    // Build all group-user pairs
-    let tasks = [];
-    for (const groupId of group) {
-      for (const userId of user) {
-        tasks.push({ groupId, userId });
-      }
-    }
-
-    // Find existing allowances in one query
-    const existing = await extraAllowance.find({
-      $or: tasks.map((t) => ({
-        group: t.groupId,
-        user: t.userId,
-      })),
-    });
-
-    const existingMap = new Set(
-      existing.map((e) => `${e.group.toString()}-${e.user.toString()}`)
-    );
-
-    let toCreate = [];
-
-    for (const t of tasks) {
-      const key = `${t.groupId}-${t.userId}`;
-      if (existingMap.has(key)) {
-        skipped.push({ group: t.groupId, user: t.userId });
-      } else {
-        toCreate.push({
-          group: t.groupId,
-          user: t.userId,
-          date,
-          amount,
-          title,
-          remarks,
-        });
-      }
-    }
-    if (toCreate.length > 0) {
-      const created = await extraAllowance.insertMany(toCreate);
-      createdAllowances = created;
-    }
+    const addAllowance = await extraAllowance.create(req.body);
     return res.status(200).json({
       success: true,
-      message: "Processed group-user allowances",
-      data: {
-        created: createdAllowances,
-        skipped: skipped,
-      },
+      message: "add Allowance successfully",
+      data: addAllowance,
     });
   } catch (error) {
     return res.status(500).json({
@@ -120,13 +16,12 @@ const addExtraAllowance = async (req, res) => {
     });
   }
 };
-
 const allowanceDetail = async (req, res) => {
   try {
     const { allowance_id } = req.query;
     const allowance = await extraAllowance
       .findById(allowance_id)
-      .populate({ path: "user", select: "name lastName role" });
+      .populate({ path: "user", select: "name lastName role department" });
     if (!allowance) {
       return res
         .status(404)
@@ -145,14 +40,60 @@ const allowanceDetail = async (req, res) => {
 };
 const fetchAllowance = async (req, res) => {
   try {
-    const { groupId } = req.query;
-    const fetchAllowanceData = await extraAllowance
-      .find({ group: groupId })
-      .populate([{ path: "user", select: "name lastName role" }]);
+    const { search, userId, departmentId, page = 1, limit = 10 } = req.query;
+
+    const currentPage = Number(page);
+    const perPage = Number(limit);
+    let query = {};
+
+    if (userId) {
+      query.user = userId;
+    }
+
+    if (departmentId) {
+      const usersInDept = await User.find({ department: departmentId }).select(
+        "_id"
+      );
+      const userIds = usersInDept.map((user) => user._id);
+      query.user = { $in: userIds };
+    }
+
+    let allowanceQuery = extraAllowance.find(query).populate([
+      { path: "user", select: "name lastName role department" },
+      // { path: "group", select: "name" },
+    ]);
+
+    let allData = await allowanceQuery.exec();
+
+    if (search) {
+      const searchRegex = new RegExp(search, "i");
+      allData = allData.filter((a) => searchRegex.test(a.group?.name));
+    }
+
+    const totalItem = allData.length;
+    const totalPages = Math.ceil(totalItem / perPage);
+    const hasNext = currentPage < totalPages;
+    const hasPrev = currentPage > 1;
+
+    const paginatedData = allData.slice(
+      (currentPage - 1) * perPage,
+      currentPage * perPage
+    );
     return res.status(200).json({
       success: true,
-      message: "allowance data here ",
-      data: fetchAllowanceData,
+      message: "Allowance data here",
+      data: paginatedData,
+      pagination: {
+        currentPage,
+        hasNext,
+        hasPrev,
+        limit: perPage,
+        next: hasNext ? currentPage + 1 : null,
+        prev: hasPrev ? currentPage - 1 : null,
+        pageCounter: currentPage,
+        totalItem,
+        totalPages,
+      },
     });
   } catch (error) {
     return res.status(500).json({

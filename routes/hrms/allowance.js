@@ -8,6 +8,6 @@ const { isSupAndSubAdmin } = require("../../middleware/access");
 
 router.post("/", isSupAndSubAdmin, addExtraAllowance);
 router.get("/", isSupAndSubAdmin, allowanceDetail);
-router.get("/group", isSupAndSubAdmin, fetchAllowance);
+router.get("/fetch", isSupAndSubAdmin, fetchAllowance);
 
 module.exports = router;

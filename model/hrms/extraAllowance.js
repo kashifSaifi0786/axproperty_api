@@ -15,7 +15,6 @@ const extraAllowanceSchema = new mongoose.Schema({
   },
   amount: { type: Number },
   remarks: { type: String },
-  // title: { type: String },
 });
 const ExtraAllowance = mongoose.model("ExtraAllowance", extraAllowanceSchema);
 
