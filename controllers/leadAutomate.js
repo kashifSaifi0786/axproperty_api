@@ -10,7 +10,7 @@ const { default: Expo } = require("expo-server-sdk");
 const User = require("../model/user");
 const { leadStatus } = require("../utils/menuItems");
 const JSONbig = require("json-bigint")({ storeAsString: true });
-
+const { dayjs } = require("../utils/commonMethod");
 // Parse incoming request bodies as JSON
 
 const VERIFY_TOKEN = "my_verify_token"; // Token to verify the webhook
@@ -324,8 +324,24 @@ const postWebhook = async (req, res) => {
                 await newLead.save();
 
                 const user = await User.findById(newLead.assign).select(
-                  "name email deviceId"
+                  "name lastName email notifications deviceId mobile"
                 );
+
+                try {
+                  const mobileNumber = user.mobile?.replace(/[+-]/g, "");
+                  //whatsapp message
+                  await sendWMessage({
+                    to: mobileNumber,
+                    contendSid: twTemp.assignLead,
+                    body: {
+                      1: `${user.name} ${user.lastName || ""}`,
+                      2: messagePrefix,
+                      3: dayjs().toDate().toLocaleString(),
+                    },
+                  });
+                } catch (err) {
+                  console.error("Error Meta whatsaapp:", err);
+                }
 
                 //Notification
                 const expo = new Expo();
@@ -447,8 +463,24 @@ const getTikTokData = async (req, res) => {
         const message = `New Lead (${clientName}) assigned to you`;
 
         const user = await User.findById(newLead.assign).select(
-          "name email deviceId"
+          "name lastName email notifications deviceId mobile"
         );
+
+        try {
+          const mobileNumber = user.mobile?.replace(/[+-]/g, "");
+          //whatsapp message
+          await sendWMessage({
+            to: mobileNumber,
+            contendSid: twTemp.assignLead,
+            body: {
+              1: `${user.name} ${user.lastName || ""}`,
+              2: messagePrefix,
+              3: dayjs().toDate().toLocaleString(),
+            },
+          });
+        } catch (err) {
+          console.error("Error Meta whatsaapp:", err);
+        }
 
         const expo = new Expo();
         if (user && user?.deviceId && Expo.isExpoPushToken(user?.deviceId)) {
@@ -475,6 +507,7 @@ const getTikTokData = async (req, res) => {
 // ------------------ Meta Conversions API ------------------------
 const crypto = require("crypto");
 const lead = require("../model/lead");
+const { sendWMessage } = require("../services/twilioClient");
 
 function hashSHA256(value) {
   return crypto.createHash("sha256").update(value).digest("hex");
@@ -508,13 +541,15 @@ const sendMetaConversion = async (leadData) => {
     return;
   }
   const eventTime = Math.floor(new Date() / 1000);
-  const splittedNameArr = leadData?.clientName ? String(leadData.clientName).split(" ") : []
+  const splittedNameArr = leadData?.clientName
+    ? String(leadData.clientName).split(" ")
+    : [];
   let fn = undefined;
   let ln = undefined;
-  if(splittedNameArr.length > 0){
-    fn = splittedNameArr[0].toLowerCase()
-    if(splittedNameArr.length > 1){
-      ln = splittedNameArr[splittedNameArr.length - 1].toLowerCase()
+  if (splittedNameArr.length > 0) {
+    fn = splittedNameArr[0].toLowerCase();
+    if (splittedNameArr.length > 1) {
+      ln = splittedNameArr[splittedNameArr.length - 1].toLowerCase();
     }
   }
 

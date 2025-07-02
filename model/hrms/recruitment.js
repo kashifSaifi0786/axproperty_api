@@ -4,13 +4,14 @@ const RecruitmentSchema = new mongoose.Schema(
   {
     // 1. Basic Info
     name: { type: String, required: true },
+    lastName: { type: String, required: true },
     email: { type: String, required: true, index: true }, // frequently searched
     mobile: { type: String, required: true, index: true },
     qualification: String,
     realEstateExperience: { type: String },
     askingSalary: Number,
     referredBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
-
+    designation: String,
     // 2. Interview Info
     interview: {
       scheduledBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
@@ -21,6 +22,7 @@ const RecruitmentSchema = new mongoose.Schema(
         default: "scheduled",
         index: true,
       },
+      remarks: String,
     },
 
     // 3. CVs
@@ -34,9 +36,9 @@ const RecruitmentSchema = new mongoose.Schema(
       salaryOffered: Number,
       offerAccepted: { type: Boolean, default: false },
       joiningDate: Date,
-      designation: String,
-      reportingManager: String,
-      pnl: String,
+      reportingManager: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+      offerlLetter: String,
+      pnl: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
       remarks: String,
     },
 
