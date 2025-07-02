@@ -1,0 +1,107 @@
+const extraAllowance = require("../model/hrms/extraAllowance");
+const User = require("../model/user");
+const addExtraAllowance = async (req, res) => {
+  try {
+    const addAllowance = await extraAllowance.create(req.body);
+    return res.status(200).json({
+      success: true,
+      message: "add Allowance successfully",
+      data: addAllowance,
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message,
+      data: null,
+    });
+  }
+};
+const allowanceDetail = async (req, res) => {
+  try {
+    const { allowance_id } = req.query;
+    const allowance = await extraAllowance
+      .findById(allowance_id)
+      .populate({ path: "user", select: "name lastName role department" });
+    if (!allowance) {
+      return res
+        .status(404)
+        .json({ success: false, message: "allowance not found ", data: null });
+    }
+    return res.status(201).json({
+      success: true,
+      message: "allowance detail found here",
+      data: allowance,
+    });
+  } catch (error) {
+    return res
+      .status(500)
+      .json({ success: false, message: error.message, data: null });
+  }
+};
+const fetchAllowance = async (req, res) => {
+  try {
+    const { search, userId, departmentId, page = 1, limit = 10 } = req.query;
+
+    const currentPage = Number(page);
+    const perPage = Number(limit);
+    let query = {};
+
+    if (userId) {
+      query.user = userId;
+    }
+
+    if (departmentId) {
+      const usersInDept = await User.find({ department: departmentId }).select(
+        "_id"
+      );
+      const userIds = usersInDept.map((user) => user._id);
+      query.user = { $in: userIds };
+    }
+
+    let allowanceQuery = extraAllowance.find(query).populate([
+      { path: "user", select: "name lastName role department" },
+      // { path: "group", select: "name" },
+    ]);
+
+    let allData = await allowanceQuery.exec();
+
+    if (search) {
+      const searchRegex = new RegExp(search, "i");
+      allData = allData.filter((a) => searchRegex.test(a.group?.name));
+    }
+
+    const totalItem = allData.length;
+    const totalPages = Math.ceil(totalItem / perPage);
+    const hasNext = currentPage < totalPages;
+    const hasPrev = currentPage > 1;
+
+    const paginatedData = allData.slice(
+      (currentPage - 1) * perPage,
+      currentPage * perPage
+    );
+    return res.status(200).json({
+      success: true,
+      message: "Allowance data here",
+      data: paginatedData,
+      pagination: {
+        currentPage,
+        hasNext,
+        hasPrev,
+        limit: perPage,
+        next: hasNext ? currentPage + 1 : null,
+        prev: hasPrev ? currentPage - 1 : null,
+        pageCounter: currentPage,
+        totalItem,
+        totalPages,
+      },
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message,
+      data: null,
+    });
+  }
+};
+
+module.exports = { addExtraAllowance, allowanceDetail, fetchAllowance };

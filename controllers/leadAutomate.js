@@ -335,7 +335,7 @@ const postWebhook = async (req, res) => {
                     contendSid: twTemp.assignLead,
                     body: {
                       1: `${user.name} ${user.lastName || ""}`,
-                      2: messagePrefix,
+                      2: "New Lead",
                       3: dayjs().toDate().toLocaleString(),
                     },
                   });
@@ -474,7 +474,7 @@ const getTikTokData = async (req, res) => {
             contendSid: twTemp.assignLead,
             body: {
               1: `${user.name} ${user.lastName || ""}`,
-              2: messagePrefix,
+              2: "New Lead",
               3: dayjs().toDate().toLocaleString(),
             },
           });
@@ -508,6 +508,7 @@ const getTikTokData = async (req, res) => {
 const crypto = require("crypto");
 const lead = require("../model/lead");
 const { sendWMessage } = require("../services/twilioClient");
+const { twTemp } = require("../utils/twilioTemplates");
 
 function hashSHA256(value) {
   return crypto.createHash("sha256").update(value).digest("hex");

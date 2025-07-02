@@ -220,9 +220,9 @@ const claimLead = async (req, res) => {
       additional: message,
     });
 
-    let claimCount = lead.claimCount || "-";
-    claimCount++;
+    let claimCount = lead.claimCount || 0;
 
+    claimCount++;
     lead.claimCount = claimCount;
     lead.isPooled = false;
 
