@@ -2,7 +2,7 @@ const mongoose = require("mongoose");
 const extraAllowanceSchema = new mongoose.Schema({
   group: {
     type: mongoose.Schema.Types.ObjectId,
-    ref: "Group",
+    ref: "ExpenseGroup",
     required: true,
   },
   user: {
