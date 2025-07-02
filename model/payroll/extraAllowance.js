@@ -1,8 +1,9 @@
 const mongoose = require("mongoose");
+
 const extraAllowanceSchema = new mongoose.Schema({
   group: {
     type: mongoose.Schema.Types.ObjectId,
-    ref: "ExpenseGroup",
+    ref: "AllowanceGroup",
     required: true,
   },
   user: {
@@ -12,10 +13,12 @@ const extraAllowanceSchema = new mongoose.Schema({
   },
   date: {
     type: Date,
+    required: true,
   },
-  amount: { type: Number },
+  amount: { type: Number, required: true },
   remarks: { type: String },
 });
-const ExtraAllowance = mongoose.model("ExtraAllowance", extraAllowanceSchema);
 
+
+const ExtraAllowance = mongoose.model("ExtraAllowance", extraAllowanceSchema);
 module.exports = ExtraAllowance;

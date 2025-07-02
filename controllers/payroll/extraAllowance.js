@@ -1,5 +1,7 @@
-const extraAllowance = require("../model/hrms/extraAllowance");
-const User = require("../model/user");
+const extraAllowance = require("../../model/payroll/extraAllowance");
+const User = require("../../model/user");
+
+
 const addExtraAllowance = async (req, res) => {
   try {
     const addAllowance = await extraAllowance.create(req.body);
@@ -16,12 +18,15 @@ const addExtraAllowance = async (req, res) => {
     });
   }
 };
+
+
 const allowanceDetail = async (req, res) => {
   try {
-    const { allowance_id } = req.query;
+    const { id } = req.params;
     const allowance = await extraAllowance
-      .findById(allowance_id)
-      .populate({ path: "user", select: "name lastName role department" });
+      .findById(id)
+      .populate({ path: "user", select: "name lastName role department" })
+      .populate({ path: "group", select: "name" });
     if (!allowance) {
       return res
         .status(404)
@@ -38,6 +43,9 @@ const allowanceDetail = async (req, res) => {
       .json({ success: false, message: error.message, data: null });
   }
 };
+
+
+
 const fetchAllowance = async (req, res) => {
   try {
     const { search, userId, departmentId, page = 1, limit = 10 } = req.query;
@@ -60,7 +68,7 @@ const fetchAllowance = async (req, res) => {
 
     let allowanceQuery = extraAllowance.find(query).populate([
       { path: "user", select: "name lastName role department" },
-      // { path: "group", select: "name" },
+      { path: "group", select: "name" },
     ]);
 
     let allData = await allowanceQuery.exec();
@@ -103,5 +111,6 @@ const fetchAllowance = async (req, res) => {
     });
   }
 };
+
 
 module.exports = { addExtraAllowance, allowanceDetail, fetchAllowance };

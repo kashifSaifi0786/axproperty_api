@@ -1,7 +1,7 @@
 const mongoose = require('mongoose');
 const aggregatePaginate = require("mongoose-aggregate-paginate-v2");
 
-const ExpenseGroupSchema = new mongoose.Schema(
+const allowanceGroupSchema = new mongoose.Schema(
   {
     name: {
       type: String,
@@ -22,5 +22,5 @@ const ExpenseGroupSchema = new mongoose.Schema(
   }
 );
 
-departmentSchema.plugin(aggregatePaginate)
-module.exports = mongoose.model('ExpenseGroup', ExpenseGroupSchema);
+allowanceGroupSchema.plugin(aggregatePaginate)
+module.exports = mongoose.model('AllowanceGroup', allowanceGroupSchema);
