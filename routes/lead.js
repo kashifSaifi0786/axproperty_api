@@ -209,6 +209,7 @@ router.get("/", verifyToken, async (req, res) => {
     exclude = "{}",
     teamId = null,
     dateKey = "createdAt",
+    include = "{}",
   } = req.query;
   const page = parseInt(req.query.page) || 1;
   const limit = parseInt(req.query.limit) || 10;
@@ -245,6 +246,25 @@ router.get("/", verifyToken, async (req, res) => {
     commonArr.push(...agent);
   }
   commonArr = commonArr.filter((id) => id);
+
+  let includeMembers = JSON.parse(decodeURIComponent(include));
+  let includeIds = [];
+  if (includeMembers?.srManager && Array.isArray(srManager)) {
+    includeIds.push(...srManager);
+  }
+  if (includeMembers?.manager && Array.isArray(manager)) {
+    includeIds.push(...manager);
+  }
+  if (includeMembers?.assistantManager && Array.isArray(assistantManager)) {
+    includeIds.push(...assistantManager);
+  }
+  if (includeMembers?.teamLead && Array.isArray(teamLead)) {
+    includeIds.push(...teamLead);
+  }
+  if (includeMembers?.agent && Array.isArray(agent)) {
+    includeIds.push(...agent);
+  }
+  includeIds = includeIds.filter((id) => id);
 
   const excludeMembers = JSON.parse(decodeURIComponent(exclude));
   let excludeIds = [];
@@ -368,6 +388,7 @@ router.get("/", verifyToken, async (req, res) => {
 
     commonArr = [...new Set([...commonArr, ...teamMembers])];
     commonArr = commonArr.filter((id) => !excludeIds.includes(id));
+    commonArr = commonArr.filter((id) => includeIds.includes(id));
     // user
     if (req.user.role === "sup_admin" || req.user.role === "sub_admin") {
       if (commonArr.length > 0) {
@@ -378,10 +399,15 @@ router.get("/", verifyToken, async (req, res) => {
             },
           },
         });
-      } else if (commonArr.length === 0 && excludeIds.length > 0) {
+      } else if (
+        commonArr.length === 0 &&
+        excludeIds.length > 0 &&
+        includeIds.length > 0
+      ) {
         pipeline.push({
           $match: {
             assign: {
+              $in: includeIds.map((id) => new mongoose.Types.ObjectId(id)),
               $nin: excludeIds.map((id) => new mongoose.Types.ObjectId(id)),
             },
           },
@@ -404,7 +430,11 @@ router.get("/", verifyToken, async (req, res) => {
             },
           },
         });
-      } else if (commonArr.length === 0 && excludeIds.length > 0) {
+      } else if (
+        commonArr.length === 0 &&
+        excludeIds.length > 0 &&
+        includeIds.length > 0
+      ) {
         const users = await getTeamUsers(req.user);
         pipeline.push({
           $match: {
@@ -412,6 +442,7 @@ router.get("/", verifyToken, async (req, res) => {
               $in: users
                 .map((id) => id?.toString())
                 .filter((id) => !excludeIds.includes(id))
+                .filter((id) => includeIds.includes(id))
                 .map((id) => new mongoose.Types.ObjectId(id)),
             },
           },
@@ -455,7 +486,11 @@ router.get("/", verifyToken, async (req, res) => {
             ],
           },
         });
-      } else if (commonArr.length === 0 && excludeIds.length > 0) {
+      } else if (
+        commonArr.length === 0 &&
+        excludeIds.length > 0 &&
+        includeIds.length > 0
+      ) {
         const users = await getTeamUsers(req.user);
         pipeline.push({
           $match: {
@@ -469,6 +504,7 @@ router.get("/", verifyToken, async (req, res) => {
                       $in: users
                         .map((id) => id?.toString())
                         .filter((id) => !excludeIds.includes(id))
+                        .filter((id) => includeIds.includes(id))
                         .map((id) => new mongoose.Types.ObjectId(id)),
                     },
                   },
@@ -508,13 +544,13 @@ router.get("/", verifyToken, async (req, res) => {
             { clientMobile: regex },
             { whatsapp: regex },
             { status: regex },
-            { comments: regex },
+            // { comments: regex },
             { "assign.name": regex },
             { "assign.lastName": regex },
             { "assign.email": regex },
             { "assign.mobile": regex },
             { "assign.empCode": regex },
-            { "team.name": regex },
+            // { "team.name": regex },
             // Add other fields you want to search in here
           ],
         },
