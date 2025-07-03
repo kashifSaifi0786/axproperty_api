@@ -1,14 +1,19 @@
-const extraAllowance = require("../../model/payroll/extraAllowance");
+const ExtraAllowance = require("../../model/payroll/extraAllowance");
 const User = require("../../model/user");
 
 const addExtraAllowance = async (req, res) => {
   try {
-    const addAllowance = await extraAllowance.create(req.body);
+    const addAllowance = new ExtraAllowance({
+      ...req.body,
+      createdBy: req.user?._id
+    });
+    const result = await addAllowance.save()
     return res.status(200).json({
       success: true,
       message: "add Allowance successfully",
-      data: addAllowance,
+      data: result,
     });
+
   } catch (error) {
     return res.status(500).json({
       success: false,
@@ -21,10 +26,12 @@ const addExtraAllowance = async (req, res) => {
 const allowanceDetail = async (req, res) => {
   try {
     const { id } = req.params;
-    const allowance = await extraAllowance
+    const allowance = await ExtraAllowance
       .findById(id)
       .populate({ path: "user", select: "name lastName role department" })
-      .populate({ path: "group", select: "name" });
+      .populate({ path: "group", select: "name" })
+      .populate({ path: "createdBy", select: "name" });
+
     if (!allowance) {
       return res
         .status(404)
@@ -69,6 +76,7 @@ const fetchAllowance = async (req, res) => {
         populate: { path: "department", select: "name" }, // nested populate for department
       },
       { path: "group", select: "name" },
+      { path: "createdBy", select: "name" },
     ]);
 
     let allData = await allowanceQuery.exec();
