@@ -17,7 +17,11 @@ const extraAllowanceSchema = new mongoose.Schema({
   },
   amount: { type: Number, required: true },
   remarks: { type: String },
-});
+  createdBy: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: "User",
+  }
+}, { timestamps: true });
 
 
 const ExtraAllowance = mongoose.model("ExtraAllowance", extraAllowanceSchema);

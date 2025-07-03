@@ -1,13 +1,15 @@
 const mongoose = require('mongoose');
 const AllowanceGroup = require('../../model/payroll/allowanceGroup');
 const ExtraAllowance = require('../../model/payroll/extraAllowance');
+const { paginationKeys } = require('../../utils/commonMethod');
 
 const createAllowanceGroup = async (req, res) => {
   try {
     const { name, description } = req.body;
     const createdBy = req.user._id;
-    const newGroup = await AllowanceGroup.create({ name, description, createdBy });
-    return res.status(201).json({message: "Allowance group created successfully", data: {...newGroup}});
+    const newGroup = new AllowanceGroup({ name, description, createdBy });
+    const result = await newGroup.save()
+    return res.status(201).json({message: "Allowance group created successfully", data: result});
   } catch (err) {
     return res.status(500).json({ message: 'Failed to create allowance group', details: err.message });
   }
