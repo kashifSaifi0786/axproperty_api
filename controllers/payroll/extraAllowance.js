@@ -5,15 +5,14 @@ const addExtraAllowance = async (req, res) => {
   try {
     const addAllowance = new ExtraAllowance({
       ...req.body,
-      createdBy: req.user?._id
+      createdBy: req.user?._id,
     });
-    const result = await addAllowance.save()
+    const result = await addAllowance.save();
     return res.status(200).json({
       success: true,
       message: "add Allowance successfully",
       data: result,
     });
-
   } catch (error) {
     return res.status(500).json({
       success: false,
@@ -26,8 +25,7 @@ const addExtraAllowance = async (req, res) => {
 const allowanceDetail = async (req, res) => {
   try {
     const { id } = req.params;
-    const allowance = await ExtraAllowance
-      .findById(id)
+    const allowance = await ExtraAllowance.findById(id)
       .populate({ path: "user", select: "name lastName role department" })
       .populate({ path: "group", select: "name" })
       .populate({ path: "createdBy", select: "name" });
@@ -69,14 +67,15 @@ const fetchAllowance = async (req, res) => {
       query.user = { $in: userIds };
     }
 
-    let allowanceQuery = extraAllowance.find(query).populate([
+    let allowanceQuery = ExtraAllowance.find(query).populate([
       {
         path: "user",
         select: "name lastName role department",
-        populate: { path: "department", select: "name" }, // nested populate for department
+        populate: { path: "department", select: "name" },
       },
       { path: "group", select: "name" },
       { path: "createdBy", select: "name" },
+      { path: "teamId", select: "name" },
     ]);
 
     let allData = await allowanceQuery.exec();
@@ -88,7 +87,8 @@ const fetchAllowance = async (req, res) => {
           searchRegex.test(a.group?.name) ||
           searchRegex.test(a.user?.name) ||
           searchRegex.test(a.user?.lastName) ||
-          searchRegex.test(a.user?.department?.name)
+          searchRegex.test(a.user?.department?.name) ||
+          searchRegex.test(a.teamId?.name) // 👉 team name search add kiya
       );
     }
 
