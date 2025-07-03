@@ -145,7 +145,7 @@ const userSchema = new mongoose.Schema(
       enum: ["onboard", "resign", "terminated"],
     },
 
-    department: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+    department: { type: mongoose.Schema.Types.ObjectId, ref: "Department" },
     offDays: offDaysSchema,
     shift: shiftSchema,
     excludedHolidays: [{ type: mongoose.Schema.Types.ObjectId, ref: "Holiday" }],
