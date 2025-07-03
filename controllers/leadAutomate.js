@@ -336,7 +336,10 @@ const postWebhook = async (req, res) => {
                     body: {
                       1: `${user.name} ${user.lastName || ""}`,
                       2: "New Lead",
-                      3: dayjs().toDate().toLocaleString(),
+                      3: dayjs()
+                        .tz(process.env.timezone)
+                        .toDate()
+                        .toLocaleString(),
                     },
                   });
                 } catch (err) {
@@ -475,7 +478,7 @@ const getTikTokData = async (req, res) => {
             body: {
               1: `${user.name} ${user.lastName || ""}`,
               2: "New Lead",
-              3: dayjs().toDate().toLocaleString(),
+              3: dayjs().tz(process.env.timezone).toDate().toLocaleString(),
             },
           });
         } catch (err) {
