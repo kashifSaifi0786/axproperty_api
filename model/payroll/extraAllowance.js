@@ -11,6 +11,16 @@ const extraAllowanceSchema = new mongoose.Schema({
     ref: "User",
     required: true,
   },
+  departmentId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: "Department",
+    required: false,
+  },
+  teamId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: "Team",
+    required: false,
+  },
   date: {
     type: Date,
     required: true,
@@ -18,7 +28,6 @@ const extraAllowanceSchema = new mongoose.Schema({
   amount: { type: Number, required: true },
   remarks: { type: String },
 });
-
 
 const ExtraAllowance = mongoose.model("ExtraAllowance", extraAllowanceSchema);
 module.exports = ExtraAllowance;

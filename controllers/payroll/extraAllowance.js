@@ -1,7 +1,6 @@
 const extraAllowance = require("../../model/payroll/extraAllowance");
 const User = require("../../model/user");
 
-
 const addExtraAllowance = async (req, res) => {
   try {
     const addAllowance = await extraAllowance.create(req.body);
@@ -18,7 +17,6 @@ const addExtraAllowance = async (req, res) => {
     });
   }
 };
-
 
 const allowanceDetail = async (req, res) => {
   try {
@@ -44,8 +42,6 @@ const allowanceDetail = async (req, res) => {
   }
 };
 
-
-
 const fetchAllowance = async (req, res) => {
   try {
     const { search, userId, departmentId, page = 1, limit = 10 } = req.query;
@@ -67,7 +63,11 @@ const fetchAllowance = async (req, res) => {
     }
 
     let allowanceQuery = extraAllowance.find(query).populate([
-      { path: "user", select: "name lastName role department" },
+      {
+        path: "user",
+        select: "name lastName role department",
+        populate: { path: "department", select: "name" }, // nested populate for department
+      },
       { path: "group", select: "name" },
     ]);
 
@@ -75,7 +75,13 @@ const fetchAllowance = async (req, res) => {
 
     if (search) {
       const searchRegex = new RegExp(search, "i");
-      allData = allData.filter((a) => searchRegex.test(a.group?.name));
+      allData = allData.filter(
+        (a) =>
+          searchRegex.test(a.group?.name) ||
+          searchRegex.test(a.user?.name) ||
+          searchRegex.test(a.user?.lastName) ||
+          searchRegex.test(a.user?.department?.name)
+      );
     }
 
     const totalItem = allData.length;
@@ -87,6 +93,7 @@ const fetchAllowance = async (req, res) => {
       (currentPage - 1) * perPage,
       currentPage * perPage
     );
+
     return res.status(200).json({
       success: true,
       message: "Allowance data here",
@@ -111,6 +118,5 @@ const fetchAllowance = async (req, res) => {
     });
   }
 };
-
 
 module.exports = { addExtraAllowance, allowanceDetail, fetchAllowance };

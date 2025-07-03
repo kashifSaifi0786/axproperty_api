@@ -1,34 +1,76 @@
-const {default: mongoose, Schema} = require("mongoose");
+const { default: mongoose, Schema } = require("mongoose");
 const jwt = require("jsonwebtoken");
 const Joi = require("joi");
 const aggregatePaginate = require("mongoose-aggregate-paginate-v2");
 
+const customDaySchema = new Schema(
+  {
+    week: {
+      type: String,
+      enum: ["1st", "2nd", "3rd", "4th", "Last"],
+      required: true,
+    },
+    day: {
+      type: String,
+      enum: [
+        "Sunday",
+        "Monday",
+        "Tuesday",
+        "Wednesday",
+        "Thursday",
+        "Friday",
+        "Saturday",
+      ],
+      required: true,
+    },
+  },
+  { _id: false }
+);
 
+const offDaysSchema = new Schema(
+  {
+    type: { type: String, enum: ["every", "custom"], required: true },
+    days: [
+      {
+        type: String,
+        enum: [
+          "Sunday",
+          "Monday",
+          "Tuesday",
+          "Wednesday",
+          "Thursday",
+          "Friday",
+          "Saturday",
+        ],
+      },
+    ],
+    customDays: [customDaySchema],
+  },
+  { _id: false }
+);
 
-const customDaySchema = new Schema({
-  week: { type: String, enum: ["1st", "2nd", "3rd", "4th", "Last"], required: true },
-  day: { type: String, enum: ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"], required: true },
-}, { _id: false });
+const shiftSchema = new Schema(
+  {
+    type: { type: String, enum: ["normal", "custom"], required: true },
+    detail: { type: mongoose.Schema.Types.ObjectId, ref: "Shift" }, // used when type === "normal"
+    startTime: { type: String }, // HH:mm
+    endTime: { type: String }, // HH:mm
+  },
+  { _id: false }
+);
 
-const offDaysSchema = new Schema({
-  type: { type: String, enum: ["every", "custom"], required: true },
-  days: [{ type: String, enum: ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] }],
-  customDays: [customDaySchema]
-}, { _id: false });
-
-const shiftSchema = new Schema({
-  type: { type: String, enum: ["normal", "custom"], required: true },
-  detail: { type: mongoose.Schema.Types.ObjectId, ref: "Shift" }, // used when type === "normal"
-  startTime: { type: String }, // HH:mm
-  endTime: { type: String }    // HH:mm
-}, { _id: false });
-
-const customHolidaySchema = new Schema({
-  holiday: { type: mongoose.Schema.Types.ObjectId, ref: "Holiday", required: true },
-  changedStartDate: { type: Date, required: true },
-  changedEndDate: { type: Date, required: true }
-}, { _id: false });
-
+const customHolidaySchema = new Schema(
+  {
+    holiday: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Holiday",
+      required: true,
+    },
+    changedStartDate: { type: Date, required: true },
+    changedEndDate: { type: Date, required: true },
+  },
+  { _id: false }
+);
 
 const userSchema = new mongoose.Schema(
   {
@@ -145,10 +187,12 @@ const userSchema = new mongoose.Schema(
       enum: ["onboard", "resign", "terminated"],
     },
 
-    department: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+    department: { type: mongoose.Schema.Types.ObjectId, ref: "Department" },
     offDays: offDaysSchema,
     shift: shiftSchema,
-    excludedHolidays: [{ type: mongoose.Schema.Types.ObjectId, ref: "Holiday" }],
+    excludedHolidays: [
+      { type: mongoose.Schema.Types.ObjectId, ref: "Holiday" },
+    ],
     customHolidays: [customHolidaySchema],
   },
   { timestamps: true }
@@ -179,7 +223,6 @@ function validateUser(user) {
   return schema.validate(user);
 }
 
-
-userSchema.plugin(aggregatePaginate)
+userSchema.plugin(aggregatePaginate);
 module.exports = mongoose.model("User", userSchema);
 module.exports.validate = validateUser;
