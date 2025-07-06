@@ -215,7 +215,7 @@ router.get("/", verifyToken, async (req, res) => {
   const limit = parseInt(req.query.limit) || 10;
   const skipType = req.query.skipType || false;
   const pagination = Boolean(req.query.pagination) || true;
-  const downloadExcel = req.query.downloadExcel || false;
+  const downloadExcel = req.query.downloadExcel || false; 
   // fallback
   if (srManager && !Array.isArray(srManager)) {
     srManager = [srManager];

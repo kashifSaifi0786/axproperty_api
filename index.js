@@ -34,6 +34,7 @@ const shiftRouter = require("./routes/payroll/shift");
 const offDaysRouter = require("./routes/payroll/offDays");
 const holidaysRouter = require("./routes/payroll/holiday");
 const ExtraAllowance = require("./routes/payroll/extraAllowance");
+const salary = require("./routes/payroll/salary");
 
 dotenv.config();
 
@@ -95,6 +96,7 @@ app.use("/api/shifts", shiftRouter);
 app.use("/api/offdays", offDaysRouter);
 app.use("/api/holidays", holidaysRouter);
 app.use("/api/extra-allowances", ExtraAllowance);
+app.use("/api/salary", salary);
 
 
 

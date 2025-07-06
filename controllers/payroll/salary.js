@@ -1,0 +1,703 @@
+const mongoose = require("mongoose");
+const dayjs = require("dayjs");
+const utc = require("dayjs/plugin/utc");
+const timezone = require("dayjs/plugin/timezone");
+const isBetween = require("dayjs/plugin/isBetween");
+dayjs.extend(utc);
+dayjs.extend(timezone);
+dayjs.extend(isBetween);
+dayjs.tz.setDefault("Asia/Dubai");
+
+const User = require("../../model/user");
+const Team = require("../../model/team");
+const Department = require("../../model/payroll/department");
+const Holiday = require("../../model/payroll/holiday");
+const Attendance = require("../../model/hrms/attendance");
+const Leave = require("../../model/hrms/leaves");
+const Salary = require("../../model/payroll/salary");
+const ExtraAllowance = require("../../model/payroll/extraAllowance");
+const { paginationKeys } = require("../../utils/commonMethod");
+
+
+const calculateSalary = async (userId, month, year, returnResp = false) => {
+  const start = dayjs.tz(`${year}-${month}-25`, "Asia/Dubai");
+  const end = start.add(1, 'month').date(25);
+
+  const user = await User.findById(userId)
+    .populate("department")
+    .populate("excludedHolidays")
+    .populate("customHolidays.holiday");
+
+  const department = await Department.findById(user.department._id)
+    .populate("excludedHolidays")
+    .populate("customHolidays.holiday");
+
+  const effectiveShift = user.shift?.type ? user.shift : department.shift;
+  const effectiveOffDays = user.offDays?.type ? user.offDays : department.offDays;
+
+  const excludedHolidayIds = new Set([
+    ...user.excludedHolidays.map(h => h.toString()),
+    ...department.excludedHolidays.map(h => h.toString())
+  ]);
+
+  const customHolidayMap = new Map();
+  department.customHolidays.forEach(h => {
+    if (!excludedHolidayIds.has(h.holiday.toString())) {
+      customHolidayMap.set(h.holiday.toString(), h);
+    }
+  });
+  user.customHolidays.forEach(h => {
+    if (!excludedHolidayIds.has(h.holiday.toString())) {
+      customHolidayMap.set(h.holiday.toString(), h); // override department if exists
+    }
+  });
+
+  const holidays = await Holiday.find({
+    startDate: { $lte: end.toDate() },
+    endDate: { $gte: start.toDate() }
+  });
+
+  let days = [];
+  for (let d = start.clone(); d.isBefore(end); d = d.add(1, 'day')) {
+    days.push({
+      date: d,
+      isOffDay: false,
+      isHoliday: false,
+      isWorkingDay: true,
+      status: null,
+      expectedLogin: null,
+      expectedLogout: null
+    });
+  }
+
+  // Apply offDays
+  if (effectiveOffDays?.type === "every") {
+    days.forEach(day => {
+      if (effectiveOffDays.days.includes(day.date.format("dddd"))) {
+        day.isOffDay = true;
+        day.isWorkingDay = false;
+      }
+    });
+  } else if (effectiveOffDays?.type === "custom") {
+    effectiveOffDays.customDays.forEach(({ week, day }) => {
+      days.forEach((d, idx) => {
+        if (d.date.format("dddd") === day) {
+          const weekOfMonth = Math.ceil(d.date.date() / 7);
+          if ((week === `${weekOfMonth}th`) ||
+            (week === 'Last' && idx >= days.length - 7)) {
+            d.isOffDay = true;
+            d.isWorkingDay = false;
+          }
+        }
+      });
+    });
+  }
+
+  // Apply holidays
+  holidays.forEach(holiday => {
+    if (excludedHolidayIds.has(holiday._id.toString())) return;
+    const custom = customHolidayMap.get(holiday._id.toString());
+    const hStart = dayjs(custom?.changedStartDate || holiday.startDate);
+    const hEnd = dayjs(custom?.changedEndDate || holiday.endDate);
+
+    for (let d = hStart.clone(); d.isSameOrBefore(hEnd); d = d.add(1, 'day')) {
+      const match = days.find(m => m.date.isSame(d, 'day'));
+      if (match) {
+        match.isHoliday = true;
+        match.isWorkingDay = false;
+      }
+    }
+  });
+
+  const attendances = await Attendance.find({ user: userId, punchedIn: { $gte: start.toDate(), $lte: end.toDate() } });
+  const leaves = await Leave.find({ user: userId, startDate: { $lte: end.toDate() }, endDate: { $gte: start.toDate() }, status: "approved" });
+
+  let fullDayLeaves = 0, halfDayLeaves = 0, missingAttendance = 0;
+
+  const shiftStart = dayjs.tz(effectiveShift.startTime, 'HH:mm', 'Asia/Dubai');
+  const shiftEnd = dayjs.tz(effectiveShift.endTime, 'HH:mm', 'Asia/Dubai');
+
+  days.forEach(day => {
+    if (!day.isWorkingDay) return;
+
+    const leave = leaves.find(l => day.date.isBetween(dayjs(l.startDate), dayjs(l.endDate), null, '[]'));
+    const attendance = attendances.find(a => dayjs(a.punchedIn).isSame(day.date, 'day'));
+
+    const expectedIn = day.date.hour(shiftStart.hour()).minute(shiftStart.minute());
+    const expectedOut = day.date.hour(shiftEnd.hour()).minute(shiftEnd.minute());
+
+    let loginHalfDay = false;
+    let logoutHalfDay = false;
+
+    if (!leave && !attendance) {
+      day.status = 'absent';
+      missingAttendance++;
+      return;
+    }
+
+    const isUnpaid = leave?.payType === 'unpaid';
+    if (leave?.leaveType === 'halfDay') {
+      if (!attendance?.punchedIn || dayjs(attendance.punchedIn).isAfter(expectedIn.add(20, 'minute'))) loginHalfDay = true;
+      if (!attendance?.punchedOut || dayjs(attendance.punchedOut).isBefore(expectedOut.subtract(20, "minute"))) logoutHalfDay = true;
+
+      if ((loginHalfDay || logoutHalfDay) && isUnpaid) {
+        day.status = 'halfDay';
+        halfDayLeaves++;
+      } else {
+        day.status = 'present';
+      }
+    } else if (leave?.leaveType === 'fullDay' && isUnpaid) {
+      day.status = 'leave';
+      fullDayLeaves++;
+    } else {
+      if (!attendance?.punchedIn || dayjs(attendance.punchedIn).isAfter(expectedIn.add(20, 'minute'))) loginHalfDay = true;
+      if (!attendance?.punchedOut || dayjs(attendance.punchedOut).isBefore(expectedOut.subtract(20, "minute"))) logoutHalfDay = true;
+
+      if (loginHalfDay || logoutHalfDay) {
+        day.status = 'halfDay';
+        halfDayLeaves++;
+      } else {
+        day.status = 'present';
+      }
+    }
+  });
+
+
+  const baseSalary = Number.isNaN(parseFloat(user.salary)) ? 0 : parseFloat(user.salary);
+  const totalDaysInMonth = end.diff(start, 'day');
+  const salaryPerDay = baseSalary / totalDaysInMonth;
+  const halfDaySalary = salaryPerDay / 2;
+
+  const extraAllowances = await ExtraAllowance.find({
+    user: new mongoose.Types.ObjectId(userId),
+    date: {
+      $gte: start.toDate(),
+      $lte: end.toDate()
+    }
+  }).select("_id amount").lean()
+
+  const allowanceAmount = extraAllowances?.reduce((acc, itm) => Number(itm?.amount) + acc, 0)
+
+  const salaryData = {
+    user: userId,
+    department: user.department._id,
+    status: "unpaid",
+    month,
+    year,
+    deduction: {
+      fullDayleaves: {
+        total: fullDayLeaves,
+        deductionAmount: fullDayLeaves * salaryPerDay
+      },
+      halfDayleaves: {
+        total: halfDayLeaves,
+        deductionAmount: halfDayLeaves * halfDaySalary
+      },
+      missingAttendance: {
+        total: missingAttendance,
+        deductionAmount: missingAttendance * salaryPerDay
+      }
+    },
+    salary: {
+      base: baseSalary,
+      extraAllowances: extraAllowances?.map(itm => itm?._id)
+    }
+  };
+
+  const totalDeduction = salaryData.deduction.fullDayleaves.deductionAmount + salaryData.deduction.halfDayleaves.deductionAmount + salaryData.deduction.missingAttendance.deductionAmount;
+  salaryData.total = (baseSalary - totalDeduction) + allowanceAmount;
+
+
+  if (returnResp) {
+    const savedSalary = await Salary.findOneAndUpdate(
+      {
+        user: new mongoose.Types.ObjectId(userId),
+        month: month,
+        year: year
+      },
+      {
+        $set: salaryData
+      },
+      {
+        new: true,
+        upsert: true
+      }
+    ).populate({ path: "user", select: "_id name role empCode" })
+      .populate({ path: "department", select: "_id name" })
+      .populate({
+        path: "team",
+        select: "_id name",
+        populate: [
+          {
+            path: "srManager",
+            select: "name role"
+          },
+          {
+            path: "manager",
+            select: "name role",
+          },
+          {
+            path: "assistantManager",
+            select: "name role"
+          },
+          {
+            path: "teamLead",
+            select: "name role"
+          },
+          {
+            path: "agents",
+            select: "name role"
+          }
+        ]
+      })
+      .populate({
+        path: "salary.extraAllowances",
+        select: "_id group date amount",
+        populate: {
+          path: "group",
+          select: "name"
+        }
+      }).lean()
+    return savedSalary;
+  } else {
+    Salary.findOneAndUpdate(
+      {
+        user: new mongoose.Types.ObjectId(userId),
+        month: month,
+        year: year
+      },
+      {
+        $set: salaryData
+      },
+      {
+        new: true,
+        upsert: true
+      }
+    )
+  }
+};
+
+
+// recalc
+const reCalculateSalary = async (req, res) => {
+  const id = req.params.id
+  const { month, year } = req.query;
+  const date = new Date();
+  try {
+    const result = await calculateSalary(id, month ?? date.getMonth(), year ?? date.getFullYear(), true);
+    res.status(200).json({
+      message: "Salary recalculated",
+      data: result
+    })
+  } catch (err) {
+    res.status(500).json({
+      message: "Error: " + err.message()
+    })
+  }
+}
+
+
+
+
+// fetch
+const getAllSalaries = async (req, res) => {
+  const startDate = req.query.startDate;
+  const endDate = req.query.endDate;
+  const search = req.query.search || "";
+  const status = req.query.status || "";
+  const page = parseInt(req.query.page) || 1;
+  const limit = parseInt(req.query.limit) || 10;
+
+  const month = parseInt(req.query.month) ?? null;
+  const year = parseInt(req.query.year) ?? null;
+
+  let {
+    srManager,
+    manager,
+    assistantManager,
+    teamLead,
+    agent,
+    exclude = "{}",
+    teamId = null,
+    departmentId = null,
+    dateKey = "createdAt",
+  } = req.query;
+
+  // const downloadExcel = req.query.downloadExcel || false;
+
+
+  // fallback if not array
+  if (srManager && !Array.isArray(srManager)) {
+    srManager = [srManager];
+  }
+  if (manager && !Array.isArray(manager)) {
+    manager = [manager];
+  }
+  if (assistantManager && !Array.isArray(assistantManager)) {
+    assistantManager = [assistantManager];
+  }
+  if (teamLead && !Array.isArray(teamLead)) {
+    teamLead = [teamLead];
+  }
+  if (agent && !Array.isArray(agent)) {
+    agent = [agent];
+  }
+
+
+  try {
+
+    // selected members
+    let commonArr = [];
+    if (srManager && Array.isArray(srManager)) {
+      commonArr.push(...srManager);
+    } else if (manager && Array.isArray(manager)) {
+      commonArr.push(...manager);
+    } else if (assistantManager && Array.isArray(assistantManager)) {
+      commonArr.push(...assistantManager);
+    } else if (teamLead && Array.isArray(teamLead)) {
+      commonArr.push(...teamLead);
+    } else if (agent && Array.isArray(agent)) {
+      commonArr.push(...agent);
+    }
+    commonArr = commonArr.filter((id) => id);
+
+    // exclude members
+    const excludeMembers = JSON.parse(decodeURIComponent(exclude));
+    let excludeIds = [];
+    if (excludeMembers?.srManager && Array.isArray(srManager)) {
+      excludeIds.push(...srManager);
+    }
+    if (excludeMembers?.manager && Array.isArray(manager)) {
+      excludeIds.push(...manager);
+    }
+    if (excludeMembers?.assistantManager && Array.isArray(assistantManager)) {
+      excludeIds.push(...assistantManager);
+    }
+    if (excludeMembers?.teamLead && Array.isArray(teamLead)) {
+      excludeIds.push(...teamLead);
+    }
+    if (excludeMembers?.agent && Array.isArray(agent)) {
+      excludeIds.push(...agent);
+    }
+    excludeIds = excludeIds.filter((id) => id);
+
+
+    // team members
+    let teamMembers = [];
+    if (teamId) {
+      const team = await Team.findById(teamId).lean();
+      if (team) {
+        if (req.user.role === "sup_admin" || req.user.role === "sub_admin") {
+          teamMembers.push(
+            team.srManager,
+            team.manager,
+            team.assistantManager,
+            team.teamLead,
+            ...(team.agents || [])
+          );
+        } else if (req.user.role === "sr_manager") {
+          teamMembers.push(
+            team.manager,
+            team.assistantManager,
+            team.teamLead,
+            ...(team.agents || [])
+          );
+        } else if (req.user.role === "manager") {
+          teamMembers.push(
+            team.assistantManager,
+            team.teamLead,
+            ...(team.agents || [])
+          );
+        } else if (req.user.role === "assistant_manager") {
+          teamMembers.push(team.teamLead, ...(team.agents || []));
+        } else if (req.user.role === "team_lead") {
+          teamMembers.push(...(team.agents || []));
+        }
+        teamMembers = teamMembers.filter((id) => id);
+      }
+    }
+
+
+    let departmentMembers = [];
+    if (departmentId) {
+      const query = {
+        $and: []
+      };
+      if (req.user.role === "sr_manager") {
+        query = {
+          $and: [
+            { role: { $in: ["manager", "assistant_manager", "team_lead"] } }
+          ]
+        }
+      } else if (req.user.role === "manager") {
+        query = {
+          $and: [
+            { role: { $in: ["assistant_manager", "team_lead"] } }
+          ]
+        }
+      } else if (req.user.role === "assistant_manager") {
+        query = {
+          $and: [
+            { role: { $in: ["team_lead"] } }
+          ]
+        }
+      } else if (req.user.role === "team_lead") {
+        query = {
+          $and: [
+            { role: { $in: ["agent"] } }
+          ]
+        }
+      }
+      query.$and.push({ department: new mongoose.Types.ObjectId(departmentId) })
+      departmentMembers = await User.find().select("_id").lean();
+      departmentMembers = departmentMembers?.map(itm => itm?._id)
+    }
+
+    const pipeline = [];
+
+    // start date and end date
+    if (startDate || endDate) {
+      const start = dayjs(startDate).startOf("day").toDate();
+      const end = dayjs(endDate).endOf("day").toDate();
+      const dateFilter = {};
+      if (startDate) dateFilter.$gte = start;
+      if (endDate) dateFilter.$lte = end;
+      pipeline.push({ $match: { [dateKey]: dateFilter } });
+    }
+
+    if (month) {
+      pipeline.push({ $match: { month } });
+    }
+
+    if (year) {
+      pipeline.push({ $match: { year } });
+    }
+
+    //status match
+    if (status) {
+      pipeline.push({ $match: { 'status': status } });
+    }
+
+
+    commonArr = [...new Set([...commonArr, ...teamMembers, ...departmentMembers])];
+    commonArr = commonArr.filter((id) => !excludeIds.includes(id));
+    if (commonArr.length > 0) {
+      pipeline.push({
+        $match: {
+          $or: [
+            {
+              createdBy: {
+                $in: commonArr.map((id) => new mongoose.Types.ObjectId(id)),
+              },
+            },
+            {
+              user: {
+                $in: commonArr.map((id) => new mongoose.Types.ObjectId(id)),
+              },
+            },
+          ]
+        },
+      });
+    } else if (commonArr.length === 0 && excludeIds.length > 0) {
+      pipeline.push({
+        $match: {
+          $or: [
+            {
+              createdBy: {
+                $nin: excludeIds.map((id) => new mongoose.Types.ObjectId(id)),
+              },
+            },
+            {
+              user: {
+                $nin: excludeIds.map((id) => new mongoose.Types.ObjectId(id)),
+              },
+            }
+          ]
+        },
+      });
+    }
+
+
+
+    pipeline.push(
+      {
+        $lookup: {
+          from: "users",
+          localField: "user",
+          foreignField: "_id",
+          as: "user",
+          pipeline: [
+            {
+              $project: {
+                name: 1,
+                lastName: 1,
+                email: 1,
+                empCode: 1,
+              }
+            }
+          ]
+        }
+      },
+      {
+        $unwind: { path: "$user", preserveNullAndEmptyArrays: true }
+      },
+      {
+        $lookup: {
+          from: "departments",
+          localField: "department",
+          foreignField: "_id",
+          as: "department",
+          pipeline: [
+            { $project: { name: 1 } }
+          ]
+        }
+      },
+      {
+        $unwind: { path: "$department", preserveNullAndEmptyArrays: true }
+      },
+      {
+        $lookup: {
+          from: "teams",
+          localField: "team",
+          foreignField: "_id",
+          as: "team",
+          pipeline: [
+            { $project: { name: 1 } }
+          ]
+        }
+      },
+      {
+        $unwind: { path: "$team", preserveNullAndEmptyArrays: true }
+      },
+      {
+        $lookup: {
+          from: "extraallowances",
+          localField: "salary.extraAllowances",
+          foreignField: "_id",
+          as: "extraAllowances",
+          pipeline: [
+            {
+              $lookup: {
+                from: "allowancegroups",
+                localField: "group",
+                foreignField: "_id",
+                as: "group",
+                pipeline: [
+                  { $project: { name: 1 } }
+                ]
+              }
+            },
+            {
+              $unwind: { path: "$group", preserveNullAndEmptyArrays: true }
+            },
+            {
+              $project: {
+                amount: 1,
+                date: 1,
+                remarks: 1,
+                group: 1
+              }
+            }
+          ]
+        }
+      }
+    )
+
+
+    if (search) {
+      const regex = new RegExp(escapeRegExp(String(search)), "i");
+      pipeline.push({
+        $match: {
+          $or: [
+            { 'user.name': regex },
+            { 'department.name': regex },
+            { 'team.name': regex },
+          ],
+        },
+      });
+    }
+
+    const aggregate = Salary.aggregate(pipeline).allowDiskUse(true);
+    const paginatedData = Salary.aggregatePaginate(aggregate, {
+      page,
+      limit,
+      customLabels: paginationKeys(),
+      allowDiskUse: true,
+    })
+    res.status(200).json({
+      message: "Salaries fetched successfully",
+      data: paginatedData
+    });
+  } catch (err) {
+    res.status(500).json({
+      message: "Error" + err.message()
+    })
+  }
+
+}
+
+
+// by user id
+const getSalarybyUserId = async (req, res) => {
+  const id = req.params.id;
+  const { month, year } = req.query;
+  const date = new Date();
+  try {
+    const salary = await Salary.findOne({
+      user: new mongoose.Types.ObjectId(id),
+      month: parseInt(month) ?? date.getMonth(),
+      year: parseInt(year) ?? date.getFullYear()
+    }).populate({ path: "user", select: "_id name role empCode" })
+      .populate({ path: "department", select: "_id name" })
+      .populate({
+        path: "team",
+        select: "_id name",
+        populate: [
+          {
+            path: "srManager",
+            select: "name role"
+          },
+          {
+            path: "manager",
+            select: "name role",
+          },
+          {
+            path: "assistantManager",
+            select: "name role"
+          },
+          {
+            path: "teamLead",
+            select: "name role"
+          },
+          {
+            path: "agents",
+            select: "name role"
+          }
+        ]
+      })
+      .populate({
+        path: "salary.extraAllowances",
+        select: "_id group date amount",
+        populate: {
+          path: "group",
+          select: "name"
+        }
+      }).lean()
+
+    res.status(200).json({
+      message: "Salary fetched",
+      data: salary
+    })
+  } catch (err) {
+    res.status(500).json({
+      message: "Error: " + err.message()
+    })
+  }
+}
+
+
+module.exports = {
+  reCalculateSalary,
+  getSalarybyUserId,
+  getAllSalaries
+};
