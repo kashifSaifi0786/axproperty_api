@@ -28,25 +28,26 @@ const calculateSalary = async (userId, month, year, returnResp = false) => {
     .populate("excludedHolidays")
     .populate("customHolidays.holiday");
 
-  const department = await Department.findById(user.department._id)
+  const department = await Department.findById(user?.department?._id)
     .populate("excludedHolidays")
     .populate("customHolidays.holiday");
 
-  const effectiveShift = user.shift?.type ? user.shift : department.shift;
-  const effectiveOffDays = user.offDays?.type ? user.offDays : department.offDays;
+  const effectiveShift = user?.shift?.type ? user?.shift : department?.shift;
+  const effectiveOffDays = user?.offDays?.type ? user?.offDays : department?.offDays;
 
   const excludedHolidayIds = new Set([
-    ...user.excludedHolidays.map(h => h.toString()),
-    ...department.excludedHolidays.map(h => h.toString())
+    ...(user?.excludedHolidays || []).map(h => h.toString()),
+    ...(department?.excludedHolidays || []).map(h => h.toString())
   ]);
 
   const customHolidayMap = new Map();
-  department.customHolidays.forEach(h => {
+  (department?.customHolidays || []).forEach(h => {
     if (!excludedHolidayIds.has(h.holiday.toString())) {
       customHolidayMap.set(h.holiday.toString(), h);
     }
   });
-  user.customHolidays.forEach(h => {
+
+  (user?.customHolidays || []).forEach(h => {
     if (!excludedHolidayIds.has(h.holiday.toString())) {
       customHolidayMap.set(h.holiday.toString(), h); // override department if exists
     }
@@ -698,6 +699,7 @@ const getSalarybyUserId = async (req, res) => {
 
 module.exports = {
   reCalculateSalary,
+  calculateSalary,
   getSalarybyUserId,
   getAllSalaries
 };
