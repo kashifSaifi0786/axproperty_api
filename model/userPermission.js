@@ -56,7 +56,14 @@ const permissionSchema = new mongoose.Schema(
         add: defaultPermissionField("Add Users", "Add Users"),
         edit: defaultPermissionField("Edit Users", "Edit Users"),
         delete: defaultPermissionField("Delete Users", "Delete Users"),
-        viewUsers: defaultPermissionField("View Users", "View Users"),
+        viewUserDetails: defaultPermissionField(
+          "View User Details",
+          "View User Details"
+        ),
+        viewUserList: defaultPermissionField(
+          "View User List",
+          "View User List"
+        ),
         leadPoolAccess: defaultPermissionField(
           "Lead Pool Access",
           "Grant access to shared lead pool"
@@ -104,7 +111,14 @@ const permissionSchema = new mongoose.Schema(
         add: defaultPermissionField("Add Expense", "Add Expense"),
         edit: defaultPermissionField("Edit Expense", "Edit Expense"),
         delete: defaultPermissionField("Delete Expense", "Delete Expense"),
-        view: defaultPermissionField("View Expenses", "View Expenses"),
+        viewDetails: defaultPermissionField(
+          "View Expense Details",
+          "View Expense Details"
+        ),
+        viewList: defaultPermissionField(
+          "View Expense List",
+          "View Expense List"
+        ),
         addCategory: defaultPermissionField(
           "Add Expense Category",
           "Add Expense Category"
@@ -125,12 +139,19 @@ const permissionSchema = new mongoose.Schema(
       Invoices: {
         raise: defaultPermissionField("Raise Invoices", "Raise Invoices"),
         update: defaultPermissionField("Update Invoices", "Update Invoices"),
-        view: defaultPermissionField("View Invoices", "View Invoices"),
-        delete: defaultPermissionField("Delete Invoices", "Delete Invoices"),
-        exportPrint: defaultPermissionField(
-          "Export/Print Invoices",
-          "Generate and export invoice reports"
+        viewDetails: defaultPermissionField(
+          "View Invoice Details",
+          "View Invoice Details"
         ),
+        viewList: defaultPermissionField(
+          "View Invoice List",
+          "View Invoice List"
+        ),
+        delete: defaultPermissionField("Delete Invoices", "Delete Invoices"),
+        // exportPrint: defaultPermissionField(
+        //   "Export/Print Invoices",
+        //   "Generate and export invoice reports"
+        // ),
       },
       Passback: {
         releaseRecords: defaultPermissionField(
