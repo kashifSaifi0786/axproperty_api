@@ -128,9 +128,9 @@ const permissionSchema = new mongoose.Schema(
           "Delete Expense Category",
           "Delete Expense Category"
         ),
-        exportCategory: defaultPermissionField(
-          "Export Expense Category",
-          "Export Expense Category"
+        viewCategory: defaultPermissionField(
+          "View Category Details",
+          "View Category Details"
         ),
       },
       Invoices: {
