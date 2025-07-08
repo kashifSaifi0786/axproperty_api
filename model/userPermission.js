@@ -145,11 +145,11 @@ const permissionSchema = new mongoose.Schema(
           "Delete Records",
           "Delete Records"
         ),
-        viewRecords: defaultPermissionField(
+        viewRecordDetails: defaultPermissionField(
           "View Record Details",
           "View Record Details"
         ),
-        viewRecords: defaultPermissionField("View Record List", "Listing"),
+        viewRecordList: defaultPermissionField("View Record List", "Listing"),
         exportPrint: defaultPermissionField(
           "Print/Export Passback Reports",
           "Export or print passback details"
