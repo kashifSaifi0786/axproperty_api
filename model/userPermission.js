@@ -137,10 +137,7 @@ const permissionSchema = new mongoose.Schema(
           "Release Records",
           "Manage passback process and records"
         ),
-        updateRecords: defaultPermissionField(
-          "Update Records",
-          "Update Records"
-        ),
+
         deleteRecords: defaultPermissionField(
           "Delete Records",
           "Delete Records"
@@ -150,10 +147,6 @@ const permissionSchema = new mongoose.Schema(
           "View Record Details"
         ),
         viewRecordList: defaultPermissionField("View Record List", "Listing"),
-        exportPrint: defaultPermissionField(
-          "Print/Export Passback Reports",
-          "Export or print passback details"
-        ),
       },
       Bookings: {
         add: defaultPermissionField(
