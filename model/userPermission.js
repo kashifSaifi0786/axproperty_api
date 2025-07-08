@@ -1,6 +1,10 @@
 const mongoose = require("mongoose");
 
-let booleanObj = { type: Boolean, default: false };
+const defaultPermissionField = (label, description) => ({
+  value: { type: Boolean, default: false },
+  label: { type: String, default: label },
+  description: { type: String, default: description },
+});
 
 const permissionSchema = new mongoose.Schema(
   {
@@ -13,274 +17,163 @@ const permissionSchema = new mongoose.Schema(
 
     permissions: {
       HRMS: {
-        attendanceExport: {
-          value: booleanObj,
-          description: { type: String, default: "Export attendance records" },
-        },
-        changeAttendanceStatus: {
-          value: booleanObj,
-          description: {
-            type: String,
-            default: "Update attendance status entries",
-          },
-        },
-        attendanceApproval: {
-          value: booleanObj,
-          description: {
-            type: String,
-            default: "Approve submitted attendance",
-          },
-        },
-        viewAttendance: {
-          value: booleanObj,
-          description: { type: String, default: "Access attendance overview" },
-        },
+        attendanceExport: defaultPermissionField(
+          "Attendance Export",
+          "Export attendance records"
+        ),
+        changeAttendanceStatus: defaultPermissionField(
+          "Change Attendance Status",
+          "Update attendance status entries"
+        ),
+        attendanceApproval: defaultPermissionField(
+          "Attendance Approval",
+          "Approve submitted attendance"
+        ),
+        viewAttendanceDetails: defaultPermissionField(
+          "View Attendance Details",
+          "Access attendance info"
+        ),
       },
       Leaves: {
-        leaveApproval: {
-          value: booleanObj,
-          description: { type: String, default: "Approve leave applications" },
-        },
-        viewLeaves: {
-          value: booleanObj,
-          description: { type: String, default: "View leave records" },
-        },
-        exportLeaves: {
-          value: booleanObj,
-          description: { type: String, default: "Export leave data" },
-        },
-        addAdvanceLeaves: {
-          value: booleanObj,
-          description: {
-            type: String,
-            default: "Add and advance leave quotas",
-          },
-        },
+        leaveApproval: defaultPermissionField(
+          "Leave Approval",
+          "Approve leave applications"
+        ),
+        viewLeaveDetails: defaultPermissionField(
+          "View Leave Details",
+          "View leave record"
+        ),
+        exportLeaves: defaultPermissionField(
+          "Export Leaves",
+          "Export leave data"
+        ),
+        addAdvanceLeaves: defaultPermissionField(
+          "Add/Advance Leaves",
+          "Add and advance leave quotas"
+        ),
       },
       Users: {
-        add: {
-          value: booleanObj,
-          description: { type: String, default: "Add Users" },
-        },
-        edit: {
-          value: booleanObj,
-          description: { type: String, default: "Edit Users" },
-        },
-        delete: {
-          value: booleanObj,
-          description: { type: String, default: "Delete Users" },
-        },
-        viewUsers: {
-          value: booleanObj,
-          description: { type: String, default: "View Users" },
-        },
-        leadPoolAccess: {
-          value: booleanObj,
-          description: {
-            type: String,
-            default: "Grant access to shared lead pool",
-          },
-        },
-        deviceLoginAccess: {
-          value: booleanObj,
-          description: {
-            type: String,
-            default: "Manage device access permissions",
-          },
-        },
-        emailNotifications: {
-          value: booleanObj,
-          description: {
-            type: String,
-            default: "Send user status updates via email",
-          },
-        },
-        approveRejectUsers: {
-          value: booleanObj,
-          description: {
-            type: String,
-            default: "Approve or reject new user profiles",
-          },
-        },
+        add: defaultPermissionField("Add Users", "Add Users"),
+        edit: defaultPermissionField("Edit Users", "Edit Users"),
+        delete: defaultPermissionField("Delete Users", "Delete Users"),
+        viewUsers: defaultPermissionField("View Users", "View Users"),
+        leadPoolAccess: defaultPermissionField(
+          "Lead Pool Access",
+          "Grant access to shared lead pool"
+        ),
+        deviceLoginAccess: defaultPermissionField(
+          "Device Login Access",
+          "Manage device access permissions"
+        ),
+        emailNotifications: defaultPermissionField(
+          "Email Notifications",
+          "Send user status updates via email"
+        ),
+        approveRejectUsers: defaultPermissionField(
+          "Approve/Reject Users",
+          "Approve or reject new user profiles"
+        ),
       },
       Recruitment: {
-        scheduleInterview: {
-          value: booleanObj,
-          description: {
-            type: String,
-            default: "Manage candidate interview timing",
-          },
-        },
-        updateCandidateDetails: {
-          value: booleanObj,
-          description: {
-            type: String,
-            default: "Full lifecycle management of candidate information",
-          },
-        },
-        viewInterviewReports: {
-          value: booleanObj,
-          description: {
-            type: String,
-            default: "Access reports based on interview statuses",
-          },
-        },
+        scheduleInterview: defaultPermissionField(
+          "Schedule/Reschedule Interview",
+          "Manage candidate interview timing"
+        ),
+        updateCandidateDetails: defaultPermissionField(
+          "Add/Update Candidate Details",
+          "Full lifecycle management of candidate information"
+        ),
+        viewInterviewReports: defaultPermissionField(
+          "View Interview Reports",
+          "Access reports based on interview statuses"
+        ),
       },
       Leads: {
-        add: {
-          value: booleanObj,
-          description: { type: String, default: "Add Leads" },
-        },
-        edit: {
-          value: booleanObj,
-          description: { type: String, default: "Edit Leads" },
-        },
-        delete: {
-          value: booleanObj,
-          description: { type: String, default: "Delete Leads" },
-        },
-        viewProjects: {
-          value: booleanObj,
-          description: { type: String, default: "View Projects" },
-        },
-        export: {
-          value: booleanObj,
-          description: { type: String, default: "Export Leads" },
-        },
-        assign: {
-          value: booleanObj,
-          description: { type: String, default: "Assign Leads" },
-        },
-        leadPoolManagement: {
-          value: booleanObj,
-          description: {
-            type: String,
-            default: "Manage lead pool and pool counts",
-          },
-        },
+        add: defaultPermissionField("Add Leads", "Add Leads"),
+        edit: defaultPermissionField("Edit Leads", "Edit Leads"),
+        delete: defaultPermissionField("Delete Leads", "Delete Leads"),
+        viewProjects: defaultPermissionField("View Projects", "View Projects"),
+        export: defaultPermissionField("Export Leads", "Export Leads"),
+        assign: defaultPermissionField("Assign Leads", "Assign Leads"),
+        leadPoolManagement: defaultPermissionField(
+          "Lead Pool Management",
+          "Send to/view from lead pool, change pool counts"
+        ),
       },
       Expenses: {
-        add: {
-          value: booleanObj,
-          description: { type: String, default: "Add Expense" },
-        },
-        edit: {
-          value: booleanObj,
-          description: { type: String, default: "Edit Expense" },
-        },
-        delete: {
-          value: booleanObj,
-          description: { type: String, default: "Delete Expense" },
-        },
-        view: {
-          value: booleanObj,
-          description: { type: String, default: "View Expenses" },
-        },
-        addCategory: {
-          value: booleanObj,
-          description: { type: String, default: "Add Expense Category" },
-        },
-        editCategory: {
-          value: booleanObj,
-          description: { type: String, default: "Edit Expense Category" },
-        },
-        deleteCategory: {
-          value: booleanObj,
-          description: { type: String, default: "Delete Expense Category" },
-        },
-        exportCategory: {
-          value: booleanObj,
-          description: { type: String, default: "Export Expense Category" },
-        },
+        add: defaultPermissionField("Add Expense", "Add Expense"),
+        edit: defaultPermissionField("Edit Expense", "Edit Expense"),
+        delete: defaultPermissionField("Delete Expense", "Delete Expense"),
+        view: defaultPermissionField("View Expenses", "View Expenses"),
+        addCategory: defaultPermissionField(
+          "Add Expense Category",
+          "Add Expense Category"
+        ),
+        editCategory: defaultPermissionField(
+          "Edit Expense Category",
+          "Edit Expense Category"
+        ),
+        deleteCategory: defaultPermissionField(
+          "Delete Expense Category",
+          "Delete Expense Category"
+        ),
+        exportCategory: defaultPermissionField(
+          "Export Expense Category",
+          "Export Expense Category"
+        ),
       },
       Invoices: {
-        raise: {
-          value: booleanObj,
-          description: { type: String, default: "Raise Invoices" },
-        },
-        update: {
-          value: booleanObj,
-          description: { type: String, default: "Update Invoices" },
-        },
-        view: {
-          value: booleanObj,
-          description: { type: String, default: "View Invoices" },
-        },
-        delete: {
-          value: booleanObj,
-          description: { type: String, default: "Delete Invoices" },
-        },
-        exportPrint: {
-          value: booleanObj,
-          description: {
-            type: String,
-            default: "Generate and export invoice reports",
-          },
-        },
+        raise: defaultPermissionField("Raise Invoices", "Raise Invoices"),
+        update: defaultPermissionField("Update Invoices", "Update Invoices"),
+        view: defaultPermissionField("View Invoices", "View Invoices"),
+        delete: defaultPermissionField("Delete Invoices", "Delete Invoices"),
+        exportPrint: defaultPermissionField(
+          "Export/Print Invoices",
+          "Generate and export invoice reports"
+        ),
       },
       Passback: {
-        releaseRecords: {
-          value: booleanObj,
-          description: {
-            type: String,
-            default: "Manage passback process and records",
-          },
-        },
-        updateRecords: {
-          value: booleanObj,
-          description: { type: String, default: "Update Records" },
-        },
-        deleteRecords: {
-          value: booleanObj,
-          description: { type: String, default: "Delete Records" },
-        },
-        viewRecords: {
-          value: booleanObj,
-          description: { type: String, default: "View Records" },
-        },
-        exportPrint: {
-          value: booleanObj,
-          description: {
-            type: String,
-            default: "Export or print passback details",
-          },
-        },
+        releaseRecords: defaultPermissionField(
+          "Release Records",
+          "Manage passback process and records"
+        ),
+        updateRecords: defaultPermissionField(
+          "Update Records",
+          "Update Records"
+        ),
+        deleteRecords: defaultPermissionField(
+          "Delete Records",
+          "Delete Records"
+        ),
+        viewRecords: defaultPermissionField("View Records", "View Records"),
+        exportPrint: defaultPermissionField(
+          "Print/Export Passback Reports",
+          "Export or print passback details"
+        ),
       },
       Bookings: {
-        add: {
-          value: booleanObj,
-          description: { type: String, default: "Add Bookings" },
-        },
-        view: {
-          value: booleanObj,
-          description: { type: String, default: "View Bookings" },
-        },
-        update: {
-          value: booleanObj,
-          description: { type: String, default: "Update Bookings" },
-        },
-        delete: {
-          value: booleanObj,
-          description: { type: String, default: "Delete Bookings" },
-        },
-        approveReject: {
-          value: booleanObj,
-          description: { type: String, default: "Control over booking status" },
-        },
-        changePaymentStatus: {
-          value: booleanObj,
-          description: {
-            type: String,
-            default: "Update payment progress for bookings",
-          },
-        },
-        export: {
-          value: booleanObj,
-          description: {
-            type: String,
-            default: "Export booking information for reports",
-          },
-        },
+        add: defaultPermissionField(
+          "Add Bookings",
+          "Complete booking lifecycle management"
+        ),
+        viewDetails: defaultPermissionField(
+          "View Booking Details",
+          "View Booking Info"
+        ),
+        update: defaultPermissionField("Update Bookings", "Update Bookings"),
+        delete: defaultPermissionField("Delete Bookings", "Delete Bookings"),
+        approveReject: defaultPermissionField(
+          "Approve/Reject Bookings",
+          "Control over booking status"
+        ),
+        changePaymentStatus: defaultPermissionField(
+          "Change Payment Status",
+          "Update payment progress for bookings"
+        ),
+        export: defaultPermissionField(
+          "Export Bookings",
+          "Export booking information for reports"
+        ),
       },
     },
   },

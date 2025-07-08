@@ -8,7 +8,7 @@ const { isSupAdmin, verifyToken } = require("../middleware/access");
 const router = require("express").Router();
 
 router.post("/", isSupAdmin, createPermissionSet);
-router.get("/", verifyToken, getPermission);
+router.get("/getPermissionById/:id", verifyToken, getPermission);
 router.post("/updatePermission", isSupAdmin, updatePermissionSet);
 
 module.exports = router;
