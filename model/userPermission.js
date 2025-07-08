@@ -86,10 +86,7 @@ const permissionSchema = new mongoose.Schema(
           "Schedule/Reschedule Interview",
           "Manage candidate interview timing"
         ),
-        updateCandidateDetails: defaultPermissionField(
-          "Add/Update Candidate Details",
-          "Full lifecycle management of candidate information"
-        ),
+        delete: defaultPermissionField("Delete Record", "Delete record"),
         viewInterviewReports: defaultPermissionField(
           "View Interview Reports",
           "Access reports based on interview statuses"
