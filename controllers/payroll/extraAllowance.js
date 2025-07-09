@@ -127,4 +127,66 @@ const fetchAllowance = async (req, res) => {
   }
 };
 
-module.exports = { addExtraAllowance, allowanceDetail, fetchAllowance };
+const updateExtraAllowance = async (req, res) => {
+  try {
+    const { id } = req.query;
+    const updateFields = req.body;
+    const checkId = await ExtraAllowance.findOne({ _id: id });
+    if (!checkId) {
+      return res.status(404).json({
+        success: false,
+        message: "allowance is not found ",
+        data: null,
+      });
+    }
+    const updatedAllowance = await ExtraAllowance.findByIdAndUpdate(
+      id,
+      updateFields,
+      {
+        new: true,
+      }
+    );
+    res.status(200).json({
+      success: true,
+      message: "Extra allowance updated successfully",
+      data: updatedAllowance,
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: error.message,
+    });
+  }
+};
+
+const deleteExtraAllowance = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const deleted = await ExtraAllowance.findByIdAndDelete({ _id: id });
+    if (!deleted) {
+      return res.status(404).json({
+        success: false,
+        message: "Extra allowance not found",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Extra allowance deleted successfully",
+    });
+  } catch (error) {
+    console.log("error", error);
+    return res.status(500).json({
+      success: false,
+      message: error.message,
+    });
+  }
+};
+
+module.exports = {
+  addExtraAllowance,
+  allowanceDetail,
+  fetchAllowance,
+  updateExtraAllowance,
+  deleteExtraAllowance,
+};
