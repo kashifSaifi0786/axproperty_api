@@ -25,7 +25,7 @@ router.delete("/groups/:id", verifyToken, deleteAllowanceGroup);
 router.post("/add", verifyToken, addExtraAllowance);
 router.get("/:id", verifyToken, allowanceDetail);
 router.get("/", verifyToken, fetchAllowance);
-router.put("/", verifyToken, updateExtraAllowance);
+router.put("/:id", verifyToken, updateExtraAllowance);
 router.delete("/:id", verifyToken, deleteExtraAllowance);
 
 module.exports = router;

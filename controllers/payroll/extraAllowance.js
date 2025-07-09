@@ -129,7 +129,7 @@ const fetchAllowance = async (req, res) => {
 
 const updateExtraAllowance = async (req, res) => {
   try {
-    const { id } = req.query;
+    const { id } = req.params;
     const updateFields = req.body;
     const checkId = await ExtraAllowance.findOne({ _id: id });
     if (!checkId) {
