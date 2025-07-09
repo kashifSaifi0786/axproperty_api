@@ -1,11 +1,16 @@
 const mongoose = require("mongoose");
 const dayjs = require("dayjs");
+const exceljs = require("exceljs");
+
+
 const utc = require("dayjs/plugin/utc");
 const timezone = require("dayjs/plugin/timezone");
 const isBetween = require("dayjs/plugin/isBetween");
+const isSameOrBefore = require("dayjs/plugin/isSameOrBefore");
 dayjs.extend(utc);
 dayjs.extend(timezone);
 dayjs.extend(isBetween);
+dayjs.extend(isSameOrBefore);
 dayjs.tz.setDefault("Asia/Dubai");
 
 const User = require("../../model/user");
@@ -18,6 +23,21 @@ const Salary = require("../../model/payroll/salary");
 const ExtraAllowance = require("../../model/payroll/extraAllowance");
 const { paginationKeys } = require("../../utils/commonMethod");
 
+
+const monthIndices = {
+  0: "Jan",
+  1: "Feb",
+  2: "Mar",
+  3: "Apr",
+  4: "May",
+  5: "Jun",
+  6: "Jul",
+  7: "Aug",
+  8: "Sep",
+  9: "Oct",
+  10: "Nov",
+  11: "Dec",
+}
 
 const calculateSalary = async (userId, month, year, returnResp = false) => {
   const start = dayjs.tz(`${year}-${month}-25`, "Asia/Dubai");
@@ -115,6 +135,13 @@ const calculateSalary = async (userId, month, year, returnResp = false) => {
 
   let fullDayLeaves = 0, halfDayLeaves = 0, missingAttendance = 0;
 
+
+  if (!effectiveShift || !Object.prototype.hasOwnProperty.call(effectiveShift, "startTime") || !Object.prototype.hasOwnProperty.call(effectiveShift, "endTime")) {
+    const msg = `Shift time unavailable, neither in it's department nor in the user`;
+    console.log(msg)
+    return `Shift time unavailable, neither in it's department nor in the user`;
+  }
+
   const shiftStart = dayjs.tz(effectiveShift.startTime, 'HH:mm', 'Asia/Dubai');
   const shiftEnd = dayjs.tz(effectiveShift.endTime, 'HH:mm', 'Asia/Dubai');
 
@@ -208,7 +235,6 @@ const calculateSalary = async (userId, month, year, returnResp = false) => {
   const totalDeduction = salaryData.deduction.fullDayleaves.deductionAmount + salaryData.deduction.halfDayleaves.deductionAmount + salaryData.deduction.missingAttendance.deductionAmount;
   salaryData.total = (baseSalary - totalDeduction) + allowanceAmount;
 
-
   if (returnResp) {
     const savedSalary = await Salary.findOneAndUpdate(
       {
@@ -286,6 +312,20 @@ const reCalculateSalary = async (req, res) => {
   const date = new Date();
   try {
     const result = await calculateSalary(id, month ?? date.getMonth(), year ?? date.getFullYear(), true);
+    if (!result) {
+      res.status(500).json({
+        message: "Unable to calculate salary.",
+      })
+      return;
+    }
+
+    if (typeof result === "string") {
+      res.status(500).json({
+        message: result,
+      })
+      return;
+    }
+
     res.status(200).json({
       message: "Salary recalculated",
       data: result
@@ -298,6 +338,74 @@ const reCalculateSalary = async (req, res) => {
 }
 
 
+// download excel
+const downloadSalaries = async (pipeline, res) => {
+  try {
+    const excelbook = new exceljs.Workbook()
+    const worksheet = excelbook.addWorksheet("Salaries")
+    worksheet.columns = [
+      { header: "User Name", key: "userName", width: 30 },
+      { header: "Role", key: "userRole", width: 30 },
+      { header: "empCode", key: "userEmpCode", width: 30 },
+      { header: "Department", key: "departmentName", width: 30 },
+      { header: "Team", key: "teamName", width: 30 },
+
+      { header: "Month", key: "month", width: 30 },
+      { header: "Year", key: "year", width: 25 },
+      { header: "Status", key: "status", width: 25 },
+      { header: "Base Salary", key: "salaryBase", width: 25 },
+      { header: "Extra Allowances Total", key: "salaryExtraAllowancesTotal", width: 35 },
+      { header: "Total", key: "total", width: 25 },
+      { header: "Full day leaves", key: "deductionFullDayleavesTotal", width: 35 },
+      { header: "Full day leave deduction", key: "deductionFullDayleavesDeductionAmount", width: 35 },
+
+      { header: "Half day leaves", key: "deductionHalfDayleavesTotal", width: 35 },
+      { header: "Half day leave deduction", key: "deductionHalfDayleavesDeductionAmount", width: 35 },
+
+      { header: "Missing attendances", key: "deductionMissingAttendance", width: 35 },
+      { header: "Missing attendance deduction", key: "deductionMissingAttendanceDeductionAmount", width: 35 },
+    ];
+
+    const cursor = Lead.aggregate(pipeline).cursor({
+      batchSize: 1000,
+    });
+    await cursor.eachAsync(doc => {
+      if (!doc) return;
+      worksheet.addRow({
+        userName: doc?.user.name,
+        userRole: doc?.user.role,
+        userEmpCode: doc?.user.empCode ?? "",
+        departmentName: doc?.department?.name ?? "",
+        teamName: doc?.team.name ?? "",
+        month: monthIndices?.[doc?.month],
+        year: doc?.year,
+        status: doc.status,
+        total: doc?.total,
+        salaryBase: doc?.salary.base,
+        deductionFullDayleavesTotal: doc?.deduction?.fullDayleaves?.total ?? 0,
+        deductionFullDayleavesDeductionAmount: doc?.deduction?.fullDayleaves?.deductionAmount ?? 0,
+        deductionHalfDayleavesTotal: doc?.deduction?.halfDayleaves?.total ?? 0,
+        deductionHalfDayleavesDeductionAmount: doc?.deduction?.halfDayleaves?.deductionAmount,
+        deductionMissingAttendance: doc?.deduction.missingAttendance.total ?? 0,
+        deductionMissingAttendanceDeductionAmount: doc?.deduction.missingAttendance.deductionAmount ?? 0,
+        salaryExtraAllowancesTotal: (doc?.salary.extraAllowances ?? []).reduce((acc, itm) => acc + itm?.amount, 0)
+      })
+    })
+
+    res.setHeader(
+      "Content-Type",
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    );
+    res.setHeader("Content-Disposition", "attachment; filename=salaries.xlsx");
+    workbook.xlsx.write(res).then(() => {
+      res.end();
+    });
+    return;
+  } catch (err) {
+    res.status(500).json({ message: "Error: " + err.message() })
+  }
+
+}
 
 
 // fetch
@@ -324,7 +432,7 @@ const getAllSalaries = async (req, res) => {
     dateKey = "createdAt",
   } = req.query;
 
-  // const downloadExcel = req.query.downloadExcel || false;
+  const downloadExcel = req.query.downloadExcel || false;
 
 
   // fallback if not array
@@ -616,6 +724,12 @@ const getAllSalaries = async (req, res) => {
           ],
         },
       });
+    }
+
+
+    if (downloadExcel) {
+      downloadSalaries(pipeline, res)
+      return;
     }
 
     const aggregate = Salary.aggregate(pipeline).allowDiskUse(true);

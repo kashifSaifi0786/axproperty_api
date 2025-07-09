@@ -55,6 +55,8 @@ const addDepartment = async (req, res) => {
     }
 };
 
+
+
 const updateDepartment = async (req, res) => {
     try {
         const result = await Department.findByIdAndUpdate(req.params.id, req.body, {

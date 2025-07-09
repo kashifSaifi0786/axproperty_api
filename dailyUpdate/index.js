@@ -721,8 +721,8 @@ const calculateSalaryCorn = async () => {
   }
 }
 
-// "0 1 27 * *"
-cron.schedule("*/1 * * * *", calculateSalaryCorn, {
+// "*/1 * * * *"
+cron.schedule("0 1 27 * *", calculateSalaryCorn, {
   timezone,
 });
 
