@@ -1,4 +1,6 @@
 const jwt = require("jsonwebtoken");
+const { userRoles } = require("../utils/menuItems");
+const UserPermission = require("../model/userPermission");
 
 const verifyToken = (req, res, next) => {
   const authHeader = req.headers.token;
@@ -58,6 +60,34 @@ const isSrManager = (req, res, next) => {
     }
   });
 };
+const permissionAccess = (module, task) => {
+  return async (req, res, next) => {
+    try {
+      if (req.user.role === userRoles.sup_admin) {
+        return next();
+      }
+
+      const userPermission = await UserPermission.findOne({
+        userId: req.user._id,
+      });
+
+      if (!userPermission) {
+        return res.status(403).json("Permissions not found for user.");
+      }
+
+      const { permissions } = userPermission;
+
+      if (permissions[module]?.[task]?.value === true) {
+        return next();
+      }
+
+      return res.status(403).json("You don't have permission.");
+    } catch (err) {
+      console.error("Permission middleware error:", err);
+      return res.status(500).json("Internal server error");
+    }
+  };
+};
 
 module.exports = {
   verifyToken,
@@ -65,5 +95,5 @@ module.exports = {
   isSupAndSubAdmin,
   isSrManager,
   isAdminAndSrManager,
-  // isAdminAndSrManager,
+  permissionAccess,
 };

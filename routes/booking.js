@@ -11,6 +11,7 @@ const {
   isAdminAndSrManager,
   isSupAdmin,
   isSupAndSubAdmin,
+  permissionAccess,
 } = require("../middleware/access");
 const cloudinary = require("cloudinary").v2;
 const mailService = require("../mailService");
@@ -65,245 +66,241 @@ const {
   initialCalcTeamIncentives,
 } = require("../controllers/TeamIncentive/teamIncentive");
 
-// let confirmBusinessArr = [
-//   "204complete_spa_pending",
-//   "awaiting_token_payment",
-//   "buyer_confirmation",
-//   "executed",
-//   "spa_signed",
-// ];
 let cancellationStatus = ["deal_cancelled", "rejected", "reject_timeout"];
 
-router.post("/V2", verifyToken, async (req, res) => {
-  const {
-    developer,
-    relationshipManager,
-    meeting,
-    projectName,
-    clientName,
-    clientMobile,
-    clientEmail,
-    ownership,
-    ownerShipDetails = [],
-    unit,
-    areaSQFT,
-    total,
-    propertyDetails,
-    paymentPlan,
-    paymentMode,
-    token,
-    bookingAmount,
-    clientLoyalty,
-    clientLoyaltyPerc,
-    brokerReferral,
-    brokerReferralPerc,
-    commission,
-    commissionPerc,
-    netCommission,
-    date,
-    inputStatus,
-    paymentStatus,
-    remarks,
-    passportNumber,
-    dateOfBirth,
-    typeOfProperty,
-    address,
-    agents = [],
+router.post(
+  "/V2",
+  [verifyToken, permissionAccess("Bookings", "add")],
+  async (req, res) => {
+    const {
+      developer,
+      relationshipManager,
+      meeting,
+      projectName,
+      clientName,
+      clientMobile,
+      clientEmail,
+      ownership,
+      ownerShipDetails = [],
+      unit,
+      areaSQFT,
+      total,
+      propertyDetails,
+      paymentPlan,
+      paymentMode,
+      token,
+      bookingAmount,
+      clientLoyalty,
+      clientLoyaltyPerc,
+      brokerReferral,
+      brokerReferralPerc,
+      commission,
+      commissionPerc,
+      netCommission,
+      date,
+      inputStatus,
+      paymentStatus,
+      remarks,
+      passportNumber,
+      dateOfBirth,
+      typeOfProperty,
+      address,
+      agents = [],
 
-    paymentProofArr = [],
-    otherDocs = [],
-    paymentProof = "",
-    paymentProof2 = "",
-    passport = "",
-    passport2 = "",
-    emiratesID = "",
-    emiratesID2 = "",
-    visa = "",
-    visa2 = "",
-    bookingForm = "",
-  } = req.body;
+      paymentProofArr = [],
+      otherDocs = [],
+      paymentProof = "",
+      paymentProof2 = "",
+      passport = "",
+      passport2 = "",
+      emiratesID = "",
+      emiratesID2 = "",
+      visa = "",
+      visa2 = "",
+      bookingForm = "",
+    } = req.body;
 
-  const booking = new Booking({
-    developer,
-    relationshipManager,
-    meeting,
-    projectName,
-    clientName,
-    clientMobile,
-    clientEmail,
-    ownership,
-    unit,
-    areaSQFT,
-    total,
-    propertyDetails,
-    paymentPlan,
-    paymentMode,
-    token,
-    bookingAmount,
-    clientLoyalty,
-    clientLoyaltyPerc,
-    brokerReferral,
-    brokerReferralPerc,
-    commission,
-    commissionPerc,
-    netCommission,
-    date,
-    inputStatus,
-    paymentStatus,
-    remarks,
-    passportNumber,
-    dateOfBirth,
-    typeOfProperty,
-    address,
-    agents,
-    ownerShipDetails,
+    const booking = new Booking({
+      developer,
+      relationshipManager,
+      meeting,
+      projectName,
+      clientName,
+      clientMobile,
+      clientEmail,
+      ownership,
+      unit,
+      areaSQFT,
+      total,
+      propertyDetails,
+      paymentPlan,
+      paymentMode,
+      token,
+      bookingAmount,
+      clientLoyalty,
+      clientLoyaltyPerc,
+      brokerReferral,
+      brokerReferralPerc,
+      commission,
+      commissionPerc,
+      netCommission,
+      date,
+      inputStatus,
+      paymentStatus,
+      remarks,
+      passportNumber,
+      dateOfBirth,
+      typeOfProperty,
+      address,
+      agents,
+      ownerShipDetails,
 
-    // file URLs
-    paymentProofArr,
-    otherDocs,
-    paymentProof,
-    paymentProof2,
-    passport,
-    passport2,
-    emiratesID,
-    emiratesID2,
-    visa,
-    visa2,
-    bookingForm,
-  });
-
-  const connection = socket.connection();
-  //users for notifications
-  const notifyUsers = [];
-  const expo = new Expo();
-  const messages = [];
-
-  try {
-    // const booking = new Booking(parsedData);
-    booking.createdBy = req.user._id;
-    const meeting = await Meeting.findOne({ _id: booking.meeting }).populate(
-      "lead"
-    );
-
-    if (!meeting) {
-      return res.status(404).json("Meeting not found");
-    }
-    if (!meeting.lead) {
-      return res.status(404).json("Lead not found");
-    }
-
-    let lead = meeting.lead;
-    booking.lead = meeting.lead;
-    booking.clientName = clientName;
-    booking.clientEmail = clientEmail;
-    booking.clientMobile = clientMobile;
-    booking.ownership = ownership;
-    booking.type = lead.type;
-    booking.whatsapp = lead.whatsapp;
-    booking.createdByName = req.user.name;
-
-    // save current team
-    let assigendUser = req.user._id;
-    let teamForSnapShot = undefined;
-    const leadInfo = await Lead.findById(lead);
-    if (leadInfo && leadInfo.assign) {
-      assigendUser = leadInfo.assign;
-      teamForSnapShot = await Team.findOne({
-        $or: [
-          { srManager: assigendUser },
-          { manager: assigendUser },
-          { assistantManager: assigendUser },
-          { teamLead: assigendUser },
-          { agents: { $in: [assigendUser] } },
-        ],
-      });
-    } else {
-      teamForSnapShot = await Team.findOne({
-        $or: [
-          { srManager: assigendUser },
-          { manager: assigendUser },
-          { assistantManager: assigendUser },
-          { teamLead: assigendUser },
-          { agents: { $in: [assigendUser] } },
-        ],
-      });
-    }
-
-    if (teamForSnapShot) {
-      booking.teamSnapshot = {
-        teamId: teamForSnapShot._id,
-        srManager: teamForSnapShot.srManager,
-        manager: teamForSnapShot.manager,
-        assistantManager: teamForSnapShot.assistantManager,
-        teamLead: teamForSnapShot.teamLead,
-        agents: teamForSnapShot.agents,
-      };
-    }
-
-    let agentIds = booking.agents.map((agent) => agent._id);
-    //populating agents, adding name, role and more
-    booking.agents = await populateAgentInfo(booking.agents, agentIds);
-
-    let lineManagerIds = [];
-
-    await Promise.all(
-      booking.agents?.map(async (ag) => {
-        const team = await Team.findOne({
-          $or: [
-            { srManager: ag._id },
-            { manager: ag._id },
-            { assistantManager: ag._id },
-            { teamLead: ag._id },
-            {
-              agents: {
-                $in: [ag._id],
-              },
-            },
-          ],
-        });
-
-        if (ag.role === userRoles.agent) {
-          lineManagerIds.push(
-            ...[team.teamLead, team.assistantManager, team.manager]
-          );
-        } else if (ag.role === userRoles.team_lead) {
-          lineManagerIds.push(...[team.assistantManager, team.manager]);
-        } else if (ag.role === userRoles.assistant_manager) {
-          lineManagerIds.push(team.manager);
-        }
-      })
-    );
-
-    const users = await User.find({
-      $or: [
-        {
-          _id: {
-            $in: lineManagerIds,
-          },
-        },
-        {
-          _id: {
-            $in: agentIds,
-          },
-        },
-      ],
+      // file URLs
+      paymentProofArr,
+      otherDocs,
+      paymentProof,
+      paymentProof2,
+      passport,
+      passport2,
+      emiratesID,
+      emiratesID2,
+      visa,
+      visa2,
+      bookingForm,
     });
 
-    await booking.save();
+    const connection = socket.connection();
+    //users for notifications
+    const notifyUsers = [];
+    const expo = new Expo();
+    const messages = [];
 
-    let emails = [];
-
-    //static emails add by clients requiest
-    if (process.env.NODE_ENV === "production") {
-      emails.push(
-        "syed.umair@axproperty.com",
-        "hr@axproperty.com",
-        "suraj@axproperty.com",
-        "nadeem@axproperty.com"
+    try {
+      // const booking = new Booking(parsedData);
+      booking.createdBy = req.user._id;
+      const meeting = await Meeting.findOne({ _id: booking.meeting }).populate(
+        "lead"
       );
-    }
 
-    let message = `
+      if (!meeting) {
+        return res.status(404).json("Meeting not found");
+      }
+      if (!meeting.lead) {
+        return res.status(404).json("Lead not found");
+      }
+
+      let lead = meeting.lead;
+      booking.lead = meeting.lead;
+      booking.clientName = clientName;
+      booking.clientEmail = clientEmail;
+      booking.clientMobile = clientMobile;
+      booking.ownership = ownership;
+      booking.type = lead.type;
+      booking.whatsapp = lead.whatsapp;
+      booking.createdByName = req.user.name;
+
+      // save current team
+      let assigendUser = req.user._id;
+      let teamForSnapShot = undefined;
+      const leadInfo = await Lead.findById(lead);
+      if (leadInfo && leadInfo.assign) {
+        assigendUser = leadInfo.assign;
+        teamForSnapShot = await Team.findOne({
+          $or: [
+            { srManager: assigendUser },
+            { manager: assigendUser },
+            { assistantManager: assigendUser },
+            { teamLead: assigendUser },
+            { agents: { $in: [assigendUser] } },
+          ],
+        });
+      } else {
+        teamForSnapShot = await Team.findOne({
+          $or: [
+            { srManager: assigendUser },
+            { manager: assigendUser },
+            { assistantManager: assigendUser },
+            { teamLead: assigendUser },
+            { agents: { $in: [assigendUser] } },
+          ],
+        });
+      }
+
+      if (teamForSnapShot) {
+        booking.teamSnapshot = {
+          teamId: teamForSnapShot._id,
+          srManager: teamForSnapShot.srManager,
+          manager: teamForSnapShot.manager,
+          assistantManager: teamForSnapShot.assistantManager,
+          teamLead: teamForSnapShot.teamLead,
+          agents: teamForSnapShot.agents,
+        };
+      }
+
+      let agentIds = booking.agents.map((agent) => agent._id);
+      //populating agents, adding name, role and more
+      booking.agents = await populateAgentInfo(booking.agents, agentIds);
+
+      let lineManagerIds = [];
+
+      await Promise.all(
+        booking.agents?.map(async (ag) => {
+          const team = await Team.findOne({
+            $or: [
+              { srManager: ag._id },
+              { manager: ag._id },
+              { assistantManager: ag._id },
+              { teamLead: ag._id },
+              {
+                agents: {
+                  $in: [ag._id],
+                },
+              },
+            ],
+          });
+
+          if (ag.role === userRoles.agent) {
+            lineManagerIds.push(
+              ...[team.teamLead, team.assistantManager, team.manager]
+            );
+          } else if (ag.role === userRoles.team_lead) {
+            lineManagerIds.push(...[team.assistantManager, team.manager]);
+          } else if (ag.role === userRoles.assistant_manager) {
+            lineManagerIds.push(team.manager);
+          }
+        })
+      );
+
+      const users = await User.find({
+        $or: [
+          {
+            _id: {
+              $in: lineManagerIds,
+            },
+          },
+          {
+            _id: {
+              $in: agentIds,
+            },
+          },
+        ],
+      });
+
+      await booking.save();
+
+      let emails = [];
+
+      //static emails add by clients requiest
+      if (process.env.NODE_ENV === "production") {
+        emails.push(
+          "syed.umair@axproperty.com",
+          "hr@axproperty.com",
+          "suraj@axproperty.com",
+          "nadeem@axproperty.com"
+        );
+      }
+
+      let message = `
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -382,14 +379,14 @@ router.post("/V2", verifyToken, async (req, res) => {
     <table>
         <tr><td colspan="2" class="section-title">Commission Information</td></tr>
         <tr><td class="bold">Client Loyalty</td><td>${booking.clientLoyalty} (${
-      booking.clientLoyaltyPerc
-    }%)</td></tr>
+        booking.clientLoyaltyPerc
+      }%)</td></tr>
         <tr><td class="bold">Broker Referral</td><td>${
           booking.brokerReferral
         } (${booking.brokerReferralPerc}%)</td></tr>
         <tr><td class="bold">Gross Revenue</td><td>${booking.commission} (${
-      booking.commissionPerc
-    }%)</td></tr>
+        booking.commissionPerc
+      }%)</td></tr>
         <tr><td class="bold">Net Revenue</td><td>${
           booking.netCommission
         }</td></tr>
@@ -399,56 +396,57 @@ router.post("/V2", verifyToken, async (req, res) => {
 </html>
 `;
 
-    emails.push("mohdkashif1008@gmail.com");
-    users.forEach(async (user) => {
-      emails.push(user.email);
-      notifyUsers.push(user._id);
+      emails.push("mohdkashif1008@gmail.com");
+      users.forEach(async (user) => {
+        emails.push(user.email);
+        notifyUsers.push(user._id);
 
-      if (user.deviceId) {
-        if (Expo.isExpoPushToken(user.deviceId)) {
-          messages.push({
-            to: user.deviceId,
-            title: "New Booking",
-            body: message,
-          });
+        if (user.deviceId) {
+          if (Expo.isExpoPushToken(user.deviceId)) {
+            messages.push({
+              to: user.deviceId,
+              title: "New Booking",
+              body: message,
+            });
+          }
         }
+
+        user.notifications.unshift({
+          message: "New Booking",
+          type: "Booking",
+          dataId: booking._id.toString(),
+        });
+        await user.save();
+      });
+
+      const mailOptions = {
+        from: process.env.SMTP_EMAIL, // Sender's email address
+        to: `${emails.join(", ")}`, // Recipient's email address
+        subject: "Booking",
+        html: message,
+      };
+
+      if (connection) {
+        connection.emit("Add Booking", {
+          actionBy: req.user._id,
+          type: "Booking",
+          id: booking._id,
+          participents: [],
+          notifyUsers,
+          message,
+        });
       }
+      mailService(mailOptions);
 
-      user.notifications.unshift({
-        message: "New Booking",
-        type: "Booking",
-        dataId: booking._id.toString(),
-      });
-      await user.save();
-    });
+      expo.sendPushNotificationsAsync(messages);
 
-    const mailOptions = {
-      from: process.env.SMTP_EMAIL, // Sender's email address
-      to: `${emails.join(", ")}`, // Recipient's email address
-      subject: "Booking",
-      html: message,
-    };
-
-    if (connection) {
-      connection.emit("Add Booking", {
-        actionBy: req.user._id,
-        type: "Booking",
-        id: booking._id,
-        participents: [],
-        notifyUsers,
-        message,
-      });
+      res.status(200).json("Booking saved successfully");
+    } catch (error) {
+      console.log(error);
+      res.status(500).json("Internal server error");
     }
-    mailService(mailOptions);
-
-    expo.sendPushNotificationsAsync(messages);
-
-    res.status(200).json("Booking saved successfully");
-  } catch (error) {
-    console.log(error);
-    res.status(500).json("Internal server error");
   }
-});
+);
 
 router.post(
   "/",
@@ -1963,7 +1961,7 @@ router.post(
 
 router.post(
   "/bookingApprovedById/:id",
-  isAdminAndSrManager,
+  [verifyToken, permissionAccess("Bookings", "approveReject")],
   async (req, res) => {
     const connection = socket.connection();
     const notifyUsers = [];
@@ -2140,7 +2138,7 @@ router.post(
 
 router.post(
   "/bookingRejectedById/:id",
-  isAdminAndSrManager,
+  [verifyToken, permissionAccess("Bookings", "approveReject")],
   async (req, res) => {
     const connection = socket.connection();
     const notifyUsers = [];
@@ -2294,55 +2292,59 @@ router.post(
   }
 );
 
-router.post("/deleteBookingsById", isSupAdmin, async (req, res) => {
-  const connection = socket.connection();
+router.post(
+  "/deleteBookingsById",
+  [verifyToken, permissionAccess("Bookings", "delete")],
+  async (req, res) => {
+    const connection = socket.connection();
 
-  try {
-    const bookings = await Booking.find({
-      _id: {
-        $in: req.body,
-      },
-    });
-
-    const imageUrls = bookings.flatMap((booking) => [
-      booking.paymentProof,
-      booking.paymentProof2,
-      booking.passport,
-      booking.passport2,
-      booking.emiratesID,
-      booking.emiratesID2,
-      booking.visa,
-      booking.visa2,
-      booking.bookingForm,
-    ]);
-
-    for (const image of imageUrls) {
-      if (image) {
-        const [folder, publicId] = publicIdGenerator(image);
-        await cloudinary.uploader.destroy(`${folder}/${publicId}`);
-      }
-    }
-
-    await Booking.deleteMany({
-      _id: {
-        $in: req.body,
-      },
-    });
-
-    if (connection) {
-      connection.emit("Delete Booking", {
-        actionBy: req.user._id,
-        type: "Booking",
-        participents: [],
-        notifyUsers: [],
+    try {
+      const bookings = await Booking.find({
+        _id: {
+          $in: req.body,
+        },
       });
+
+      const imageUrls = bookings.flatMap((booking) => [
+        booking.paymentProof,
+        booking.paymentProof2,
+        booking.passport,
+        booking.passport2,
+        booking.emiratesID,
+        booking.emiratesID2,
+        booking.visa,
+        booking.visa2,
+        booking.bookingForm,
+      ]);
+
+      for (const image of imageUrls) {
+        if (image) {
+          const [folder, publicId] = publicIdGenerator(image);
+          await cloudinary.uploader.destroy(`${folder}/${publicId}`);
+        }
+      }
+
+      await Booking.deleteMany({
+        _id: {
+          $in: req.body,
+        },
+      });
+
+      if (connection) {
+        connection.emit("Delete Booking", {
+          actionBy: req.user._id,
+          type: "Booking",
+          participents: [],
+          notifyUsers: [],
+        });
+      }
+      res.status(200).json("Bookings deleted successfully");
+    } catch (err) {
+      console.log(err);
+      res.status(500).json("Internal server error");
     }
-    res.status(200).json("Bookings deleted successfully");
-  } catch (err) {
-    console.log(err);
-    res.status(500).json("Internal server error");
   }
-});
+);
 
 router.get("/getCommissionData", verifyToken, async (req, res) => {
   try {
@@ -4381,6 +4383,10 @@ router.get("/topTeamPerformance", verifyToken, async (req, res) => {
   }
 });
 
-router.post("/updatePayment/:id", isSupAndSubAdmin, updateBookingPayment);
+router.post(
+  "/updatePayment/:id",
+  [verifyToken, permissionAccess("Bookings", "changePaymentStatus")],
+  updateBookingPayment
+);
 
 module.exports = router;
