@@ -47,6 +47,7 @@ const RecruitmentSchema = new mongoose.Schema(
         stage: {
           type: String,
           default: "scheduled",
+          index: true,
         },
         updatedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
         date: { type: Date, default: Date.now },

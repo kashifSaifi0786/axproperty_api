@@ -26,7 +26,27 @@ const projectValidation = Joi.object({
   isRoadShow: Joi.boolean().optional().label("Is Road Show"),
 });
 
+const allowedStatuses = [
+  "scheduled",
+  "reschedule",
+  "selected",
+  "rejected",
+  "notComing",
+  "postInterview",
+];
+const changeStatusSchema = Joi.object({
+  newStatus: Joi.string()
+    .valid(...allowedStatuses)
+    .required()
+    .messages({
+      "any.only": `Status must be one of: ${allowedStatuses.join(", ")}`,
+      "any.required": "newStatus is required",
+      "string.base": "newStatus must be a string",
+    }),
+  remarks: Joi.string().allow("").optional(),
+});
 module.exports = {
   meetingValdation,
   projectValidation,
+  changeStatusSchema,
 };
