@@ -185,13 +185,7 @@ router.post("/", verifyToken, async (req, res) => {
 });
 
 router.get("/", verifyToken, async (req, res) => {
-  const pipeline = [
-    {
-      $match: {
-        $or: [{ isPooled: false }, { isPooled: { $exists: false } }],
-      },
-    },
-  ];
+  const pipeline = [];
   const startDate = req.query.startDate;
   const endDate = req.query.endDate;
   const search = req.query.search || "";
