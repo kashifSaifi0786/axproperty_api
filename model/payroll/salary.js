@@ -16,11 +16,16 @@ const salarySchema = new Schema({
     },
     status: {
         type: mongoose.Schema.Types.String,
-        enum: ["unpaid", "pending", "paid"],
-        default: "unpaid"
+        enum: ["Unpaid", "Pending", "Paid"],
+        default: "Unpaid"
+    },
+    paymentMethod: {
+        type: mongoose.Schema.Types.String,
+        enum: ["WPS", "Cash", "Bank Transfer"],
+        default: "WPS"
     },
     month: {
-        type: mongoose.Schema.Types.String,
+        type: mongoose.Schema.Types.Number,
     },
     year: {
         type: mongoose.Schema.Types.Number,

@@ -308,10 +308,19 @@ const calculateSalary = async (userId, month, year, returnResp = false) => {
 // recalc
 const reCalculateSalary = async (req, res) => {
   const id = req.params.id
-  const { month, year } = req.query;
-  const date = new Date();
   try {
-    const result = await calculateSalary(id, month ?? date.getMonth(), year ?? date.getFullYear(), true);
+    const salary = await Salary.findById(id).select("_id month year status user");
+    if (!salary) {
+      return res.status(404).json({
+        message: "Salary not found.",
+      })
+    }
+    else if (salary.status === "Paid") {
+      return res.status(403).json({
+        message: "Cannot re-calulate, Already paid.",
+      })
+    }
+    const result = await calculateSalary(salary.user, salary.month, salary.year, true);
     if (!result) {
       res.status(500).json({
         message: "Unable to calculate salary.",
@@ -332,7 +341,7 @@ const reCalculateSalary = async (req, res) => {
     })
   } catch (err) {
     res.status(500).json({
-      message: "Error: " + err.message()
+      message: "Error: " + err.message
     })
   }
 }
@@ -402,7 +411,7 @@ const downloadSalaries = async (pipeline, res) => {
     });
     return;
   } catch (err) {
-    res.status(500).json({ message: "Error: " + err.message() })
+    res.status(500).json({ message: "Error: " + err.message })
   }
 
 }
@@ -426,13 +435,13 @@ const getAllSalaries = async (req, res) => {
     assistantManager,
     teamLead,
     agent,
-    exclude = "{}",
+    // exclude = "{}",
     teamId = null,
     departmentId = null,
     dateKey = "createdAt",
   } = req.query;
 
-  const downloadExcel = req.query.downloadExcel || false;
+  const downloadExcel = Number(req.query.downloadExcel) || 0;
 
 
   // fallback if not array
@@ -471,26 +480,26 @@ const getAllSalaries = async (req, res) => {
     commonArr = commonArr.filter((id) => id);
 
     // exclude members
-    const excludeMembers = JSON.parse(decodeURIComponent(exclude));
-    let excludeIds = [];
-    if (excludeMembers?.srManager && Array.isArray(srManager)) {
-      excludeIds.push(...srManager);
-    }
-    if (excludeMembers?.manager && Array.isArray(manager)) {
-      excludeIds.push(...manager);
-    }
-    if (excludeMembers?.assistantManager && Array.isArray(assistantManager)) {
-      excludeIds.push(...assistantManager);
-    }
-    if (excludeMembers?.teamLead && Array.isArray(teamLead)) {
-      excludeIds.push(...teamLead);
-    }
-    if (excludeMembers?.agent && Array.isArray(agent)) {
-      excludeIds.push(...agent);
-    }
-    excludeIds = excludeIds.filter((id) => id);
+    // const excludeMembers = JSON.parse(decodeURIComponent(exclude));
+    // let excludeIds = [];
+    // if (excludeMembers?.srManager && Array.isArray(srManager)) {
+    //   excludeIds.push(...srManager);
+    // }
+    // if (excludeMembers?.manager && Array.isArray(manager)) {
+    //   excludeIds.push(...manager);
+    // }
+    // if (excludeMembers?.assistantManager && Array.isArray(assistantManager)) {
+    //   excludeIds.push(...assistantManager);
+    // }
+    // if (excludeMembers?.teamLead && Array.isArray(teamLead)) {
+    //   excludeIds.push(...teamLead);
+    // }
+    // if (excludeMembers?.agent && Array.isArray(agent)) {
+    //   excludeIds.push(...agent);
+    // }
+    // excludeIds = excludeIds.filter((id) => id);
 
-
+    // if not superadmin/subadmin, get his team 
     // team members
     let teamMembers = [];
     if (teamId) {
@@ -589,7 +598,7 @@ const getAllSalaries = async (req, res) => {
 
 
     commonArr = [...new Set([...commonArr, ...teamMembers, ...departmentMembers])];
-    commonArr = commonArr.filter((id) => !excludeIds.includes(id));
+    // commonArr = commonArr.filter((id) => !excludeIds.includes(id));
     if (commonArr.length > 0) {
       pipeline.push({
         $match: {
@@ -745,7 +754,7 @@ const getAllSalaries = async (req, res) => {
     });
   } catch (err) {
     res.status(500).json({
-      message: "Error" + err.message()
+      message: "Error" + err.message
     })
   }
 
@@ -753,16 +762,10 @@ const getAllSalaries = async (req, res) => {
 
 
 // by user id
-const getSalarybyUserId = async (req, res) => {
+const getSalarybyId = async (req, res) => {
   const id = req.params.id;
-  const { month, year } = req.query;
-  const date = new Date();
   try {
-    const salary = await Salary.findOne({
-      user: new mongoose.Types.ObjectId(id),
-      month: parseInt(month) ?? date.getMonth(),
-      year: parseInt(year) ?? date.getFullYear()
-    }).populate({ path: "user", select: "_id name role empCode" })
+    const salary = await Salary.findById(id).populate({ path: "user", select: "_id name role empCode" })
       .populate({ path: "department", select: "_id name" })
       .populate({
         path: "team",
@@ -805,15 +808,50 @@ const getSalarybyUserId = async (req, res) => {
     })
   } catch (err) {
     res.status(500).json({
-      message: "Error: " + err.message()
+      message: "Error: " + err.message
     })
   }
+}
+
+
+// update status
+const updateSalaryStatus = async (req, res) => {
+  const { id } = req.params
+  const { status, paymentMethod } = req.body
+  try {
+    const result = await Salary.findByIdAndUpdate(id, {
+      $set: {
+        status,
+        paymentMethod
+      }
+    })
+    if (!result) {
+      return res.status(404).json({
+        message: "Salary not found / Unable to update status."
+      })
+    }
+    res.status(200).json({
+      message: "Salary updated successfully."
+    })
+  } catch (err) {
+    res.status(500).json({
+      message: "Error: " + err.message
+    })
+  }
+}
+
+
+const downloadSalarySlip = async (req, res) => {
+  const { id } = req.params
+
 }
 
 
 module.exports = {
   reCalculateSalary,
   calculateSalary,
-  getSalarybyUserId,
-  getAllSalaries
+  getSalarybyId,
+  getAllSalaries,
+  updateSalaryStatus,
+  downloadSalarySlip
 };
