@@ -1,4 +1,4 @@
-const { getAllSalaries, getSalarybyId, reCalculateSalary, updateSalaryStatus, downloadSalarySlip } = require("../../controllers/payroll/salary")
+const { getAllSalaries, getSalarybyId, reCalculateSalary, updateSalaryStatus, downloadSalarySlip } = require("../../controllers/payroll/salary.js")
 const { verifyToken } = require("../../middleware/access")
 
 const router = require("express").Router()

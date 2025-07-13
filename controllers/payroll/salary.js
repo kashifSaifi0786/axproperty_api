@@ -1,7 +1,9 @@
 const mongoose = require("mongoose");
 const dayjs = require("dayjs");
 const exceljs = require("exceljs");
-
+const ejs = require("ejs")
+const path = require("path")
+const puppeteer = require("puppeteer")
 
 const utc = require("dayjs/plugin/utc");
 const timezone = require("dayjs/plugin/timezone");
@@ -21,7 +23,9 @@ const Attendance = require("../../model/hrms/attendance");
 const Leave = require("../../model/hrms/leaves");
 const Salary = require("../../model/payroll/salary");
 const ExtraAllowance = require("../../model/payroll/extraAllowance");
-const { paginationKeys } = require("../../utils/commonMethod");
+const { paginationKeys, formatDate } = require("../../utils/commonMethod");
+const { userTypes } = require("../../utils/menuItems");
+const { getTeamUsers } = require("../common");
 
 
 const monthIndices = {
@@ -435,7 +439,7 @@ const getAllSalaries = async (req, res) => {
     assistantManager,
     teamLead,
     agent,
-    // exclude = "{}",
+    exclude = "{}",
     teamId = null,
     departmentId = null,
     dateKey = "createdAt",
@@ -480,59 +484,42 @@ const getAllSalaries = async (req, res) => {
     commonArr = commonArr.filter((id) => id);
 
     // exclude members
-    // const excludeMembers = JSON.parse(decodeURIComponent(exclude));
-    // let excludeIds = [];
-    // if (excludeMembers?.srManager && Array.isArray(srManager)) {
-    //   excludeIds.push(...srManager);
-    // }
-    // if (excludeMembers?.manager && Array.isArray(manager)) {
-    //   excludeIds.push(...manager);
-    // }
-    // if (excludeMembers?.assistantManager && Array.isArray(assistantManager)) {
-    //   excludeIds.push(...assistantManager);
-    // }
-    // if (excludeMembers?.teamLead && Array.isArray(teamLead)) {
-    //   excludeIds.push(...teamLead);
-    // }
-    // if (excludeMembers?.agent && Array.isArray(agent)) {
-    //   excludeIds.push(...agent);
-    // }
-    // excludeIds = excludeIds.filter((id) => id);
+    const excludeMembers = JSON.parse(decodeURIComponent(exclude));
+    let excludeIds = [];
+    if (excludeMembers?.srManager && Array.isArray(srManager)) {
+      excludeIds.push(...srManager);
+    }
+    if (excludeMembers?.manager && Array.isArray(manager)) {
+      excludeIds.push(...manager);
+    }
+    if (excludeMembers?.assistantManager && Array.isArray(assistantManager)) {
+      excludeIds.push(...assistantManager);
+    }
+    if (excludeMembers?.teamLead && Array.isArray(teamLead)) {
+      excludeIds.push(...teamLead);
+    }
+    if (excludeMembers?.agent && Array.isArray(agent)) {
+      excludeIds.push(...agent);
+    }
+    excludeIds = excludeIds.filter((id) => id);
 
     // if not superadmin/subadmin, get his team 
     // team members
     let teamMembers = [];
-    if (teamId) {
+    if (teamId && (req.user.role === "sup_admin" || req.user.role === "sub_admin")) {
       const team = await Team.findById(teamId).lean();
       if (team) {
-        if (req.user.role === "sup_admin" || req.user.role === "sub_admin") {
-          teamMembers.push(
-            team.srManager,
-            team.manager,
-            team.assistantManager,
-            team.teamLead,
-            ...(team.agents || [])
-          );
-        } else if (req.user.role === "sr_manager") {
-          teamMembers.push(
-            team.manager,
-            team.assistantManager,
-            team.teamLead,
-            ...(team.agents || [])
-          );
-        } else if (req.user.role === "manager") {
-          teamMembers.push(
-            team.assistantManager,
-            team.teamLead,
-            ...(team.agents || [])
-          );
-        } else if (req.user.role === "assistant_manager") {
-          teamMembers.push(team.teamLead, ...(team.agents || []));
-        } else if (req.user.role === "team_lead") {
-          teamMembers.push(...(team.agents || []));
-        }
-        teamMembers = teamMembers.filter((id) => id);
+        teamMembers.push(
+          team.srManager,
+          team.manager,
+          team.assistantManager,
+          team.teamLead,
+          ...(team.agents || [])
+        );
       }
+      teamMembers = teamMembers.filter((id) => id);
+    } else if (req.user.role !== "sup_admin" || req.user.role !== "sub_admin") {
+      teamMembers = await getTeamUsers(req.user)
     }
 
 
@@ -634,8 +621,6 @@ const getAllSalaries = async (req, res) => {
         },
       });
     }
-
-
 
     pipeline.push(
       {
@@ -840,12 +825,104 @@ const updateSalaryStatus = async (req, res) => {
   }
 }
 
+
+
 // download salary slip
 const downloadSalarySlip = async (req, res) => {
   const { id } = req.params
-  res.status(500).json({
-    message: "under dev.",
-  })
+  try {
+    const salary = await Salary.findById(id).populate({ path: "user", select: "_id name role empCode offDays dateOfJoining" })
+      .populate({ path: "department", select: "_id name offDays" })
+      .populate({
+        path: "team",
+        select: "_id name",
+        populate: [
+          {
+            path: "srManager",
+            select: "name role"
+          },
+          {
+            path: "manager",
+            select: "name role",
+          },
+          {
+            path: "assistantManager",
+            select: "name role"
+          },
+          {
+            path: "teamLead",
+            select: "name role"
+          },
+          {
+            path: "agents",
+            select: "name role"
+          }
+        ]
+      })
+      .populate({
+        path: "salary.extraAllowances",
+        select: "_id group date amount",
+        populate: {
+          path: "group",
+          select: "name"
+        }
+      }).lean()
+
+    salary.offDays = salary?.user?.offDays || salary?.department?.offDays
+
+    if (salary.offDays && salary.offDays?.type === "every") {
+      salary.offDays = "Every " + salary.offDays?.days.join(", ")
+    } else if (salary.offDays && salary.offDays?.type === "custom") {
+      salary.offDays = salary.offDays?.customDays.reduce((acc, itm) => acc + ` ${itm.week} ${itm.day}`, "")
+    } else {
+      salary.offDays = "N/A"
+    }
+
+    salary.user.role = userTypes?.[salary.user.role] ?? salary.user.role
+    salary.user.dateOfJoining = formatDate(salary.user?.dateOfJoining)
+    salary.month = monthIndices?.[salary.month]
+
+    salary.breakdownArr = [{
+      "Basic Pay": salary.salary.base,
+      "Full Day Leaves": salary.deduction.fullDayleaves.deductionAmount
+    }, {
+      [salary.salary.extraAllowances?.[0]?.group?.name ?? 0]: salary.salary.extraAllowances?.[0]?.amount ?? 0,
+      "Half Day Leaves": salary.deduction.halfDayleaves.deductionAmount
+    }, {
+      [salary.salary.extraAllowances?.[1]?.group?.name ?? 0]: salary.salary.extraAllowances?.[1]?.amount ?? 0,
+      "Missing Attendances": salary.deduction.missingAttendance.deductionAmount
+    },
+    ...(salary.salary.extraAllowances.slice(2).map(itm => {
+      return {
+        0: 0,
+        [itm.group.name]: itm.amount
+      }
+    }))
+    ]
+
+    salary.totalDeduction = salary.deduction.fullDayleaves.deductionAmount + salary.deduction.halfDayleaves.deductionAmount + salary.deduction.missingAttendance.deductionAmount;
+    salary.totalEarning = salary.salary.base + salary.salary.extraAllowances.reduce((acc, itm) => itm.amount + acc, 0)
+
+    salary.generatedAt = dayjs().format('DD/MM/YYYY hh:mm A')
+
+    filepath = path.resolve(__dirname, "./salary.ejs")
+    const html = await ejs.renderFile(filepath, { salary }, { async: true })
+    console.log(html)
+    const browser = await puppeteer.launch()
+    const page = await browser.newPage()
+    await page.setContent(html, { waitUntil: 'domcontentloaded' });
+    const pdfBuffer = await page.pdf({ format: 'A4', printBackground: true });
+    await browser.close()
+
+    res.set({
+      "Content-Type": "application/pdf",
+      "Content-Length": pdfBuffer.length,
+      "Content-Disposition": `attachment; filename=slip-${salary._id?.toString()}.pdf`
+    })
+    res.end(pdfBuffer)
+  } catch (err) {
+    res.status(500).json({ message: "Error: " + err.message })
+  }
 }
 
 

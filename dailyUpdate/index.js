@@ -17,7 +17,7 @@ const Lead = require("../model/lead");
 const { leadDistribution } = require("../controllers/project");
 const { sendWMessage } = require("../services/twilioClient");
 const { twTemp } = require("../utils/twilioTemplates");
-const { calculateSalary } = require("../controllers/payroll/salary");
+const { calculateSalary } = require("../controllers/payroll/salary.js");
 
 const timezone = "Asia/Dubai";
 
