@@ -320,7 +320,7 @@ const reCalculateSalary = async (req, res) => {
         message: "Cannot re-calulate, Already paid.",
       })
     }
-    const result = await calculateSalary(salary.user, salary.month, salary.year, true);
+    const result = await calculateSalary(salary.user?.toString(), salary.month, salary.year, true);
     if (!result) {
       res.status(500).json({
         message: "Unable to calculate salary.",
@@ -840,10 +840,12 @@ const updateSalaryStatus = async (req, res) => {
   }
 }
 
-
+// download salary slip
 const downloadSalarySlip = async (req, res) => {
   const { id } = req.params
-
+  res.status(500).json({
+    message: "under dev.",
+  })
 }
 
 
