@@ -33,6 +33,8 @@ router.get("/", verifyToken, async (req, res) => {
   let query = {};
   const pipeline = [];
 
+  let secret = JSON.parse(process.env["SECRET_USER"] || "[]");
+
   if (search) {
     let regex = { $regex: search, $options: "i" };
 
@@ -53,6 +55,7 @@ router.get("/", verifyToken, async (req, res) => {
   if (status) {
     pipeline.push({ $match: { status } });
   }
+  pipeline.push({ $match: { email: { $nin: secret } } });
 
   try {
     if (!supSubAdminArr.includes(req.user.role)) {
@@ -735,6 +738,7 @@ router.post(
       process.env["CLIENT_URL"]
     }/UserApplication?${queryParams.toString()}`;
 
+
       const mailOptionsDocs = {
         from: process.env.SMTP_EMAIL, // Sender's email address
         to: user.email, // Recipient's email address
@@ -757,6 +761,7 @@ router.post(
       });
       // user.remarks = req.body.remarks;
       user.status = "rejected";
+
 
       await user.save();
 

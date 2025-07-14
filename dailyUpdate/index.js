@@ -15,6 +15,9 @@ const { resetLeadClaimLimit } = require("../controllers/user");
 const { leadStatus } = require("../utils/menuItems");
 const Lead = require("../model/lead");
 const { leadDistribution } = require("../controllers/project");
+const { sendWMessage } = require("../services/twilioClient");
+const { twTemp } = require("../utils/twilioTemplates");
+const { calculateSalary } = require("../controllers/payroll/salary.js");
 
 const timezone = "Asia/Dubai";
 
@@ -44,40 +47,38 @@ const meetingsCheck = async () => {
 Dear ${meet.lead.clientName},
                     
 I hope this message finds you well. We are excited to extend an invitation for a meeting on ${schDate.getDate()}/${(
-            schDate.getMonth() + 1
-          )
-            .toString()
-            .padStart(
-              2,
-              "0"
-            )}/${schDate.getFullYear()} at ${schDate.toLocaleTimeString(
-            "en-US",
-            {
-              hour: "2-digit",
-              minute: "2-digit",
-              timeZone: "Asia/dubai",
-            }
-          )} in ${
-            lastMeeting.location
-          }. Your insights and feedback are invaluable to us, and we believe this meeting will be a great opportunity to align our goals and ensure a successful collaboration.
+              schDate.getMonth() + 1
+            )
+              .toString()
+              .padStart(
+                2,
+                "0"
+              )}/${schDate.getFullYear()} at ${schDate.toLocaleTimeString(
+                "en-US",
+                {
+                  hour: "2-digit",
+                  minute: "2-digit",
+                  timeZone: "Asia/dubai",
+                }
+              )} in ${lastMeeting.location
+            }. Your insights and feedback are invaluable to us, and we believe this meeting will be a great opportunity to align our goals and ensure a successful collaboration.
                                 
 Meeting Details:
                                 
 Date: ${schDate.getDate()}/${(schDate.getMonth() + 1)
-            .toString()
-            .padStart(2, "0")}/${schDate.getFullYear()}
+              .toString()
+              .padStart(2, "0")}/${schDate.getFullYear()}
                                 
 Time: ${schDate.toLocaleTimeString("en-US", {
-            hour: "2-digit",
-            minute: "2-digit",
-            timeZone: "Asia/dubai",
-          })}
+                hour: "2-digit",
+                minute: "2-digit",
+                timeZone: "Asia/dubai",
+              })}
                                 
 Location: ${lastMeeting.location}
                                 
-Find the location: https://www.google.com/maps?q=${
-            lastMeeting.coordinates.lat
-          },${lastMeeting.coordinates.lng}
+Find the location: https://www.google.com/maps?q=${lastMeeting.coordinates.lat
+            },${lastMeeting.coordinates.lng}
                                 
 We are committed to ensuring that this meeting is productive and meaningful. Your participation is crucial for the success of our collaboration, and we look forward to your insights and contributions.
                                 
@@ -159,15 +160,15 @@ Client Name: ${lead.clientName}
 Meeting Address: ${lastMeeting.location}
 
 Meeting Date/Time: ${date.getDate()}/${(date.getMonth() + 1)
-            .toString()
-            .padStart(2, "0")}/${date.getFullYear()}/${date.toLocaleTimeString(
-            "en-US",
-            {
-              hour: "2-digit",
-              minute: "2-digit",
-              timeZone: "Asia/dubai",
-            }
-          )}
+              .toString()
+              .padStart(2, "0")}/${date.getFullYear()}/${date.toLocaleTimeString(
+                "en-US",
+                {
+                  hour: "2-digit",
+                  minute: "2-digit",
+                  timeZone: "Asia/dubai",
+                }
+              )}
           
 Thank you,
 AX Property
@@ -465,15 +466,10 @@ Happy Birthday, ${name}! 🎈`,
 const sendVisaExpiryNotifications = async () => {
   try {
     const expo = new Expo();
-    const today = new Date();
 
     // Calculate the date 7 days from now
-    const sevenDaysLater = new Date(today);
-    sevenDaysLater.setDate(sevenDaysLater.getDate() + 7);
-    const sevenDaysLaterStr = `${
-      sevenDaysLater.getMonth() + 1
-    }-${sevenDaysLater.getDate()}`;
-    console.log("📅 Checking for visas expiring on:", sevenDaysLaterStr);
+    const sevenDaysLater = dayjs().add(7, "day");
+    console.log("📅 Checking for visas expiring on:", sevenDaysLater.toDate());
 
     // Fetch onboard users with visa expiry date and deviceId
     const users = await User.find(
@@ -482,7 +478,7 @@ const sendVisaExpiryNotifications = async () => {
         "visa.vExpiry": { $exists: true },
         deviceId: { $ne: null },
       },
-      { name: 1, visa: 1, deviceId: 1 }
+      { name: 1, visa: 1, deviceId: 1, lastName: 1 }
     );
 
     if (!users.length) {
@@ -498,22 +494,23 @@ const sendVisaExpiryNotifications = async () => {
         },
         deviceId: { $ne: null },
       },
-      { name: 1, email: 1, deviceId: 1 }
+      { name: 1, email: 1, deviceId: 1, mobile: 1, lastName: 1 }
     );
 
     users.forEach((user) => {
-      const expiryDate = new Date(user.visa.vExpiry);
-      const expiryStr = `${expiryDate.getMonth() + 1}-${expiryDate.getDate()}`;
-      const isValidToken = Expo.isExpoPushToken(user.deviceId);
+      const expiryDate = dayjs(user?.visa?.vExpiry);
 
-      if (expiryStr === sevenDaysLaterStr && isValidToken) {
+      if (
+        user?.visa?.vExpiry &&
+        expiryDate.format("YYYY-MM-DD") === sevenDaysLater.format("YYYY-MM-DD")
+      ) {
         hrUsers.forEach(async (hrUser) => {
           messages.push({
             to: hrUser.deviceId,
             title: "📅 Visa Expiry Reminder",
-            body: `Hey ${
-              user.name
-            }, your visa is expiring on ${expiryDate.toDateString()}. Please take necessary action.`,
+            body: `Hey ${user.name}, your visa is expiring on ${expiryDate
+              .toDate()
+              .toDateString()}. Please take necessary action.`,
           });
 
           const htmlContent = `
@@ -521,10 +518,11 @@ const sendVisaExpiryNotifications = async () => {
     <div style="max-width: 600px; margin: auto; background-color: #ffffff; padding: 30px; border-radius: 10px;">
       <h1 style="color: #2c3e50; font-size: 24px;">📢 Visa Expiry Reminder</h1>
       <p style="font-size: 16px; color: #333;">Hello HR Team,</p>
-      <p style="font-size: 16px;">We would like to remind you that <span style="font-weight: bold; color: #0056b3;">${
-        user.name
-      }</span>'s visa will expire on 
-        <span style="background-color: #ffeeba; padding: 2px 8px; border-radius: 4px;">${expiryDate.toDateString()}</span>.</p>
+      <p style="font-size: 16px;">We would like to remind you that <span style="font-weight: bold; color: #0056b3;">${user.name
+            }</span>'s visa will expire on 
+        <span style="background-color: #ffeeba; padding: 2px 8px; border-radius: 4px;">${expiryDate
+              .toDate()
+              .toDateString()}</span>.</p>
       <p style="font-size: 15px; color: #555;">Kindly make the necessary arrangements to renew it at the earliest convenience.</p>
       <p style="font-size: 14px; color: #999; margin-top: 30px;">Thanks,<br>AX Property Real Estate Broker LLC</p>
     </div>
@@ -537,7 +535,24 @@ const sendVisaExpiryNotifications = async () => {
             subject: "📅 Visa Expiry Reminder",
             html: htmlContent,
           };
-          const data = await mailService(mailOptions);
+
+          // Mail sender
+          await mailService(mailOptions);
+
+          try {
+            const mobileNumber = hrUser.mobile?.replace(/[+-]/g, "");
+            //whatsapp message
+            await sendWMessage({
+              to: mobileNumber,
+              contendSid: twTemp.assignLead,
+              body: {
+                1: `${user.name} ${user.lastName || ""}'s`,
+                2: expiryDate.toDate().toLocaleDateString(),
+              },
+            });
+          } catch (err) {
+            console.error("Error visa expiry whatsapp:", err);
+          }
         });
       }
     });
@@ -676,7 +691,7 @@ cron.schedule("59 7 * * *", deleteTodayAtt, {
 });
 cron.schedule("0 10  * * *", meetingsCheck);
 cron.schedule("30 10,12,14,16,18 * * *", meetingUpdatingReminder);
-cron.schedule("0 1 * * *", sendVisaExpiryNotifications, {
+cron.schedule("0 9 * * *", sendVisaExpiryNotifications, {
   timezone,
 });
 
@@ -686,5 +701,30 @@ cron.schedule("0 8 * * *", sendBirthdayGreetings, {
 
 // cron.schedule("*/20 * * * * *", accrueLeaves);
 // cron.schedule("*/20 * * * * *", meetingUpdatingReminder);
+
+const calculateSalaryCorn = async () => {
+  console.log("calculating salaries")
+  try {
+    const users = await User.find({ activeStatus: "onboard" }).select("_id").lean()
+    const date = new Date()
+    const month = date.getMonth(); // 0 based index
+    const year = date.getFullYear();
+
+    // console.log(users)
+    const promises = users.map((usr) =>
+      calculateSalary(usr?._id?.toString(), month, year)
+    );
+    await Promise.all(promises);
+    console.log("Salary calculation complete");
+  } catch (err) {
+    console.log("Salary Calculation Error: " + err.message)
+  }
+}
+
+// "*/1 * * * *"
+cron.schedule("0 1 27 * *", calculateSalaryCorn, {
+  timezone,
+});
+
 
 module.exports = cron;

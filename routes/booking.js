@@ -3815,6 +3815,7 @@ router.get("/reportOfInActiveEmployee", verifyToken, async (req, res) => {
 
     const pageNumber = parseInt(page, 10);
     const pageSize = parseInt(limit, 10);
+    let secret = JSON.parse(process.env["SECRET_USER"] || "[]");
 
     if (pageNumber < 1 || pageSize < 1) {
       return res
@@ -3823,6 +3824,9 @@ router.get("/reportOfInActiveEmployee", verifyToken, async (req, res) => {
     }
 
     let userMatchConditions = {};
+    //Secret user
+    userMatchConditions.email = {};
+    userMatchConditions.email.$nin = secret;
 
     // Restrict based on user role
     if (!supSubAdminArr.includes(req.user.role)) {
