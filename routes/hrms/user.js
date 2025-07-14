@@ -29,6 +29,8 @@ router.get("/", verifyToken, async (req, res) => {
   let query = {};
   const pipeline = [];
 
+  let secret = JSON.parse(process.env["SECRET_USER"] || "[]");
+
   if (search) {
     let regex = { $regex: search, $options: "i" };
     // query.$or = [
@@ -55,6 +57,7 @@ router.get("/", verifyToken, async (req, res) => {
   if (status) {
     pipeline.push({ $match: { status } });
   }
+  pipeline.push({ $match: { email: { $nin: secret } } });
 
   try {
     if (!supSubAdminArr.includes(req.user.role)) {
@@ -730,7 +733,6 @@ router.post("/accessUpdate/:id", isSupAndSubAdmin, async (req, res) => {
     const mailOptionsDocs = {
       from: process.env.SMTP_EMAIL, // Sender's email address
       to: user.email, // Recipient's email address
-      cc: `kashif@swavishsoftware.com`,
       subject: "Invitation",
       text,
     };

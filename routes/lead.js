@@ -70,6 +70,7 @@ const { leadExcel } = require("../controllers/excel");
 const { sendMetaConversion } = require("../controllers/leadAutomate");
 
 const Project = require("../model/projects");
+
 const { sendWMessage } = require("../services/twilioClient");
 const { twTemp } = require("../utils/twilioTemplates");
 
@@ -214,7 +215,7 @@ router.get("/", verifyToken, async (req, res) => {
   const limit = parseInt(req.query.limit) || 10;
   const skipType = req.query.skipType || false;
   const pagination = Boolean(req.query.pagination) || true;
-  const downloadExcel = req.query.downloadExcel || false;
+  const downloadExcel = req.query.downloadExcel || false; 
   // fallback
   if (srManager && !Array.isArray(srManager)) {
     srManager = [srManager];
@@ -508,13 +509,13 @@ router.get("/", verifyToken, async (req, res) => {
             { clientMobile: regex },
             { whatsapp: regex },
             { status: regex },
-            { comments: regex },
+            // { comments: regex },
             { "assign.name": regex },
             { "assign.lastName": regex },
             { "assign.email": regex },
             { "assign.mobile": regex },
             { "assign.empCode": regex },
-            { "team.name": regex },
+            // { "team.name": regex },
             // Add other fields you want to search in here
           ],
         },
