@@ -663,12 +663,44 @@ const getAllSalaries = async (req, res) => {
       {
         $unwind: { path: "$team", preserveNullAndEmptyArrays: true }
       },
+      // {
+      //   $lookup: {
+      //     from: "extraallowances",
+      //     localField: "salary.extraAllowances",
+      //     foreignField: "_id",
+      //     as: "extraAllowances",
+      //     pipeline: [
+      //       {
+      //         $lookup: {
+      //           from: "allowancegroups",
+      //           localField: "group",
+      //           foreignField: "_id",
+      //           as: "group",
+      //           pipeline: [
+      //             { $project: { name: 1 } }
+      //           ]
+      //         }
+      //       },
+      //       {
+      //         $unwind: { path: "$group", preserveNullAndEmptyArrays: true }
+      //       },
+      //       {
+      //         $project: {
+      //           amount: 1,
+      //           date: 1,
+      //           remarks: 1,
+      //           group: 1
+      //         }
+      //       }
+      //     ]
+      //   }
+      // }
       {
         $lookup: {
           from: "extraallowances",
           localField: "salary.extraAllowances",
           foreignField: "_id",
-          as: "extraAllowances",
+          as: "populatedExtraAllowances",
           pipeline: [
             {
               $lookup: {
@@ -694,6 +726,14 @@ const getAllSalaries = async (req, res) => {
             }
           ]
         }
+      },
+      {
+        $set: {
+          "salary.extraAllowances": "$populatedExtraAllowances"
+        }
+      },
+      {
+        $unset: "populatedExtraAllowances"
       }
     )
 
