@@ -11,6 +11,7 @@ const {
   isSupAndSubAdmin,
   isSupAdmin,
   isAdminAndSrManager,
+  permissionAccess,
 } = require("../middleware/access");
 const mailService = require("../mailService");
 const mongoose = require("mongoose");
@@ -70,6 +71,7 @@ const { leadExcel } = require("../controllers/excel");
 const { sendMetaConversion } = require("../controllers/leadAutomate");
 
 const Project = require("../model/projects");
+
 const { sendWMessage } = require("../services/twilioClient");
 const { twTemp } = require("../utils/twilioTemplates");
 
@@ -214,7 +216,7 @@ router.get("/", verifyToken, async (req, res) => {
   const limit = parseInt(req.query.limit) || 10;
   const skipType = req.query.skipType || false;
   const pagination = Boolean(req.query.pagination) || true;
-  const downloadExcel = req.query.downloadExcel || false;
+  const downloadExcel = req.query.downloadExcel || false; 
   // fallback
   if (srManager && !Array.isArray(srManager)) {
     srManager = [srManager];
@@ -508,13 +510,13 @@ router.get("/", verifyToken, async (req, res) => {
             { clientMobile: regex },
             { whatsapp: regex },
             { status: regex },
-            { comments: regex },
+            // { comments: regex },
             { "assign.name": regex },
             { "assign.lastName": regex },
             { "assign.email": regex },
             { "assign.mobile": regex },
             { "assign.empCode": regex },
-            { "team.name": regex },
+            // { "team.name": regex },
             // Add other fields you want to search in here
           ],
         },
@@ -543,56 +545,64 @@ router.get("/", verifyToken, async (req, res) => {
   }
 });
 
-router.delete("/:id", isSupAndSubAdmin, async (req, res) => {
-  const connection = socket.connection();
+router.delete(
+  "/:id",
+  [verifyToken, permissionAccess("Leads", "delete")],
+  async (req, res) => {
+    const connection = socket.connection();
 
-  try {
-    await Lead.findByIdAndDelete(req.params.id);
+    try {
+      await Lead.findByIdAndDelete(req.params.id);
 
-    if (connection) {
-      connection.emit("Delete Lead", {
-        type: "Lead",
-        actionBy: req.user._id,
-      });
-    }
-
-    res.status(200).json("Lead successfully deleted.");
-  } catch (err) {
-    console.log(err);
-    res.status(500).json("Internal server error");
-  }
-});
-
-router.put("/leadAssignById", verifyToken, async (req, res) => {
-  const { assign, leads } = req.body;
-  const connection = socket.connection();
-  const participents = [];
-  const expo = new Expo();
-
-  try {
-    const user = await User.findById(assign).select(
-      "name email notifications deviceId"
-    );
-    if (!user) return res.status(404).json("User not found");
-
-    if (req.user.role === "sup_admin" || req.user.role === "sub_admin") {
-      await assignLeads(user._id, leads, req.user._id);
-    } else {
-      const canAssignData = await checkInTeam(req.user, user._id);
-      if (!canAssignData.length > 0) {
-        return res
-          .status(401)
-          .json("You can only assign leads to users in the same team.");
+      if (connection) {
+        connection.emit("Delete Lead", {
+          type: "Lead",
+          actionBy: req.user._id,
+        });
       }
-      await assignLeads(user._id, leads, req.user._id);
-    }
 
-    res.status(200).json("Leads assigned successfully");
-  } catch (err) {
-    console.log(err);
-    res.status(500).json("Internal server error");
+      res.status(200).json("Lead successfully deleted.");
+    } catch (err) {
+      console.log(err);
+      res.status(500).json("Internal server error");
+    }
   }
-});
+);
+
+router.put(
+  "/leadAssignById",
+  [verifyToken, permissionAccess("Leads", "assign")],
+  async (req, res) => {
+    const { assign, leads } = req.body;
+    const connection = socket.connection();
+    const participents = [];
+    const expo = new Expo();
+
+    try {
+      const user = await User.findById(assign).select(
+        "name email notifications deviceId"
+      );
+      if (!user) return res.status(404).json("User not found");
+
+      if (req.user.role === "sup_admin" || req.user.role === "sub_admin") {
+        await assignLeads(user._id, leads, req.user._id);
+      } else {
+        const canAssignData = await checkInTeam(req.user, user._id);
+        if (!canAssignData.length > 0) {
+          return res
+            .status(401)
+            .json("You can only assign leads to users in the same team.");
+        }
+        await assignLeads(user._id, leads, req.user._id);
+      }
+
+      res.status(200).json("Leads assigned successfully");
+    } catch (err) {
+      console.log(err);
+      res.status(500).json("Internal server error");
+    }
+  }
+);
 
 async function assignLeads(assign, leads, assignBy) {
   const team = await Team.findOne({
@@ -677,89 +687,97 @@ async function assignLeads(assign, leads, assignBy) {
   }
 }
 
-router.post("/deleteLeadsByIds", isSupAndSubAdmin, async (req, res) => {
-  const connection = socket.connection();
+router.post(
+  "/deleteLeadsByIds",
+  [verifyToken, permissionAccess("Leads", "delete")],
+  async (req, res) => {
+    const connection = socket.connection();
 
-  try {
-    const result = await Lead.deleteMany({
-      _id: {
-        $in: req.body,
-      },
-    });
-
-    if (connection) {
-      connection.emit("Delete Lead", {
-        type: "Lead",
-        actionBy: req.user._id,
+    try {
+      const result = await Lead.deleteMany({
+        _id: {
+          $in: req.body,
+        },
       });
-    }
 
-    res.status(200).json("Leads deleted successfully");
-  } catch (err) {
-    console.log(err);
-    res.status(500).json("Internal server error");
-  }
-});
-
-router.put("/leadUpdateById/:id", isSupAndSubAdmin, async (req, res) => {
-  const connection = socket.connection();
-  const participents = [];
-
-  try {
-    const { data, assign, srManager } = req.body;
-    const lead = await Lead.findById(req.params.id).populate("team");
-
-    lead.name = data.name;
-    lead.clientName = data.clientName;
-    lead.clientMobile = data.clientMobile;
-    lead.clientEmail = data.clientEmail;
-    lead.whatsapp = data.whatsapp;
-    lead.type = data.type;
-
-    if (!lead.self) {
-      if (!lead.team || lead.team.srManager != srManager) {
-        const team = await Team.findOne({
-          $and: [
-            { srManager },
-            {
-              $or: [
-                { srManager: assign },
-                { manager: assign },
-                { assistantManager: assign },
-                { teamLead: assign },
-                { agents: { $in: [assign] } },
-              ],
-            },
-          ],
+      if (connection) {
+        connection.emit("Delete Lead", {
+          type: "Lead",
+          actionBy: req.user._id,
         });
-        if (!team) return res.status(401).json("Team not found");
       }
-    }
 
-    if (lead.team) {
-      participents.push(lead.team.srManager);
-      participents.push(lead.team.manager);
-      participents.push(lead.team.assistantManager);
-      participents.push(lead.team.teamLead);
+      res.status(200).json("Leads deleted successfully");
+    } catch (err) {
+      console.log(err);
+      res.status(500).json("Internal server error");
     }
-
-    await lead.save();
-    if (connection) {
-      connection.emit("Update Lead", {
-        type: "Lead",
-        participents,
-        actionBy: req.user._id,
-        notifyUsers: [lead.assign && lead.assign._id],
-        message: "Lead Updated",
-      });
-    }
-
-    res.status(200).json("Lead Updated successfully");
-  } catch (err) {
-    console.log(err);
-    res.status(500).json("Internal server error");
   }
-});
+);
+
+router.put(
+  "/leadUpdateById/:id",
+  [verifyToken, permissionAccess("Leads", "edit")],
+  async (req, res) => {
+    const connection = socket.connection();
+    const participents = [];
+
+    try {
+      const { data, assign, srManager } = req.body;
+      const lead = await Lead.findById(req.params.id).populate("team");
+
+      lead.name = data.name;
+      lead.clientName = data.clientName;
+      lead.clientMobile = data.clientMobile;
+      lead.clientEmail = data.clientEmail;
+      lead.whatsapp = data.whatsapp;
+      lead.type = data.type;
+
+      if (!lead.self) {
+        if (!lead.team || lead.team.srManager != srManager) {
+          const team = await Team.findOne({
+            $and: [
+              { srManager },
+              {
+                $or: [
+                  { srManager: assign },
+                  { manager: assign },
+                  { assistantManager: assign },
+                  { teamLead: assign },
+                  { agents: { $in: [assign] } },
+                ],
+              },
+            ],
+          });
+          if (!team) return res.status(401).json("Team not found");
+        }
+      }
+
+      if (lead.team) {
+        participents.push(lead.team.srManager);
+        participents.push(lead.team.manager);
+        participents.push(lead.team.assistantManager);
+        participents.push(lead.team.teamLead);
+      }
+
+      await lead.save();
+      if (connection) {
+        connection.emit("Update Lead", {
+          type: "Lead",
+          participents,
+          actionBy: req.user._id,
+          notifyUsers: [lead.assign && lead.assign._id],
+          message: "Lead Updated",
+        });
+      }
+
+      res.status(200).json("Lead Updated successfully");
+    } catch (err) {
+      console.log(err);
+      res.status(500).json("Internal server error");
+    }
+  }
+);
 
 router.post("/bulkStatusUpdateById", verifyToken, async (req, res) => {
   const connection = socket.connection();
@@ -1528,47 +1546,97 @@ router.get("/getStatusHistory/:id", isAdminAndSrManager, getStatusHistory);
 
 router.get("/leadPoolList", verifyToken, leadPoolList);
 router.post("/claimLead/:id", verifyToken, claimLead);
-router.post("/sendToLeadPool", verifyToken, sendToLeadPool);
-
-// router.post("/add-invoice", isSupAndSubAdmin, addInvoice);
+router.post(
+  "/sendToLeadPool",
+  [verifyToken, permissionAccess("Leads", "leadPoolManagement")],
+  sendToLeadPool
+);
 
 // category api
-router.post("/add-category", isSupAndSubAdmin, addCategory);
+router.post(
+  "/add-category",
+  [verifyToken, permissionAccess("Expenses", "addCategory")],
+  addCategory
+);
 
 router.get("/get-all-category", getAllCategories);
 
-router.get("/get-category/:id", getCategoryById);
+router.get(
+  "/get-category/:id",
+  [verifyToken, permissionAccess("Expenses", "viewCategory")],
+  getCategoryById
+);
 
-router.put("/update-category/:id", isSupAndSubAdmin, updateCategoryById);
+router.put(
+  "/update-category/:id",
+  [verifyToken, permissionAccess("Expenses", "editCategory")],
+  updateCategoryById
+);
 
-router.post("/delete-category", isSupAndSubAdmin, deleteCategoryById);
+router.post(
+  "/delete-category",
+  [verifyToken, permissionAccess("Expenses", "deleteCategory")],
+  deleteCategoryById
+);
 
 // expense api
 router.post(
   "/add-expense",
-  verifyToken,
-  upload.fields([{ name: "receipt", maxCount: 10 }]),
+  [
+    verifyToken,
+    permissionAccess("Expenses", "add"),
+    upload.fields([{ name: "receipt", maxCount: 10 }]),
+  ],
+
   addExpense
 );
 router.get("/getExpenses", getExpenses);
-router.get("/get-expenses/:id", getExpenseById);
+router.get(
+  "/get-expenses/:id",
+  [verifyToken, permissionAccess("Expenses", "viewDetails")],
+  getExpenseById
+);
 router.get("/getUserByRole/", getUserByRole);
 
 router.put(
   "/update-expenses/:id",
-  [isSupAndSubAdmin, upload.fields([{ name: "receipt", maxCount: 10 }])],
+  [
+    verifyToken,
+    permissionAccess("Expenses", "edit"),
+    upload.fields([{ name: "receipt", maxCount: 10 }]),
+  ],
   updateExpenseById
 );
-router.post("/delete-expenses", isSupAndSubAdmin, deleteExpenseById);
+router.post(
+  "/delete-expenses",
+  [verifyToken, permissionAccess("Expenses", "delete")],
+  deleteExpenseById
+);
 
 // invoice api
 
-router.post("/add-invoice", isSupAndSubAdmin, addInvoice);
+router.post(
+  "/add-invoice",
+  [verifyToken, permissionAccess("Invoices", "raise")],
+  addInvoice
+);
 router.get("/getInvoices", getInvoices);
-router.get("/bookings/:id", getBookingDetailsById);
-router.post("/deleteInvoice", isSupAndSubAdmin, deleteInvoice);
+router.get(
+  "/bookings/:id",
+  [verifyToken, permissionAccess("Invoices", "viewDetails")],
+  getBookingDetailsById
+);
+router.post(
+  "/deleteInvoice",
+  [verifyToken, permissionAccess("Invoices", "delete")],
+  deleteInvoice
+);
 router.get("/getInvoiceById/:id", getInvoiceById);
-router.put("/updateInvoice/:id", isSupAndSubAdmin, updateInvoice);
+router.put(
+  "/updateInvoice/:id",
+  [verifyToken, permissionAccess("Invoices", "update")],
+  updateInvoice
+);
 router.put(
   "/uploadReceivedStatus/:id",
   upload.fields([

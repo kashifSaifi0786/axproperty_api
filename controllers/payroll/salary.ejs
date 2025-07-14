@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Salary Slip</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      margin: 30px;
+    }
+    .salary-slip {
+      max-width: 700px;
+      margin: auto;
+      /* border: 1px solid #ccc; */
+      padding: 20px;
+    }
+    h2 {
+      text-align: center;
+      margin-bottom: 20px;
+    }
+    .section {
+      margin-bottom: 20px;
+    }
+    .section table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+    .section td, .section th {
+      padding: 8px;
+      border: 1px solid #ddd;
+    }
+    .footer {
+      margin-top: 40px;
+      text-align: right;
+    }
+  </style>
+</head>
+<body>
+  <div class="salary-slip">
+    <h2 style="margin-bottom: 40px;">AX PREMIUM PROPERTIES<br>Salary Slip – <%= salary.month %> <%= salary.year %></h2>
+
+    <div class="section">
+      <table>
+        <tr>
+          <td><strong>Date of Joining:</strong></td>
+          <td><%= salary.user?.dateOfJoining || 'N/A' %></td>
+          <td><strong>Pay Period:</strong></td>
+          <td><%= salary.month %> <%= salary.year %></td>
+        </tr>
+        <tr>
+          <td><strong>Off Days:</strong></td>
+          <td colspan="3"><%= salary.offDays || 'N/A' %></td>
+        </tr>
+        <tr>
+          <td><strong>Employee Name:</strong></td>
+          <td><%= salary.user?.name %></td>
+          <td><strong>Designation:</strong></td>
+          <td><%= salary.user?.role %></td>
+        </tr>
+        <tr>
+          <td><strong>Department:</strong></td>
+          <td colspan="3"><%= salary.department?.name || 'N/A' %></td>
+        </tr>
+      </table>
+    </div>
+
+    <div class="section">
+      <table>
+        <tr>
+          <th>Earnings</th>
+          <th>Amount (AED)</th>
+          <th>Deductions</th>
+          <th>Amount (AED)</th>
+        </tr>
+
+        <% salary.breakdownArr.forEach(obj => { %>
+          <% 
+          const keys = Object.keys(obj)
+          const values = Object.values(obj)
+          %>
+         <tr>
+          <td><%= keys[0] != 0 ? keys[0] : '' %></td>
+          <td><%= values[0] != 0 ? values[0] : '' %></td>
+          <td><%= keys[1] != 0 ? keys[1] : '' %></td>
+          <td><%= values[1] != 0 ? values[1] : '' %></td>
+        </tr>
+        <% }) %>
+
+        <tr>
+          <th>Total Earnings</th>
+          <th><%= salary.totalEarning %></th>
+          <th>Total Deductions</th>
+          <th><%= salary.totalDeduction %></th>
+        </tr>
+      </table>
+    </div>
+
+    <div class="section">
+      <p><strong>Net Payable Salary:</strong> AED <%= salary.total %></p>
+    </div>
+
+    <div class="footer">
+      <p style="margin-bottom: -10px;">Authorized By:</p>
+      <p style="margin-bottom: 2px;"><em>System generated document. Signature not required.</em></p>
+      <small>Generated at <%= salary.generatedAt %></small>
+    </div>
+  </div>
+</body>
+</html>

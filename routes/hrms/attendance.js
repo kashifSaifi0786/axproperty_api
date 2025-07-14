@@ -1,5 +1,9 @@
 const router = require("express").Router();
-const { verifyToken, isSupAndSubAdmin } = require("../../middleware/access");
+const {
+  verifyToken,
+  isSupAndSubAdmin,
+  permissionAccess,
+} = require("../../middleware/access");
 // const Leave = require("../../model/hrms/leaves");
 const Att = require("../../model/hrms/attendance");
 const Team = require("../../model/team");
@@ -318,81 +322,85 @@ router.get("/getDetailsById/:id", verifyToken, async (req, res) => {
   }
 });
 
-router.post("/updateStatusById/:id", isSupAndSubAdmin, async (req, res) => {
-  const {
-    status,
-    remarks,
-    punchedIn,
-    punchedOut,
-    payType = leavePayTypes.unpaid,
-  } = req.body;
-  const today = dayjs().startOf("day");
+router.post(
+  "/updateStatusById/:id",
+  [verifyToken, permissionAccess("HRMS", "changeAttendanceStatus")],
+  async (req, res) => {
+    const {
+      status,
+      remarks,
+      punchedIn,
+      punchedOut,
+      payType = leavePayTypes.unpaid,
+    } = req.body;
+    const today = dayjs().startOf("day");
 
-  try {
-    const att = await Att.findById(req.params.id);
-    if (!att) return res.status(404).json("Record not found");
-    if (today < att.createdAt)
-      return res.status(403).json("Today's attendance is unchangeable");
+    try {
+      const att = await Att.findById(req.params.id);
+      if (!att) return res.status(404).json("Record not found");
+      if (today < att.createdAt)
+        return res.status(403).json("Today's attendance is unchangeable");
 
-    // Fetch the user associated with the attendance
-    const user = await User.findById(att.user);
-    if (!user) return res.status(404).json("User not found");
+      // Fetch the user associated with the attendance
+      const user = await User.findById(att.user);
+      if (!user) return res.status(404).json("User not found");
 
-    // Handle leave deduction for status changes
-    if (
-      payType === leavePayTypes.paid &&
-      ["leave", leaveTypes.halfDay].includes(status)
-    ) {
-      // const requiredLeaves = 1;
-      const deductingLeaves = status === "leaves" ? 1 : 0.5;
+      // Handle leave deduction for status changes
+      if (
+        payType === leavePayTypes.paid &&
+        ["leave", leaveTypes.halfDay].includes(status)
+      ) {
+        // const requiredLeaves = 1;
+        const deductingLeaves = status === "leaves" ? 1 : 0.5;
 
-      const result = deductLeaves({ user, deductingLeaves });
+        const result = deductLeaves({ user, deductingLeaves });
 
-      if (result.error) {
-        return res.status(400).json(result.error);
+        if (result.error) {
+          return res.status(400).json(result.error);
+        }
+        console.log(result);
+
+        // Check if user has enough leaves
+        // const availableLeaves = user.totalLeaves - user.usedLeaves;
+        // if (availableLeaves < requiredLeaves) {
+        //   return res
+        //     .status(400)
+        //     .json(`Not enough leave balance. Available: ${availableLeaves}`);
+        // }
+
+        // // Deduct leave if sufficient balance
+        // user.usedLeaves += requiredLeaves;
+        await user.save(); // Save the updated leave data for the user
       }
-      console.log(result);
 
-      // Check if user has enough leaves
-      // const availableLeaves = user.totalLeaves - user.usedLeaves;
-      // if (availableLeaves < requiredLeaves) {
-      //   return res
-      //     .status(400)
-      //     .json(`Not enough leave balance. Available: ${availableLeaves}`);
-      // }
+      att.issueDetails.changedBy = req.user._id;
+      att.issueDetails.name = req.user.name;
+      att.issueDetails.oldStatus = att.status;
+      att.issueDetails.role = req.user.role;
 
-      // // Deduct leave if sufficient balance
-      // user.usedLeaves += requiredLeaves;
-      await user.save(); // Save the updated leave data for the user
+      if (punchedIn) {
+        att.punchedIn = dayjs(punchedIn).toDate();
+      }
+
+      if (punchedOut) {
+        att.punchedOut = dayjs(punchedOut).toDate();
+      }
+
+      att.resolveRemarks = remarks;
+      att.status = status;
+      att.resolve = true;
+
+      await att.save();
+
+      return res
+        .status(200)
+        .json({ data: att, message: "Record status successfully updated" });
+    } catch (err) {
+      console.log(err);
+      res.status(500).json("Internal server error");
     }
-
-    att.issueDetails.changedBy = req.user._id;
-    att.issueDetails.name = req.user.name;
-    att.issueDetails.oldStatus = att.status;
-    att.issueDetails.role = req.user.role;
-
-    if (punchedIn) {
-      att.punchedIn = dayjs(punchedIn).toDate();
-    }
-
-    if (punchedOut) {
-      att.punchedOut = dayjs(punchedOut).toDate();
-    }
-
-    att.resolveRemarks = remarks;
-    att.status = status;
-    att.resolve = true;
-
-    await att.save();
-
-    return res
-      .status(200)
-      .json({ data: att, message: "Record status successfully updated" });
-  } catch (err) {
-    console.log(err);
-    res.status(500).json("Internal server error");
   }
-});
+);
 
 router.post("/issueRaiseById/:id", verifyToken, async (req, res) => {
   const { status, remarks } = req.body;
@@ -420,56 +428,34 @@ router.post("/issueRaiseById/:id", verifyToken, async (req, res) => {
   }
 });
 
-// router.post("/updatePunchTime/:id", async (req, res) => {
-//   const { punchedIn, punchedOut } = req.body;
+router.post(
+  "/approve-attendance/:id",
+  [verifyToken, permissionAccess("HRMS", "attendanceApproval")],
+  async (req, res) => {
+    try {
+      const attendanceId = req.params?.id;
 
-//   try {
-//     const id = req.params.id;
-//     const update = {
-//       $set: {
-//         punchedIn: dayjs(punchedIn).toDate(),
-//         punchedOut: dayjs(punchedOut).toDate()
-//       }
-//     };
+      if (!attendanceId) {
+        return res.status(404).json("Required fields are missing");
+      }
 
-//     const updatedAtt = await Att.findOneAndUpdate({_id:id}, update, { new: true });
+      let attendance = await Att.findById(attendanceId);
 
-//     if (!updatedAtt) {
-//       return res.status(404).json("Record not found");
-//     }
+      if (attendance.isApproved) {
+        return res.status(400).json("Attendance is already aproved");
+      }
 
-//     return res.status(200).json({ data: updatedAtt, message: "Attendance updated successfully" });
-//   } catch (err) {
-//     console.log(err);
-//     res.status(500).json("Internal server error");
-//   }
-// });
+      attendance.isApproved = true;
 
-// approve attendance route
-router.post("/approve-attendance/:id", isSupAndSubAdmin, async (req, res) => {
-  try {
-    const attendanceId = req.params?.id;
+      attendance.save();
 
-    if (!attendanceId) {
-      return res.status(404).json("Required fields are missing");
+      return res.status(200).json("Attendance aproved successfully");
+    } catch (err) {
+      console.log(err);
+      return res.status(500).json("Internal server error");
     }
-
-    let attendance = await Att.findById(attendanceId);
-
-    if (attendance.isApproved) {
-      return res.status(400).json("Attendance is already aproved");
-    }
-
-    attendance.isApproved = true;
-
-    attendance.save();
-
-    return res.status(200).json("Attendance aproved successfully");
-  } catch (err) {
-    console.log(err);
-    return res.status(500).json("Internal server error");
   }
-});
+);
 
 // get un-approved attendances
 router.get(

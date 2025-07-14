@@ -27,6 +27,15 @@ const socket = require("./socket");
 const HrmsAdminSettings = require("./routes/hrms/hrmsAdminSettings");
 const Recruitment = require("./routes/hrms/recruitment");
 const Refferal = require("./routes/hrms/refferal");
+const Permission = require("./routes/userPermission");
+
+// payroll
+const departmentRouter = require("./routes/payroll/department");
+const shiftRouter = require("./routes/payroll/shift");
+const offDaysRouter = require("./routes/payroll/offDays");
+const holidaysRouter = require("./routes/payroll/holiday");
+const ExtraAllowance = require("./routes/payroll/extraAllowance");
+const salary = require("./routes/payroll/salary");
 
 dotenv.config();
 
@@ -80,6 +89,18 @@ app.use("/api/hrms/hrms-settings", HrmsAdminSettings);
 app.use("/api", leadRouter);
 app.use("/api/recruitment", Recruitment);
 app.use("/api/refferal", Refferal);
+app.use("/api/permission", Permission);
+
+
+// payroll
+app.use("/api/departments", departmentRouter);
+app.use("/api/shifts", shiftRouter);
+app.use("/api/offdays", offDaysRouter);
+app.use("/api/holidays", holidaysRouter);
+app.use("/api/extra-allowances", ExtraAllowance);
+app.use("/api/salary", salary);
+
+
 
 app.get("/health", (req, res) => {
   res.status(200).json({
