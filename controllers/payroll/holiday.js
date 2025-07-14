@@ -631,103 +631,117 @@ const getHolidays = async (req, res) => {
 
 
 const holidayAssignment = async (req, res) => {
-  const {
-    departments = [],
-    users = [],
-    customHolidays = [],
-    excludedHolidays = [],
-    removeCustomHolidays = [],
-    removeExcludedHolidays = []
-  } = req.body;
+    const {
+        departments = [],
+        users = [],
+        customHolidays = [],
+        excludedHolidays = [],
+        removeCustomHolidays = [],
+        removeExcludedHolidays = []
+    } = req.body;
 
-  if ((departments.length === 0 && users.length === 0)) {
-    return res.status(400).json({
-      message: "Please provide departments or users and holiday info."
-    });
-  }
-
-  try {
-    let count = 0;
-
-    const customHolidayIds = customHolidays.map(ch => ch.holiday.toString());
-    const removeCustomIdsSet = new Set(removeCustomHolidays.map(id => id.toString()));
-    const removeExcludedIdsSet = new Set(removeExcludedHolidays.map(id => id.toString()));
-
-    // Remove any excludedHoliday that is also being added to customHolidays
-    const finalExcluded = excludedHolidays.filter(
-      id => !customHolidayIds.includes(id.toString())
-    );
-
-    const processEntityList = (entities, Model) => {
-      const bulkOps = entities.map(entity => {
-        // --- CUSTOM HOLIDAYS ---
-        const existingCustom = entity.customHolidays || [];
-        const customMap = new Map();
-
-        // Add new and existing (except those to be removed)
-        [...existingCustom, ...customHolidays].forEach(ch => {
-          const key = ch.holiday.toString();
-          if (!removeCustomIdsSet.has(key)) {
-            customMap.set(key, ch);
-          }
+    if ((departments.length === 0 && users.length === 0)) {
+        return res.status(400).json({
+            message: "Please provide departments or users and holiday info."
         });
-
-        const updatedCustom = Array.from(customMap.values());
-
-        // --- EXCLUDED HOLIDAYS ---
-        const existingExcluded = (entity.excludedHolidays || []).map(id => id.toString());
-        const mergedExcluded = new Set([...existingExcluded, ...finalExcluded]);
-
-        // Remove overlaps with customHoliday additions
-        for (const id of customHolidayIds) {
-          mergedExcluded.delete(id);
-        }
-
-        // Also remove any explicitly provided
-        for (const id of removeExcludedIdsSet) {
-          mergedExcluded.delete(id);
-        }
-
-        const updatedExcluded = Array.from(mergedExcluded);
-
-        return {
-          updateOne: {
-            filter: { _id: entity._id },
-            update: {
-              $set: {
-                customHolidays: updatedCustom,
-                excludedHolidays: updatedExcluded
-              }
-            }
-          }
-        };
-      });
-
-      return bulkOps;
-    };
-
-    if (users.length > 0) {
-      const usersToUpdate = await User.find({ _id: { $in: users } });
-      const bulkOps = processEntityList(usersToUpdate, User);
-      if (bulkOps.length > 0) {
-        const result = await User.bulkWrite(bulkOps);
-        count = result.modifiedCount || result.nModified || result.n;
-      }
-    } else if (departments.length > 0) {
-      const departmentsToUpdate = await Department.find({ _id: { $in: departments } });
-      const bulkOps = processEntityList(departmentsToUpdate, Department);
-      if (bulkOps.length > 0) {
-        const result = await Department.bulkWrite(bulkOps);
-        count = result.modifiedCount || result.nModified || result.n;
-      }
     }
 
-    res.status(200).json({ message: `Modified ${count} record(s)` });
+    try {
+        let count = 0;
 
-  } catch (err) {
-    console.error("Error in holidayAssignment:", err);
-    res.status(500).json({ message: "Error: " + err.message });
-  }
+        const customHolidayIds = customHolidays.map(ch => ch.holiday.toString());
+        const removeCustomIdsSet = new Set(removeCustomHolidays.map(id => id.toString()));
+        const removeExcludedIdsSet = new Set(removeExcludedHolidays.map(id => id.toString()));
+
+        // Remove any excludedHoliday that is also being added to customHolidays
+        const finalExcluded = excludedHolidays.filter(
+            id => !customHolidayIds.includes(id.toString())
+        );
+
+        const processEntityList = (entities, Model) => {
+            const bulkOps = entities.map(entity => {
+                // --- CUSTOM HOLIDAYS ---
+                const existingCustom = entity.customHolidays || [];
+                const customMap = new Map();
+
+                // Add new and existing (except those to be removed)
+                // [...existingCustom, ...customHolidays].forEach(ch => {
+                //   const key = ch.holiday.toString();
+                //   if (!removeCustomIdsSet.has(key)) {
+                //     customMap.set(key, ch);
+                //   }
+                // });
+                [...existingCustom, ...customHolidays].forEach(ch => {
+                    const key = ch.holiday.toString();
+                    if (removeCustomIdsSet.has(key)) return;
+
+                    // If already exists and is being updated, overwrite with latest
+                    if (!customMap.has(key) || customHolidayIds.includes(key)) {
+                        customMap.set(key, {
+                            holiday: ch.holiday,
+                            changedStartDate: new Date(ch.changedStartDate),
+                            changedEndDate: new Date(ch.changedEndDate)
+                        });
+                    }
+                });
+
+
+                const updatedCustom = Array.from(customMap.values());
+
+                // --- EXCLUDED HOLIDAYS ---
+                const existingExcluded = (entity.excludedHolidays || []).map(id => id.toString());
+                const mergedExcluded = new Set([...existingExcluded, ...finalExcluded]);
+
+                // Remove overlaps with customHoliday additions
+                for (const id of customHolidayIds) {
+                    mergedExcluded.delete(id);
+                }
+
+                // Also remove any explicitly provided
+                for (const id of removeExcludedIdsSet) {
+                    mergedExcluded.delete(id);
+                }
+
+                const updatedExcluded = Array.from(mergedExcluded);
+
+                return {
+                    updateOne: {
+                        filter: { _id: entity._id },
+                        update: {
+                            $set: {
+                                customHolidays: updatedCustom,
+                                excludedHolidays: updatedExcluded
+                            }
+                        }
+                    }
+                };
+            });
+
+            return bulkOps;
+        };
+
+        if (users.length > 0) {
+            const usersToUpdate = await User.find({ _id: { $in: users } });
+            const bulkOps = processEntityList(usersToUpdate, User);
+            if (bulkOps.length > 0) {
+                const result = await User.bulkWrite(bulkOps);
+                count = result.modifiedCount || result.nModified || result.n;
+            }
+        } else if (departments.length > 0) {
+            const departmentsToUpdate = await Department.find({ _id: { $in: departments } });
+            const bulkOps = processEntityList(departmentsToUpdate, Department);
+            if (bulkOps.length > 0) {
+                const result = await Department.bulkWrite(bulkOps);
+                count = result.modifiedCount || result.nModified || result.n;
+            }
+        }
+
+        res.status(200).json({ message: `Modified ${count} record(s)` });
+
+    } catch (err) {
+        console.error("Error in holidayAssignment:", err);
+        res.status(500).json({ message: "Error: " + err.message });
+    }
 }
 
 
