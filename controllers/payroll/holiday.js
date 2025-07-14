@@ -323,10 +323,15 @@ const getDepartmentsWithHolidayCount = async (req, res) => {
                 _id: 1,
                 name: 1,
                 departmentHead: 1,
-                excludedHolidaysCount: { $size: "$excludedHolidays" },
-                customHolidaysCount: { $size: "$customHolidays" }
+                excludedHolidaysCount: {
+                    $size: { $ifNull: ["$excludedHolidays", []] }
+                },
+                customHolidaysCount: {
+                    $size: { $ifNull: ["$customHolidays", []] }
+                }
             }
-        })
+        });
+
 
         const results = await Department.aggregatePaginate(
             Department.aggregate(pipeline),
