@@ -25,6 +25,7 @@ const Salary = require("../../model/payroll/salary");
 const ExtraAllowance = require("../../model/payroll/extraAllowance");
 const Booking = require("../../model/booking");
 const TeamIncentive = require("../../model/teamIncentive")
+const Incentive = require("../../model/incentive")
 const Expense = require("../../model/expenseSchema")
 
 const { paginationKeys, formatDate } = require("../../utils/commonMethod");
@@ -959,9 +960,8 @@ const downloadSalarySlip = async (req, res) => {
 
 
 // calculate P&L
-const PnLOverview = async (req, res) => {
+const getPnLOverview = async (duration) => {
   try {
-    const { duration } = req.params; // weekly, monthly, quarterly, half-yearly, yearly
     const startDate = dayjs();
     let endDate;
 
@@ -985,29 +985,42 @@ const PnLOverview = async (req, res) => {
         return res.status(400).json({ error: "Invalid duration" });
     }
 
-    const bookings = await Booking.find({
-      createdAt: {
-        $gte: endDate.toDate(),
-        $lte: startDate.toDate(),
-      }
-    }).select("commission clientLoyalty brokerReferral teamSnapshot paymentStatus");
+    const [bookings, teamIncentives, individualIncentives, salaries] = await Promise.all([
+      Booking.find({
+        createdAt: {
+          $gte: endDate.toDate(),
+          $lte: startDate.toDate(),
+        }
+      }).select("commission clientLoyalty brokerReferral"),
+      TeamIncentive.find({
+        createdAt: {
+          $gte: endDate.toDate(),
+          $lte: startDate.toDate()
+        }
+      }).select("incentiveAmount, status"),
+      Incentive.find({
+        createdAt: {
+          $gte: endDate.toDate(),
+          $lte: startDate.toDate()
+        }
+      }).select("paidIncentive totalIncentive"),
+      Salary.find({
+        createdAt: {
+          $gte: endDate.toDate(),
+          $lte: startDate.toDate()
+        }
+      }).select("total")
+    ])
 
-    const srManagers = bookings.map(itm => itm?.teamSnapshot?.srManager).filter(Boolean);
-    const teams = bookings.map(itm => itm?.teamSnapshot?.teamId).filter(Boolean);
-
-    const totalRevenue = bookings.reduce((acc, doc) => {
+    const revenue = bookings.reduce((acc, doc) => {
       const netRevenue = (doc?.commission || 0) - (doc?.clientLoyalty || 0) - (doc?.brokerReferral || 0);
       return acc + netRevenue;
     }, 0);
 
-    const teamIncentives = await TeamIncentive.find({
-      userId: { $in: srManagers },
-    }).select("incentiveAmount, status");
 
-    // paid & unpaid team incentine
     let paidteamIncentive = 0
     let unpaidteamIncentive = 0
-
+    
     teamIncentives.forEach((itm) => {
       if (itm.status === "in_progress") {
         unpaidteamIncentive += itm?.incentiveAmount ?? 0
@@ -1018,14 +1031,35 @@ const PnLOverview = async (req, res) => {
 
     // individual incentive
     // paid & unpaid
+    let paidIndividualIncentive = 0
+    let unpaidIndividualIncentive = 0
 
+    individualIncentives.forEach((itm) => {
+      paidIndividualIncentive = itm.paidIncentive
+      unpaidIndividualIncentive = itm?.totalIncentive - itm?.paidIncentive
+    })
 
     // salary 
     // paid & unpaid
+    let paidSalary = 0;
+    let unpaidSalary = 0;
 
+    salaries.forEach((itm) => {
+      if (itm.status !== "Paid") {
+        unpaidSalary += itm?.total ?? 0
+      } else {
+        paidSalary += itm?.total ?? 0
+      }
+    })
+
+    return {
+      totalRevenue: Math.floor(revenue),
+      totalPaid: Math.floor(paidIndividualIncentive + paidSalary + paidteamIncentive),
+      totalUnpaid: Math.floor(unpaidIndividualIncentive + unpaidSalary + unpaidteamIncentive),
+    }
   } catch (error) {
     console.error("PnL Overview Error:", error);
-    return res.status(500).json({ error: "Internal Server Error" });
+    throw error;
   }
 };
 
@@ -1070,88 +1104,110 @@ const generateIntervals = (duration) => {
   return units;
 };
 
-const PnL = async (req, res) => {
+
+
+const getPnL = async (duration) => {
   try {
-    const { duration } = req.params;
     const durationKey = duration.toLowerCase();
     const intervals = generateIntervals(durationKey);
 
     const results = [];
 
     for (const interval of intervals) {
-      const bookings = await Booking.find({
-        createdAt: { $gte: interval.start, $lte: interval.end }
-      }).select("commission clientLoyalty brokerReferral teamSnapshot");
 
-      const srManagers = bookings.map(itm => itm?.teamSnapshot?.srManager).filter(Boolean);
-      const teams = bookings.map(itm => itm?.teamSnapshot?.teamId).filter(Boolean);
+      const [bookings, teamIncentives, expenses, individualIncentives] = await Promise.all([
+        Booking.find({
+          createdAt: { $gte: interval.start, $lte: interval.end }
+        }).select("commission clientLoyalty brokerReferral teamSnapshot"),
+        TeamIncentive.find({
+          // userId: { $in: srManagers },
+          // status: { $ne: "in_progress" }
+          createdAt: { $gte: interval.start, $lte: interval.end }
+        }).select("incentiveAmount"),
+        Expense.aggregate([
+          {
+            $lookup: {
+              from: "categories",
+              localField: "expenseCategory",
+              foreignField: "_id",
+              as: "expenseCategory"
+            }
+          },
+          { $unwind: { path: "$expenseCategory", preserveNullAndEmptyArrays: true } },
+          {
+            $lookup: {
+              from: "categories",
+              localField: "expenseSubCategory",
+              foreignField: "_id",
+              as: "expenseSubCategory"
+            }
+          },
+          { $unwind: { path: "$expenseSubCategory", preserveNullAndEmptyArrays: true } },
+          {
+            $match: {
+              $or: [
+                { "expenseCategory.CategoryName": { $not: /general/i } },
+                { "expenseSubCategory.CategoryName": { $not: /general/i } }
+              ],
+              expenseDate: {
+                $gte: interval.start,
+                $lte: interval.end
+              },
+              // $or: [
+              //   { "responsiblePerson._id": { $in: srManagers } },
+              //   { "team._id": { $in: teams } }
+              // ]
+            }
+          }
+        ]),
+        Incentive.find({
+          createdAt: { $gte: interval.start, $lte: interval.end }
+        }).select("totalIncentive")
+      ])
 
       const revenue = bookings.reduce((acc, doc) => {
         const netRevenue = (doc?.commission || 0) - (doc?.clientLoyalty || 0) - (doc?.brokerReferral || 0);
         return acc + netRevenue;
       }, 0);
-
-      const teamIncentives = await TeamIncentive.find({
-        userId: { $in: srManagers },
-        status: { $ne: "in_progress" }
-      }).select("incentiveAmount");
-
       const totalTeamIncentive = teamIncentives.reduce((acc, doc) => acc + (doc?.incentiveAmount || 0), 0);
-
-      const expenses = await Expense.aggregate([
-        {
-          $lookup: {
-            from: "categories",
-            localField: "expenseCategory",
-            foreignField: "_id",
-            as: "expenseCategory"
-          }
-        },
-        { $unwind: { path: "$expenseCategory", preserveNullAndEmptyArrays: true } },
-        {
-          $lookup: {
-            from: "categories",
-            localField: "expenseSubCategory",
-            foreignField: "_id",
-            as: "expenseSubCategory"
-          }
-        },
-        { $unwind: { path: "$expenseSubCategory", preserveNullAndEmptyArrays: true } },
-        {
-          $match: {
-            $or: [
-              { "expenseCategory.CategoryName": { $not: /general/i } },
-              { "expenseSubCategory.CategoryName": { $not: /general/i } }
-            ],
-            expenseDate: {
-              $gte: interval.start,
-              $lte: interval.end
-            },
-            $or: [
-              { "responsiblePerson._id": { $in: srManagers } },
-              { "team._id": { $in: teams } }
-            ]
-          }
-        }
-      ]);
-
       const totalExpense = expenses.reduce((acc, itm) => acc + (itm?.expenseAmount || 0), 0);
+      const totalIndividualIncentive = individualIncentives.reduce((acc, doc) => acc + (doc?.totalIncentive || 0), 0);
 
       results.push({
         label: interval.label,
-        revenue,
-        expense: totalExpense + totalTeamIncentive,
-        pnl: revenue - totalExpense - totalTeamIncentive
+        revenue: Math.floor(revenue),
+        expense: Math.floor(totalExpense),
+        teamIncentive: Math.floor(totalTeamIncentive),
+        individualIncentive: Math.floor(totalIndividualIncentive),
+        profit: Math.floor(revenue - totalExpense - totalTeamIncentive - totalIndividualIncentive)
       });
     }
 
-    res.json({ duration: durationKey, data: results });
+    return { duration: durationKey, data: results }
   } catch (err) {
     console.error("PnL error:", err);
-    res.status(500).json({ error: "Internal Server Error" });
+    throw err
   }
 }
 
+
+
+const getPnLAndOverview = async (req, res) => {
+  const { duration = "yearly" } = req.params; // weekly, monthly, quarterly, half-yearly, yearly
+  try {
+    const PnLPromise = getPnL(duration)
+    const PnLoverviewPromise = getPnLOverview(duration)
+    const results = await Promise.all([PnLPromise, PnLoverviewPromise])
+    res.status(200).json({
+      message: "PnL fetched successfully",
+      ...results[0],
+      ...results[1],
+    })
+  } catch (err) {
+    console.error("PnL error:", err);
+    res.status(500).json({ message: "Internal Server Error" });
+  }
+}
 
 
 module.exports = {
@@ -1161,6 +1217,5 @@ module.exports = {
   getAllSalaries,
   updateSalaryStatus,
   downloadSalarySlip,
-  PnL,
-  PnLOverview
+  getPnLAndOverview,
 };
