@@ -147,7 +147,6 @@ const calculateSalary = async (userId, month, year, returnResp = false) => {
 
   if (!effectiveShift || !Object.prototype.hasOwnProperty.call(effectiveShift, "startTime") || !Object.prototype.hasOwnProperty.call(effectiveShift, "endTime")) {
     const msg = `Shift time unavailable, neither in it's department nor in the user`;
-    console.log(msg)
     return `Shift time unavailable, neither in it's department nor in the user`;
   }
 
@@ -939,7 +938,6 @@ const downloadSalarySlip = async (req, res) => {
 
     filepath = path.resolve(__dirname, "./salary.ejs")
     const html = await ejs.renderFile(filepath, { salary }, { async: true })
-    console.log(html)
     const browser = await puppeteer.launch()
     const page = await browser.newPage()
     await page.setContent(html, { waitUntil: 'domcontentloaded' });
@@ -1035,8 +1033,8 @@ const getPnLOverview = async (duration) => {
     let unpaidIndividualIncentive = 0
 
     individualIncentives.forEach((itm) => {
-      paidIndividualIncentive = itm.paidIncentive
-      unpaidIndividualIncentive = itm?.totalIncentive - itm?.paidIncentive
+      paidIndividualIncentive += itm?.paidIncentive ?? 0
+      unpaidIndividualIncentive += (itm?.totalIncentive ?? 0) - (itm?.paidIncentive ?? 0)
     })
 
     // salary 
@@ -1173,13 +1171,15 @@ const getPnL = async (duration) => {
       const totalExpense = expenses.reduce((acc, itm) => acc + (itm?.expenseAmount || 0), 0);
       const totalIndividualIncentive = individualIncentives.reduce((acc, doc) => acc + (doc?.totalIncentive || 0), 0);
 
+      const profit = Math.floor(revenue - (totalExpense - totalTeamIncentive - totalIndividualIncentive))
       results.push({
         label: interval.label,
         revenue: Math.floor(revenue),
         expense: Math.floor(totalExpense),
         teamIncentive: Math.floor(totalTeamIncentive),
         individualIncentive: Math.floor(totalIndividualIncentive),
-        profit: Math.floor(revenue - totalExpense - totalTeamIncentive - totalIndividualIncentive)
+        loss: Math.floor(totalExpense + totalTeamIncentive + totalIndividualIncentive),
+        profit: profit < 0 ? 0 : profit
       });
     }
 
