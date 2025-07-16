@@ -51,7 +51,7 @@ const monthIndices = {
   11: "Dec",
 };
 
-const calculateSalary = async (userId, month, year, returnResp = false) => {
+const calculateSalary = async (userId, month, year, returnResp = false, status="Unpaid") => {
   const start = dayjs.tz(`${year}-${month}-25`, "Asia/Dubai");
   const end = start.add(1, "month").date(25);
 
@@ -286,7 +286,7 @@ const calculateSalary = async (userId, month, year, returnResp = false) => {
   const salaryData = {
     user: userId,
     department: user.department._id,
-    status: "unpaid",
+    status,
     month,
     year,
     deduction: {
