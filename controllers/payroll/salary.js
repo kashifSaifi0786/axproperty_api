@@ -57,11 +57,19 @@ const calculateSalary = async (userId, month, year, returnResp = false) => {
 
   const user = await User.findById(userId)
     .populate("department")
+    .populate({
+      path: "shift.detail",
+      strictPopulate: false,
+    })
     .populate("excludedHolidays")
     .populate("customHolidays.holiday");
 
   const department = await Department.findById(user?.department?._id)
     .populate("excludedHolidays")
+    .populate({
+      path: "shift.detail",
+      strictPopulate: false,
+    })
     .populate("customHolidays.holiday");
 
   const effectiveShift = user?.shift?.type ? user?.shift : department?.shift;
@@ -161,17 +169,24 @@ const calculateSalary = async (userId, month, year, returnResp = false) => {
     halfDayLeaves = 0,
     missingAttendance = 0;
 
-  if (
-    !effectiveShift ||
-    !Object.prototype.hasOwnProperty.call(effectiveShift, "startTime") ||
-    !Object.prototype.hasOwnProperty.call(effectiveShift, "endTime")
-  ) {
+  if (!effectiveShift) {
     const msg = `Shift time unavailable, neither in it's department nor in the user`;
     return `Shift time unavailable, neither in it's department nor in the user`;
   }
 
-  const shiftStart = dayjs.tz(effectiveShift.startTime, "HH:mm", "Asia/Dubai");
-  const shiftEnd = dayjs.tz(effectiveShift.endTime, "HH:mm", "Asia/Dubai");
+  let shiftStart;
+  let shiftEnd;
+  if (effectiveShift?.detail && typeof effectiveShift?.detail === "object") {
+    shiftStart = dayjs.tz(
+      effectiveShift.detail.startTime,
+      "HH:mm",
+      "Asia/Dubai"
+    );
+    shiftEnd = dayjs.tz(effectiveShift.detail.endTime, "HH:mm", "Asia/Dubai");
+  } else {
+    shiftStart = dayjs.tz(effectiveShift.startTime, "HH:mm", "Asia/Dubai");
+    shiftEnd = dayjs.tz(effectiveShift.endTime, "HH:mm", "Asia/Dubai");
+  }
 
   days.forEach((day) => {
     if (!day.isWorkingDay) return;
@@ -277,15 +292,17 @@ const calculateSalary = async (userId, month, year, returnResp = false) => {
     deduction: {
       fullDayleaves: {
         total: fullDayLeaves,
-        deductionAmount: fullDayLeaves * salaryPerDay,
+        deductionAmount: parseFloat((fullDayLeaves * salaryPerDay).toFixed(2)),
       },
       halfDayleaves: {
         total: halfDayLeaves,
-        deductionAmount: halfDayLeaves * halfDaySalary,
+        deductionAmount: parseFloat((halfDayLeaves * halfDaySalary).toFixed(2)),
       },
       missingAttendance: {
         total: missingAttendance,
-        deductionAmount: missingAttendance * salaryPerDay,
+        deductionAmount: parseFloat(
+          (missingAttendance * salaryPerDay).toFixed(2)
+        ),
       },
     },
     salary: {
@@ -298,7 +315,9 @@ const calculateSalary = async (userId, month, year, returnResp = false) => {
     salaryData.deduction.fullDayleaves.deductionAmount +
     salaryData.deduction.halfDayleaves.deductionAmount +
     salaryData.deduction.missingAttendance.deductionAmount;
-  salaryData.total = baseSalary - totalDeduction + allowanceAmount;
+  salaryData.total = parseFloat(
+    (baseSalary - totalDeduction + allowanceAmount).toFixed(2)
+  );
 
   if (returnResp) {
     const savedSalary = await Salary.findOneAndUpdate(
