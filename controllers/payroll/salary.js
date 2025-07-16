@@ -51,7 +51,7 @@ const monthIndices = {
   11: "Dec",
 };
 
-const calculateSalary = async (userId, month, year, returnResp = false) => {
+const calculateSalary = async (userId, month, year, returnResp = false, status = "Unpaid") => {
   const start = dayjs.tz(`${year}-${month}-25`, "Asia/Dubai");
   const end = start.add(1, "month").date(25);
 
@@ -286,7 +286,7 @@ const calculateSalary = async (userId, month, year, returnResp = false) => {
   const salaryData = {
     user: userId,
     department: user.department._id,
-    status: "unpaid",
+    status,
     month,
     year,
     deduction: {
@@ -410,7 +410,8 @@ const reCalculateSalary = async (req, res) => {
       salary.user?.toString(),
       salary.month,
       salary.year,
-      true
+      true,
+      salary?.status
     );
     if (!result) {
       res.status(500).json({
@@ -493,44 +494,50 @@ const downloadSalaries = async (pipeline, res) => {
       },
     ];
 
-    const cursor = Lead.aggregate(pipeline).cursor({
+    const cursor = Salary.aggregate(pipeline).cursor({
       batchSize: 1000,
     });
+
+    const rows = [];
+
     await cursor.eachAsync((doc) => {
       if (!doc) return;
-      worksheet.addRow({
-        userName: doc?.user.name,
-        userRole: doc?.user.role,
-        userEmpCode: doc?.user.empCode ?? "",
+      rows.push({
+        userName: doc?.user?.name ?? "",
+        userRole: doc?.user?.role ?? "",
+        userEmpCode: doc?.user?.empCode ?? "",
         departmentName: doc?.department?.name ?? "",
-        teamName: doc?.team.name ?? "",
+        teamName: doc?.team?.name ?? "",
         month: monthIndices?.[doc?.month],
         year: doc?.year,
-        status: doc.status,
-        total: doc?.total,
-        salaryBase: doc?.salary.base,
+        status: doc?.status,
+        total: doc?.total ?? 0,
+        salaryBase: doc?.salary?.base ?? 0,
         deductionFullDayleavesTotal: doc?.deduction?.fullDayleaves?.total ?? 0,
         deductionFullDayleavesDeductionAmount:
           doc?.deduction?.fullDayleaves?.deductionAmount ?? 0,
         deductionHalfDayleavesTotal: doc?.deduction?.halfDayleaves?.total ?? 0,
         deductionHalfDayleavesDeductionAmount:
-          doc?.deduction?.halfDayleaves?.deductionAmount,
-        deductionMissingAttendance: doc?.deduction.missingAttendance.total ?? 0,
+          doc?.deduction?.halfDayleaves?.deductionAmount ?? 0,
+        deductionMissingAttendance: doc?.deduction?.missingAttendance?.total ?? 0,
         deductionMissingAttendanceDeductionAmount:
-          doc?.deduction.missingAttendance.deductionAmount ?? 0,
-        salaryExtraAllowancesTotal: (doc?.salary.extraAllowances ?? []).reduce(
-          (acc, itm) => acc + itm?.amount,
+          doc?.deduction?.missingAttendance?.deductionAmount ?? 0,
+        salaryExtraAllowancesTotal: (doc?.salary?.extraAllowances ?? []).reduce(
+          (acc, itm) => acc + (itm?.amount || 0),
           0
         ),
       });
     });
+
+    worksheet.addRows(rows);
+
 
     res.setHeader(
       "Content-Type",
       "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
     );
     res.setHeader("Content-Disposition", "attachment; filename=salaries.xlsx");
-    workbook.xlsx.write(res).then(() => {
+    excelbook.xlsx.write(res).then(() => {
       res.end();
     });
     return;
@@ -683,7 +690,7 @@ const getAllSalaries = async (req, res) => {
       pipeline.push({ $match: { [dateKey]: dateFilter } });
     }
 
-    if (month) {
+    if (month && month != "undefined") {
       pipeline.push({ $match: { month } });
     }
 
