@@ -4,6 +4,7 @@ const {
   addExtraAllowance,
   fetchAllowance,
   allowanceDetail,
+  deleteAllowance,
 } = require("../../controllers/payroll/extraAllowance");
 // const { isSupAndSubAdmin } = require("../../middleware/access");
 const { verifyToken } = require("../../middleware/access")
@@ -17,7 +18,8 @@ router.delete("/groups/:id", verifyToken, deleteAllowanceGroup);
 
 // Extra Expense
 router.post("/add", verifyToken, addExtraAllowance);
-router.get("/:id", verifyToken, allowanceDetail);
 router.get("/", verifyToken, fetchAllowance);
+router.get("/:id", verifyToken, allowanceDetail);
+router.delete("/:id", verifyToken, deleteAllowance);
 
 module.exports = router;

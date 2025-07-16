@@ -121,4 +121,21 @@ const fetchAllowance = async (req, res) => {
 };
 
 
-module.exports = { addExtraAllowance, allowanceDetail, fetchAllowance };
+const deleteAllowance = async (req, res) => {
+  try {
+    const { id } = req.params;
+    // verify there is no linking
+    const deleted = await ExtraAllowance.findByIdAndDelete(id);
+
+    if (!deleted) {
+      return res.status(404).json({ message: 'Allowance not found' });
+    }
+
+    return res.status(200).json({ message: 'Allowance deleted successfully' });
+  } catch (err) {
+    return res.status(500).json({ message: 'Failed to delete allowance', details: err.message });
+  }
+};
+
+
+module.exports = { addExtraAllowance, allowanceDetail, fetchAllowance, deleteAllowance };
