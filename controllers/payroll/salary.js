@@ -410,7 +410,8 @@ const reCalculateSalary = async (req, res) => {
       salary.user?.toString(),
       salary.month,
       salary.year,
-      true
+      true,
+      salary?.status
     );
     if (!result) {
       res.status(500).json({
