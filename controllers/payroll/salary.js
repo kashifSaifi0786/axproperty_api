@@ -684,7 +684,7 @@ const getAllSalaries = async (req, res) => {
       pipeline.push({ $match: { [dateKey]: dateFilter } });
     }
 
-    if (month) {
+    if (month != "undefined") {
       pipeline.push({ $match: { month } });
     }
 
