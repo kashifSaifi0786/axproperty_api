@@ -27,6 +27,7 @@ const socket = require("./socket");
 const HrmsAdminSettings = require("./routes/hrms/hrmsAdminSettings");
 const Recruitment = require("./routes/hrms/recruitment");
 const Refferal = require("./routes/hrms/refferal");
+const Permission = require("./routes/userPermission");
 
 // payroll
 const departmentRouter = require("./routes/payroll/department");
@@ -88,6 +89,7 @@ app.use("/api/hrms/hrms-settings", HrmsAdminSettings);
 app.use("/api", leadRouter);
 app.use("/api/recruitment", Recruitment);
 app.use("/api/refferal", Refferal);
+app.use("/api/permission", Permission);
 
 
 // payroll
