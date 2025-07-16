@@ -9,5 +9,6 @@ router.get("/", verifyToken, getAllSalaries)
 router.get("/:id", verifyToken, getSalarybyId)
 router.put("/:id", verifyToken, updateSalaryStatus) 
 router.get("/:id/recalculate", verifyToken, reCalculateSalary)
+router.get("/:id/download", verifyToken, downloadSalarySlip)
 
 module.exports = router
