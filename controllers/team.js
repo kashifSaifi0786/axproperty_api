@@ -43,6 +43,19 @@ const updateUserInTeam = async (userId, previosRole, newRole) => {
   }
 };
 
+const getMyTeams = async (req, res) => {
+  try {
+    const teams = await Team.find({}).select("name");
+    if (!teams) return res.status(404).json({ error: "Teams not found" });
+
+    res.status(200).json({ data: teams });
+  } catch (err) {
+    console.log("get my teams:", err);
+    res.status(500).json({ error: "Internal Server error" });
+  }
+};
+
 module.exports = {
   updateUserInTeam,
+  getMyTeams,
 };

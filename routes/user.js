@@ -7,6 +7,7 @@ const {
   isSupAndSubAdmin,
   verifyToken,
   isSupAdmin,
+  permissionAccess,
 } = require("../middleware/access");
 const jwt = require("jsonwebtoken");
 const mailService = require("../mailService");
@@ -21,59 +22,67 @@ let userTypes = {
   team_lead: "teamLead",
 };
 
-router.post("/", isSupAndSubAdmin, async (req, res) => {
-  const { name, email, role } = req.body;
+router.post(
+  "/",
+  [verifyToken, permissionAccess("Users", "add")],
+  async (req, res) => {
+    const { name, email, role } = req.body;
 
-  if (!name || !email || !role)
-    return res.status(401).json("Fields are required.");
+    if (!name || !email || !role)
+      return res.status(401).json("Fields are required.");
 
-  try {
-    const existingUser = await User.findOne({ email });
-    if (existingUser) return res.status(401).json("Email Already exists.");
+    try {
+      const existingUser = await User.findOne({ email });
+      if (existingUser) return res.status(401).json("Email Already exists.");
 
-    const genPas = generatePassword();
-    const lastUser = await User.find().sort({ createdAt: -1 }).limit(1);
-    const customId = uniqueId(
-      lastUser.length > 0 ? lastUser[0].customId : "AXP0001"
-    );
+      const genPas = generatePassword();
+      const lastUser = await User.find().sort({ createdAt: -1 }).limit(1);
+      const customId = uniqueId(
+        lastUser.length > 0 ? lastUser[0].customId : "AXP0001"
+      );
 
-    const user = new User({
-      email,
-      role,
-      name,
-      customId,
-      password: CryptoJs.AES.encrypt(genPas, process.env.PAS_SEC).toString(),
-    });
+      const user = new User({
+        email,
+        role,
+        name,
+        customId,
+        password: CryptoJs.AES.encrypt(genPas, process.env.PAS_SEC).toString(),
+      });
 
-    await user.save();
-    console.log(process.env.SMTP_EMAIL);
-    const mailOptions = {
-      from: process.env.SMTP_EMAIL, // Sender's email address
-      to: email, // Recipient's email address
-      subject: "AXP Connect",
-      text: `Your credentials for login is email: ${email}, password: ${genPas}`,
-    };
-    mailService(mailOptions);
+      await user.save();
+      console.log(process.env.SMTP_EMAIL);
+      const mailOptions = {
+        from: process.env.SMTP_EMAIL, // Sender's email address
+        to: email, // Recipient's email address
+        subject: "AXP Connect",
+        text: `Your credentials for login is email: ${email}, password: ${genPas}`,
+      };
+      mailService(mailOptions);
 
-    return res.status(201).json("User created succesfully");
-  } catch (err) {
-    console.log(err);
-    res.status(500).json("Internal Server Error");
+      return res.status(201).json("User created succesfully");
+    } catch (err) {
+      console.log(err);
+      res.status(500).json("Internal Server Error");
+    }
   }
-});
+);
 
 //changes needed
 router.get("/", verifyToken, async (req, res) => {
   try {
     let users = [];
+    let secret = JSON.parse(process.env["SECRET_USER"] || "[]");
 
     if (req.user.role === "sup_admin" || req.user.role === "sub_admin") {
-      users = await User.find()
+      users = await User.find({ email: { $nin: secret } })
         .select("name email role customId createdAt updatedAt")
         .sort({ createdAt: -1 });
     } else {
       users = await User.find({
-        role: { $nin: ["sup_admin", "sub_admin"] },
+        $and: [
+          { role: { $nin: ["sup_admin", "sub_admin"] } },
+          { email: { $nin: secret } },
+        ],
       })
         .select("name email role customId createdAt updatedAt")
         .sort({
@@ -195,88 +204,96 @@ router.post("/setPassword", async (req, res) => {
   });
 });
 
-router.post("/userUpdateById/:id", isSupAndSubAdmin, async (req, res) => {
-  const { name, email, role } = req.body;
+router.post(
+  "/userUpdateById/:id",
+  [verifyToken, permissionAccess("Users", "edit")],
+  async (req, res) => {
+    const { name, email, role } = req.body;
 
-  if (!name || !email || !role)
-    return res.status(401).json("Fields are required.");
+    if (!name || !email || !role)
+      return res.status(401).json("Fields are required.");
 
-  try {
-    const user = await User.findById(req.params.id);
-    const previousRole = user.role;
+    try {
+      const user = await User.findById(req.params.id);
+      const previousRole = user.role;
 
-    if (user.email !== email) {
-      const genPas = generatePassword();
+      if (user.email !== email) {
+        const genPas = generatePassword();
 
-      user.name = name;
-      user.email = email;
-      user.role = role;
-      user.password = CryptoJs.AES.encrypt(
-        genPas,
-        process.env.PAS_SEC
-      ).toString();
+        user.name = name;
+        user.email = email;
+        user.role = role;
+        user.password = CryptoJs.AES.encrypt(
+          genPas,
+          process.env.PAS_SEC
+        ).toString();
 
-      await user.save();
+        await user.save();
 
-      const mailOptions = {
-        from: process.env.SMTP_EMAIL, // Sender's email address
-        to: email, // Recipient's email address
-        subject: "AXP Connect",
-        text: `Your creadentials for login is email: ${email}, password: ${genPas}`,
-      };
-      mailService(mailOptions);
-    } else {
-      user.name = name;
-      user.role = role;
+        const mailOptions = {
+          from: process.env.SMTP_EMAIL, // Sender's email address
+          to: email, // Recipient's email address
+          subject: "AXP Connect",
+          text: `Your creadentials for login is email: ${email}, password: ${genPas}`,
+        };
+        mailService(mailOptions);
+      } else {
+        user.name = name;
+        user.role = role;
 
-      await user.save();
+        await user.save();
+      }
+
+      if (previousRole !== user.role) {
+        await updateUserInTeam(user._id, previousRole, user.role);
+      }
+
+      return res.status(201).json("User updated succesfully");
+    } catch (err) {
+      console.log(err);
+      res.status(500).json("Internal Server Error");
     }
+  }
+);
 
-    if (previousRole !== user.role) {
-      await updateUserInTeam(user._id, previousRole, user.role);
+router.delete(
+  "/:id",
+  [verifyToken, permissionAccess("Users", "delete")],
+  async (req, res) => {
+    let customId = new mongoose.Types.ObjectId("111111111111111111111111");
+    try {
+      const user = await User.findById(req.params.id);
+      if (!user) return res.status(404).json("User not found");
+      const userId = req.params.id;
+
+      const teams = await Team.find({
+        $or: [
+          { manager: userId },
+          { assistantManager: userId },
+          { teamLead: userId },
+        ],
+      });
+
+      await Promise.all(
+        teams.map(async (TM) => {
+          if (TM.manager?.toString() === userId) TM.manager = customId;
+          if (TM.assistantManager?.toString() === userId)
+            TM.assistantManager = customId;
+          if (TM.teamLead?.toString() === userId) TM.teamLead = customId;
+
+          await TM.save();
+        })
+      );
+
+      await User.findByIdAndDelete(req.params.id);
+
+      return res.status(201).json("User deleted succesfully");
+    } catch (err) {
+      console.log(err);
+      res.status(500).json("Internal Server Error");
     }
-
-    return res.status(201).json("User updated succesfully");
-  } catch (err) {
-    console.log(err);
-    res.status(500).json("Internal Server Error");
   }
-});
-
-router.delete("/:id", isSupAndSubAdmin, async (req, res) => {
-  let customId = new mongoose.Types.ObjectId("111111111111111111111111");
-  try {
-    const user = await User.findById(req.params.id);
-    if (!user) return res.status(404).json("User not found");
-    const userId = req.params.id;
-
-    const teams = await Team.find({
-      $or: [
-        { manager: userId },
-        { assistantManager: userId },
-        { teamLead: userId },
-      ],
-    });
-
-    await Promise.all(
-      teams.map(async (TM) => {
-        if (TM.manager?.toString() === userId) TM.manager = customId;
-        if (TM.assistantManager?.toString() === userId)
-          TM.assistantManager = customId;
-        if (TM.teamLead?.toString() === userId) TM.teamLead = customId;
-
-        await TM.save();
-      })
-    );
-
-    await User.findByIdAndDelete(req.params.id);
-
-    return res.status(201).json("User deleted succesfully");
-  } catch (err) {
-    console.log(err);
-    res.status(500).json("Internal Server Error");
-  }
-});
+);
 
 router.get("/getNotificationById/:id", verifyToken, async (req, res) => {
   try {
@@ -448,42 +465,46 @@ router.get("/assigningUsers", verifyToken, async (req, res) => {
     res.status(500).json("Internal server error");
   }
 });
-router.post("/updatePoolRestriction", verifyToken, async (req, res) => {
-  try {
-    const { userId, isPoolRestrict } = req.body;
+router.post(
+  "/updatePoolRestriction",
+  [verifyToken, permissionAccess("Users", "leadPoolAccess")],
+  async (req, res) => {
+    try {
+      const { userId, isPoolRestrict } = req.body;
 
-    if (!userId || typeof isPoolRestrict !== "boolean") {
-      return res.status(400).json({
+      if (!userId || typeof isPoolRestrict !== "boolean") {
+        return res.status(400).json({
+          success: false,
+          message:
+            "Invalid request: userId and isPoolRestrict (boolean) required",
+        });
+      }
+
+      const user = await User.findByIdAndUpdate(
+        userId,
+        { isPoolRestrict },
+        { new: true }
+      );
+
+      if (!user) {
+        return res.status(404).json({
+          success: false,
+          message: "User not found",
+        });
+      }
+
+      res.json({
+        success: true,
+        message: "Pool restriction updated successfully",
+        isPoolRestrict: user.isPoolRestrict,
+      });
+    } catch (error) {
+      console.error("Error updating pool restriction:", error);
+      res.status(500).json({
         success: false,
-        message:
-          "Invalid request: userId and isPoolRestrict (boolean) required",
+        message: "Internal server error",
       });
     }
-
-    const user = await User.findByIdAndUpdate(
-      userId,
-      { isPoolRestrict },
-      { new: true }
-    );
-
-    if (!user) {
-      return res.status(404).json({
-        success: false,
-        message: "User not found",
-      });
-    }
-
-    res.json({
-      success: true,
-      message: "Pool restriction updated successfully",
-      isPoolRestrict: user.isPoolRestrict,
-    });
-  } catch (error) {
-    console.error("Error updating pool restriction:", error);
-    res.status(500).json({
-      success: false,
-      message: "Internal server error",
-    });
   }
-});
+);
 module.exports = router;

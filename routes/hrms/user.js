@@ -1,5 +1,9 @@
 const router = require("express").Router();
-const { verifyToken, isSupAndSubAdmin } = require("../../middleware/access");
+const {
+  verifyToken,
+  isSupAndSubAdmin,
+  permissionAccess,
+} = require("../../middleware/access");
 const User = require("../../model/user");
 const Att = require("../../model/hrms/attendance");
 const Team = require("../../model/team");
@@ -29,15 +33,11 @@ router.get("/", verifyToken, async (req, res) => {
   let query = {};
   const pipeline = [];
 
+  let secret = JSON.parse(process.env["SECRET_USER"] || "[]");
+
   if (search) {
     let regex = { $regex: search, $options: "i" };
-    // query.$or = [
-    //   { name: regex },
-    //   { lastName: regex },
-    //   { email: regex },
-    //   { mobile: regex },
-    //   { role: regex },
-    // ];
+
     pipeline.push({
       $match: {
         $or: [
@@ -55,6 +55,7 @@ router.get("/", verifyToken, async (req, res) => {
   if (status) {
     pipeline.push({ $match: { status } });
   }
+  pipeline.push({ $match: { email: { $nin: secret } } });
 
   try {
     if (!supSubAdminArr.includes(req.user.role)) {
@@ -182,88 +183,96 @@ router.get("/", verifyToken, async (req, res) => {
   }
 });
 
-router.post("/sendInvitation/:id", isSupAndSubAdmin, async (req, res) => {
-  const type = req.query.type; //new or existing
-  // const linkValidTIme = 45;
-  const linkValidTIme = 1;
+router.post(
+  "/sendInvitation/:id",
+  [verifyToken, permissionAccess("Users", "emailNotifications")],
+  async (req, res) => {
+    const type = req.query.type; //new or existing
+    // const linkValidTIme = 45;
+    const linkValidTIme = 1;
 
-  try {
-    const user = await User.findById(req.params.id);
-    if (!user) return res.status(404).json("User not found");
+    try {
+      const user = await User.findById(req.params.id);
+      if (!user) return res.status(404).json("User not found");
 
-    //first have to do some operations for sending mail
+      //first have to do some operations for sending mail
 
-    const token = jwt.sign(
-      {
+      const token = jwt.sign(
+        {
+          id: user._id,
+          name: user.name,
+          role: user.role,
+          exist: user.isInvited ? true : false,
+        },
+        process.env.JWT_SEC,
+        {
+          // expiresIn: `${linkValidTIme}m`,
+          expiresIn: `${linkValidTIme}d`,
+        }
+      );
+
+      const queryParams = new URLSearchParams({
+        type: user.isInvited ? "existing" : "new",
         id: user._id,
+        filled: user.isFilled,
         name: user.name,
-        role: user.role,
-        exist: user.isInvited ? true : false,
-      },
-      process.env.JWT_SEC,
-      {
-        // expiresIn: `${linkValidTIme}m`,
-        expiresIn: `${linkValidTIme}d`,
+        token: token,
+      });
+
+      const mailOptions = {
+        from: process.env.SMTP_EMAIL, // Sender's email address
+        to: user.email, // Recipient's email address
+        cc: `dev1@swavishtek.com`,
+        subject: "Invitation",
+        text: `${
+          process.env["CLIENT_URL"]
+        }/UserApplication?${queryParams.toString()}`,
+      };
+      mailService(mailOptions);
+
+      // const date = new Date();
+      // date.setMinutes(date.getMinutes() + linkValidTIme);
+      // user.linkDate = date;
+      user.linkDate = dayjs().add(1, "day").toDate();
+      user.isInvited = true;
+      user.remarks = req.body.remarks;
+
+      await user.save();
+      res.status(200).json({ message: "Invitation link send" });
+    } catch (err) {
+      console.log(err);
+      res.status(500).json("Internal server error");
+    }
+  }
+);
+router.post(
+  "/update-devices/:userId",
+  [verifyToken, permissionAccess("Users", "deviceLoginAccess")],
+  async (req, res) => {
+    const { userId } = req.params;
+    const { devices } = req.body;
+
+    try {
+      if (!Array.isArray(devices)) {
+        return res.status(400).json({ message: "Devices must be an array" });
       }
-    );
 
-    const queryParams = new URLSearchParams({
-      type: user.isInvited ? "existing" : "new",
-      id: user._id,
-      filled: user.isFilled,
-      name: user.name,
-      token: token,
-    });
+      const user = await User.findById(userId);
+      if (!user) {
+        return res.status(404).json({ message: "User not found" });
+      }
 
-    const mailOptions = {
-      from: process.env.SMTP_EMAIL, // Sender's email address
-      to: user.email, // Recipient's email address
-      cc: `dev1@swavishtek.com`,
-      subject: "Invitation",
-      text: `${
-        process.env["CLIENT_URL"]
-      }/UserApplication?${queryParams.toString()}`,
-    };
-    mailService(mailOptions);
+      user.devices = devices;
 
-    // const date = new Date();
-    // date.setMinutes(date.getMinutes() + linkValidTIme);
-    // user.linkDate = date;
-    user.linkDate = dayjs().add(1, "day").toDate();
-    user.isInvited = true;
-    user.remarks = req.body.remarks;
+      await user.save();
 
-    await user.save();
-    res.status(200).json({ message: "Invitation link send" });
-  } catch (err) {
-    console.log(err);
-    res.status(500).json("Internal server error");
-  }
-});
-router.post("/update-devices/:userId", isSupAndSubAdmin, async (req, res) => {
-  const { userId } = req.params;
-  const { devices } = req.body;
-
-  try {
-    if (!Array.isArray(devices)) {
-      return res.status(400).json({ message: "Devices must be an array" });
+      res.status(200).json({ message: "Devices updated successfully", user });
+    } catch (err) {
+      console.error("Error updating devices:", err);
+      res.status(500).json({ message: "Internal Server Error" });
     }
-
-    const user = await User.findById(userId);
-    if (!user) {
-      return res.status(404).json({ message: "User not found" });
-    }
-
-    user.devices = devices;
-
-    await user.save();
-
-    res.status(200).json({ message: "Devices updated successfully", user });
-  } catch (err) {
-    console.error("Error updating devices:", err);
-    res.status(500).json({ message: "Internal Server Error" });
   }
-});
+);
 
 router.get("/getSrManagers", verifyToken, async (req, res) => {
   try {
@@ -334,130 +343,138 @@ router.get("/getUserDetailsById/:id", verifyToken, async (req, res) => {
   }
 });
 
-router.post("/", isSupAndSubAdmin, async (req, res) => {
-  try {
-    const {
-      name,
-      lastName,
-      email,
-      mobile,
-      team,
-      teamName,
-      srManager,
-      role,
-      dateOfJoining,
-      salary,
-      empCode,
-      addedFrom = "crms",
-    } = req.body;
+router.post(
+  "/",
+  [verifyToken, permissionAccess("Users", "add")],
+  async (req, res) => {
+    try {
+      const {
+        name,
+        lastName,
+        email,
+        mobile,
+        team,
+        teamName,
+        srManager,
+        role,
+        dateOfJoining,
+        salary,
+        empCode,
+        addedFrom = "crms",
+      } = req.body;
 
-    const linkValidTIme = 45;
-    if (!name || !email || !role)
-      return res.status(401).json("Fields are required.");
+      const linkValidTIme = 45;
+      if (!name || !email || !role)
+        return res.status(401).json("Fields are required.");
 
-    const existingUser = await User.findOne({ email });
-    if (existingUser) return res.status(401).json("Email Already exists.");
+      const existingUser = await User.findOne({ email });
+      if (existingUser) return res.status(401).json("Email Already exists.");
 
-    const genPas = generatePassword();
-    const lastUser = await User.find().sort({ createdAt: -1 }).limit(1);
-    const customId = uniqueId(
-      lastUser.length > 0 ? lastUser[0].customId : "AXP0001"
-    );
+      const genPas = generatePassword();
+      const lastUser = await User.find().sort({ createdAt: -1 }).limit(1);
+      const customId = uniqueId(
+        lastUser.length > 0 ? lastUser[0].customId : "AXP0001"
+      );
 
-    const user = new User({
-      name,
-      lastName,
-      email,
-      role,
-      mobile,
-      password: CryptoJs.AES.encrypt(genPas, process.env.PAS_SEC).toString(),
-      customId,
-      dateOfJoining,
-      salary,
-      empCode,
-      addedFrom,
-    });
+      const user = new User({
+        name,
+        lastName,
+        email,
+        role,
+        mobile,
+        password: CryptoJs.AES.encrypt(genPas, process.env.PAS_SEC).toString(),
+        customId,
+        dateOfJoining,
+        salary,
+        empCode,
+        addedFrom,
+      });
 
-    // const sixMonthsAgo = dayjs().subtract(6, "month");
+      // const sixMonthsAgo = dayjs().subtract(6, "month");
 
-    // if (sixMonthsAgo.isAfter(user.dateOfJoining)) {
-    //   user.totalLeaves = 32;
-    //   user.lastLeaveCredit = new Date();
-    // }
+      // if (sixMonthsAgo.isAfter(user.dateOfJoining)) {
+      //   user.totalLeaves = 32;
+      //   user.lastLeaveCredit = new Date();
+      // }
 
-    if (team) {
-      if (team === "new" && !teamName)
-        return res.status(401).json("Team Name is required.");
-      const TM =
-        team !== "new"
-          ? await Team.findById(team)
-          : new Team({ name: teamName, srManager, createdBy: req.user._id });
+      if (team) {
+        if (team === "new" && !teamName)
+          return res.status(401).json("Team Name is required.");
+        const TM =
+          team !== "new"
+            ? await Team.findById(team)
+            : new Team({ name: teamName, srManager, createdBy: req.user._id });
 
-      if (role === "manager") TM.manager = user._id;
-      if (role === "assistant_manager") TM.assistantManager = user._id;
-      if (role === "team_lead") TM.teamLead = user._id;
-      if (role === "agent") TM.agents.push(user._id);
+        if (role === "manager") TM.manager = user._id;
+        if (role === "assistant_manager") TM.assistantManager = user._id;
+        if (role === "team_lead") TM.teamLead = user._id;
+        if (role === "agent") TM.agents.push(user._id);
 
-      await TM.save();
-    }
-
-    const token = jwt.sign(
-      {
-        id: user._id,
-        name: user.name,
-        role: user.role,
-        exist: user.isInvited ? true : false,
-      },
-      process.env.JWT_SEC,
-      {
-        expiresIn: `${linkValidTIme}m`,
+        await TM.save();
       }
-    );
 
-    const queryParams = new URLSearchParams({
-      type: user.isInvited ? "existing" : "new",
-      id: user._id,
-      filled: user.isFilled,
-      name: user.name,
-      token: token,
-    });
+      const token = jwt.sign(
+        {
+          id: user._id,
+          name: user.name,
+          role: user.role,
+          exist: user.isInvited ? true : false,
+        },
+        process.env.JWT_SEC,
+        {
+          expiresIn: `${linkValidTIme}m`,
+        }
+      );
 
-    const mailOptionsDocs = {
-      from: process.env.SMTP_EMAIL, // Sender's email address
-      to: user.email, // Recipient's email address
-      cc: `kashif@swavishsoftware.com`,
-      subject: "Invitation",
-      // text: `${process.env["CLIENT_URL"]}/?type=${user.isInvited ? 'existing' : 'new'}&token=${token}`,
-      text: `${
-        process.env["CLIENT_URL"]
-      }/UserApplication?${queryParams.toString()}`,
-    };
-    mailService(mailOptionsDocs);
+      const queryParams = new URLSearchParams({
+        type: user.isInvited ? "existing" : "new",
+        id: user._id,
+        filled: user.isFilled,
+        name: user.name,
+        token: token,
+      });
 
-    const date = new Date();
-    date.setMinutes(date.getMinutes() + linkValidTIme);
-    user.linkDate = date;
-    user.isInvited = true;
+      const mailOptionsDocs = {
+        from: process.env.SMTP_EMAIL, // Sender's email address
+        to: user.email, // Recipient's email address
+        cc: `kashif@swavishsoftware.com`,
+        subject: "Invitation",
+        // text: `${process.env["CLIENT_URL"]}/?type=${user.isInvited ? 'existing' : 'new'}&token=${token}`,
+        text: `${
+          process.env["CLIENT_URL"]
+        }/UserApplication?${queryParams.toString()}`,
+      };
+      mailService(mailOptionsDocs);
 
-    await user.save();
-    const mailOptions = {
-      from: process.env.SMTP_EMAIL, // Sender's email address
-      to: email, // Recipient's email address
-      subject: "AXP Connect",
-      text: `Your creadentials for login is email: ${email}, password: ${genPas}`,
-    };
-    mailService(mailOptions);
+      const date = new Date();
+      date.setMinutes(date.getMinutes() + linkValidTIme);
+      user.linkDate = date;
+      user.isInvited = true;
 
-    res.status(200).json({ data: user, message: "User created successfully" });
-  } catch (err) {
-    console.log(err);
-    res.status(500).json("Internal server error");
+      await user.save();
+      const mailOptions = {
+        from: process.env.SMTP_EMAIL, // Sender's email address
+        to: email, // Recipient's email address
+        subject: "AXP Connect",
+        text: `Your creadentials for login is email: ${email}, password: ${genPas}`,
+      };
+      mailService(mailOptions);
+
+      res
+        .status(200)
+        .json({ data: user, message: "User created successfully" });
+    } catch (err) {
+      console.log(err);
+      res.status(500).json("Internal server error");
+    }
   }
-});
+);
 
 router.post(
   "/updateUserById/:id",
   [
+    verifyToken,
+    permissionAccess("Users", "edit"),
     upload.fields([
       { name: "addressProof", maxCount: 5 },
       { name: "bankStatements", maxCount: 5 },
@@ -679,139 +696,129 @@ router.post(
   }
 );
 
-router.post("/accessUpdate/:id", isSupAndSubAdmin, async (req, res) => {
-  const { remark, isEditable } = req.body;
-  const linkValidTIme = 45;
+router.post(
+  "/accessUpdate/:id",
+  [verifyToken, permissionAccess("Users", "edit")],
+  async (req, res) => {
+    const { remark, isEditable } = req.body;
+    const linkValidTIme = 45;
 
-  if (!remark && !isEditable)
-    return res.status(401).json("Fields are required");
+    if (!remark && !isEditable)
+      return res.status(401).json("Fields are required");
 
-  try {
-    // const user = await User.findByIdAndUpdate(
-    //   req.params.id,
-    //   {
-    //     isEditable,
-    //   },
-    //   {
-    //     new: true,
-    //   }
-    // ).select("-password -notifications");
-    const user = await User.findById(req.params.id).select(
-      "-password -notifications"
-    );
-    if (!user) return res.status(404).json("User not found");
+    try {
+      const user = await User.findById(req.params.id).select(
+        "-password -notifications"
+      );
+      if (!user) return res.status(404).json("User not found");
 
-    const token = jwt.sign(
-      {
+      const token = jwt.sign(
+        {
+          id: user._id,
+          name: user.name,
+          role: user.role,
+          exist: user.isInvited ? true : false,
+        },
+        process.env.JWT_SEC,
+        {
+          expiresIn: `${linkValidTIme}m`,
+        }
+      );
+
+      const queryParams = new URLSearchParams({
+        type: user.isInvited ? "existing" : "new",
         id: user._id,
+        filled: user.isFilled,
         name: user.name,
-        role: user.role,
-        exist: user.isInvited ? true : false,
-      },
-      process.env.JWT_SEC,
-      {
-        expiresIn: `${linkValidTIme}m`,
-      }
-    );
+        token: token,
+      });
 
-    const queryParams = new URLSearchParams({
-      type: user.isInvited ? "existing" : "new",
-      id: user._id,
-      filled: user.isFilled,
-      name: user.name,
-      token: token,
-    });
-
-    let text = `Remarks - ${remark}
+      let text = `Remarks - ${remark}
     Link - ${
       process.env["CLIENT_URL"]
     }/UserApplication?${queryParams.toString()}`;
 
-    const mailOptionsDocs = {
-      from: process.env.SMTP_EMAIL, // Sender's email address
-      to: user.email, // Recipient's email address
-      cc: `kashif@swavishsoftware.com`,
-      subject: "Invitation",
-      text,
-    };
-    mailService(mailOptionsDocs);
 
-    const date = new Date();
-    date.setMinutes(date.getMinutes() + linkValidTIme);
-    user.linkDate = date;
-    user.isInvited = true;
-    user.isEditable = isEditable;
-    user.hrmsNotifications.push({
-      title: "User Application",
-      message: "Your Application is Rejected and sent for updation.",
-      dataId: user._id,
-      type: "user",
-    });
-    // user.remarks = req.body.remarks;
-    user.status = "rejected";
+      const mailOptionsDocs = {
+        from: process.env.SMTP_EMAIL, // Sender's email address
+        to: user.email, // Recipient's email address
+        cc: `kashif@swavishsoftware.com`,
+        subject: "Invitation",
+        text,
+      };
+      mailService(mailOptionsDocs);
 
-    await user.save();
+      const date = new Date();
+      date.setMinutes(date.getMinutes() + linkValidTIme);
+      user.linkDate = date;
+      user.isInvited = true;
+      user.isEditable = isEditable;
+      user.hrmsNotifications.push({
+        title: "User Application",
+        message: "Your Application is Rejected and sent for updation.",
+        dataId: user._id,
+        type: "user",
+      });
+      // user.remarks = req.body.remarks;
+      user.status = "rejected";
 
-    res
-      .status(200)
-      .json({ data: user, message: "Updated Access successfully" });
-  } catch (err) {
-    console.log(err);
-    res.status(500).json("Internal server error");
+
+      await user.save();
+
+      res
+        .status(200)
+        .json({ data: user, message: "Updated Access successfully" });
+    } catch (err) {
+      console.log(err);
+      res.status(500).json("Internal server error");
+    }
   }
-});
+);
 
-router.post("/approveById/:id", isSupAndSubAdmin, async (req, res) => {
-  try {
-    let message = "Your Application is approved.";
-    const user = await User.findByIdAndUpdate(
-      req.params.id,
-      {
-        status: "approved",
-        isApproved: true,
-        $push: {
-          hrmsNotifications: {
-            title: "User Application",
-            message,
-            dataId: req.params._id,
-            type: "user",
+router.post(
+  "/approveById/:id",
+  [verifyToken, permissionAccess("Users", "approveRejectUsers")],
+  async (req, res) => {
+    try {
+      let message = "Your Application is approved.";
+      const user = await User.findByIdAndUpdate(
+        req.params.id,
+        {
+          status: "approved",
+          isApproved: true,
+          $push: {
+            hrmsNotifications: {
+              title: "User Application",
+              message,
+              dataId: req.params._id,
+              type: "user",
+            },
           },
         },
-      },
-      { new: true }
-    ).select("-password -notifiactions -hrmsNotifications");
+        { new: true }
+      ).select("-password -notifiactions -hrmsNotifications");
 
-    if (!user) return res.status(404).json("User not found");
+      if (!user) return res.status(404).json("User not found");
 
-    const mailOptions = {
-      from: process.env.SMTP_EMAIL, // Sender's email address
-      to: user.email, // Recipient's email address
-      // cc: `${emails.join(", ")}`,
-      subject: "User Approval",
-      text: message,
-    };
+      const mailOptions = {
+        from: process.env.SMTP_EMAIL, // Sender's email address
+        to: user.email, // Recipient's email address
+        // cc: `${emails.join(", ")}`,
+        subject: "User Approval",
+        text: message,
+      };
 
-    mailService(mailOptions);
+      mailService(mailOptions);
 
-    res.status(200).json({ data: user, message: "User approved successfully" });
-  } catch (err) {
-    console.log(err);
-    res.status(500).json("Internal server error");
+      res
+        .status(200)
+        .json({ data: user, message: "User approved successfully" });
+    } catch (err) {
+      console.log(err);
+      res.status(500).json("Internal server error");
+    }
   }
-});
-
-// router.post("/approveUserById/:id", isSupAndSubAdmin, async (req, res) => {
-//   try {
-//     const user = await User.findById(req.user?._id);
-//     if (!user)
-//       return res
-//         .status(403)
-//         .json({ data: user, message: "User approved successfully" });
-//   } catch (err) {
-//     console.log(err);
-//     res.status(500).json("Internal server error");
-//   }
-// });
+);
 
 router.get("/dashboardData", verifyToken, async (req, res) => {
   let supSubAdmin = ["sup_admin", "sub_admin"];
@@ -819,66 +826,6 @@ router.get("/dashboardData", verifyToken, async (req, res) => {
   let attMatch = [];
 
   try {
-    // if (req.user?.role === "sup_admin" || req.user?.role === "sub_admin") {
-    // } else if (req.user?.role === "sr_manager") {
-    //   let ids = [];
-    //   const teams = await Team.find({ srManager: req.user._id });
-    //   teams.forEach((tm) => {
-    //     ids.push(tm.manager);
-    //     ids.push(tm.assistantManager);
-    //     ids.push(tm.teamLead);
-    //     tm.agents?.forEach((ag) => ids.push(ag));
-    //   });
-
-    //   match.push({
-    //     $match: {
-    //       _id: { $in: ids },
-    //     },
-    //   });
-    // } else if (req.user?.role === "manager") {
-    //   let ids = [];
-    //   const teams = await Team.find({ manager: req.user._id });
-    //   teams.forEach((tm) => {
-    //     ids.push(tm.assistantManager);
-    //     ids.push(tm.teamLead);
-    //     tm.agents?.forEach((ag) => ids.push(ag));
-    //   });
-
-    //   match.push({
-    //     $match: {
-    //       _id: { $in: ids },
-    //     },
-    //   });
-    // } else if (req.user?.role === "assistant_manager") {
-    //   let ids = [];
-    //   const teams = await Team.find({ assistantManager: req.user._id });
-    //   teams.forEach((tm) => {
-    //     ids.push(tm.teamLead);
-    //     tm.agents?.forEach((ag) => ids.push(ag));
-    //   });
-
-    //   match.push({
-    //     $match: {
-    //       _id: { $in: ids },
-    //     },
-    //   });
-    // } else if (req.user?.role === "team_lead") {
-    //   let ids = [];
-    //   const teams = await Team.find({ teamLead: req.user._id });
-    //   teams.forEach((tm) => {
-    //     tm.agents?.forEach((ag) => ids.push(ag));
-    //   });
-
-    //   match.push({
-    //     $match: {
-    //       _id: { $in: ids },
-    //     },
-    //   });
-    // } else {
-    //   match.push({
-    //     $match: { _id: new mongoose.Types.ObjectId(req.user._id) },
-    //   });
-    // }
     if (!supSubAdmin.includes(req.user.role)) {
       const ids = await getTeamUsers(req.user);
       match.push({
@@ -1029,39 +976,43 @@ router.get("/getNotifications", verifyToken, async (req, res) => {
   }
 });
 
-router.post("/setAdvanceLeaves/:id", isSupAndSubAdmin, async (req, res) => {
-  let leavesPerMonth = 2.5;
-  let anniversary = 12;
-  try {
-    const { advanceLeaves } = req.body;
-    const id = req.params.id;
+router.post(
+  "/setAdvanceLeaves/:id",
+  [verifyToken, permissionAccess("Leaves", "addAdvanceLeaves")],
+  async (req, res) => {
+    let leavesPerMonth = 2.5;
+    let anniversary = 12;
+    try {
+      const { advanceLeaves } = req.body;
+      const id = req.params.id;
 
-    const user = await User.findById(id).select(
-      "-notifications -hrmsNotifications"
-    );
+      const user = await User.findById(id).select(
+        "-notifications -hrmsNotifications"
+      );
 
-    if (!user) {
-      return res.status(404).json("User not found");
+      if (!user) {
+        return res.status(404).json("User not found");
+      }
+
+      let availableLeaves = anniversary * leavesPerMonth - user.totalLeaves;
+
+      if (advanceLeaves > availableLeaves) {
+        return res
+          .status(401)
+          .json(`Advance leaves can't be more than ${availableLeaves}`);
+      }
+
+      user.advanceLeaves = advanceLeaves;
+      await user.save();
+
+      res
+        .status(200)
+        .json({ data: user, message: "Advance leaves set successfully" });
+    } catch (err) {
+      console.log(err);
+      res.status(500).json("Internal server error");
     }
-
-    let availableLeaves = anniversary * leavesPerMonth - user.totalLeaves;
-
-    if (advanceLeaves > availableLeaves) {
-      return res
-        .status(401)
-        .json(`Advance leaves can't be more than ${availableLeaves}`);
-    }
-
-    user.advanceLeaves = advanceLeaves;
-    await user.save();
-
-    res
-      .status(200)
-      .json({ data: user, message: "Advance leaves set successfully" });
-  } catch (err) {
-    console.log(err);
-    res.status(500).json("Internal server error");
   }
-});
+);
 
 module.exports = router;

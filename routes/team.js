@@ -3,6 +3,7 @@ const Team = require("../model/team");
 const { verifyToken, isSupAndSubAdmin } = require("../middleware/access");
 const User = require("../model/user");
 const { default: mongoose } = require("mongoose");
+const { getMyTeams } = require("../controllers/team");
 
 router.post("/", isSupAndSubAdmin, async (req, res) => {
   const {
@@ -258,7 +259,7 @@ router.get("/getMyAllTeamMembers", verifyToken, async (req, res) => {
     }
     const pipeline = [];
     const getMatchbyRole = (req) => {
-      const userId = new mongoose.Types.ObjectId(req.user._id)
+      const userId = new mongoose.Types.ObjectId(req.user._id);
       const roleObj = {
         sr_manager: () => ({ srManager: userId }),
         manager: () => ({ manager: userId }),
@@ -397,5 +398,7 @@ router.get("/getMyAllTeamMembers", verifyToken, async (req, res) => {
     res.status(500).json({ message: "Internal server error" });
   }
 });
+
+router.get("/myTeams", verifyToken, getMyTeams);
 
 module.exports = router;
