@@ -175,7 +175,13 @@ const modules = {
   booking: "bookings",
 };
 
+const referralType = {
+  clientLoyalty: "clientLoyalty",
+  brokerReferral: "brokerReferral",
+};
+
 module.exports = {
+  referralType,
   leadTypeObj,
   statusObj,
   selfObj,
