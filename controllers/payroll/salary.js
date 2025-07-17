@@ -967,7 +967,7 @@ const downloadSalarySlip = async (req, res) => {
     const salary = await Salary.findById(id)
       .populate({
         path: "user",
-        select: "_id name role empCode offDays dateOfJoining",
+        select: "_id name role empCode offDays dateOfJoining designation",
       })
       .populate({ path: "department", select: "_id name offDays" })
       .populate({

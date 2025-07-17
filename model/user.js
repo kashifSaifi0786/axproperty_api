@@ -45,6 +45,7 @@ const userSchema = new mongoose.Schema(
     salary: String,
     dateOfJoining: Date,
     DOB: Date,
+    designation: String,
     exitDate: Date,
     notifications: [
       {
