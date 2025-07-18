@@ -1,4 +1,5 @@
 const mongoose = require("mongoose");
+const aggregatePaginate = require("mongoose-aggregate-paginate-v2");
 
 const extraAllowanceSchema = new mongoose.Schema({
   group: {
@@ -23,6 +24,6 @@ const extraAllowanceSchema = new mongoose.Schema({
   }
 }, { timestamps: true });
 
-
+extraAllowanceSchema.plugin(aggregatePaginate)
 const ExtraAllowance = mongoose.model("ExtraAllowance", extraAllowanceSchema);
 module.exports = ExtraAllowance;
