@@ -24,6 +24,7 @@ const extraAllowanceSchema = new mongoose.Schema({
   }
 }, { timestamps: true });
 
+extraAllowanceSchema.index({ group: 1 })
 extraAllowanceSchema.plugin(aggregatePaginate)
 const ExtraAllowance = mongoose.model("ExtraAllowance", extraAllowanceSchema);
 module.exports = ExtraAllowance;
