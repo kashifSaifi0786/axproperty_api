@@ -720,8 +720,8 @@ const getAllSalaries = async (req, res) => {
   const page = parseInt(req.query.page) || 1;
   const limit = parseInt(req.query.limit) || 10;
 
-  const month = parseInt(req.query.month) ?? null;
-  const year = parseInt(req.query.year) ?? null;
+  const month = !isNaN(req.query.month) && req.query.month !== "" ? parseInt(req.query.month) : null;
+  const year = !isNaN(req.query.year) && req.query.year !== "" ? parseInt(req.query.year) : null;
 
   let {
     srManager,
@@ -855,11 +855,11 @@ const getAllSalaries = async (req, res) => {
       pipeline.push({ $match: { [dateKey]: dateFilter } });
     }
 
-    if (month && month != "undefined") {
+    if (month != null) {
       pipeline.push({ $match: { month } });
     }
 
-    if (year) {
+    if (year != null) {
       pipeline.push({ $match: { year } });
     }
 
