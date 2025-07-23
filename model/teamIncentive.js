@@ -4,15 +4,15 @@ const aggregatePaginate = require("mongoose-aggregate-paginate-v2");
 
 const teamIncentiveSchema = new mongoose.Schema(
   {
-    userId: { 
-      type: mongoose.Schema.Types.ObjectId, 
+    userId: {
+      type: mongoose.Schema.Types.ObjectId,
       ref: "User",
-      required: true 
+      required: true
     },
-    teamId: { 
-      type: mongoose.Schema.Types.ObjectId, 
+    teamId: {
+      type: mongoose.Schema.Types.ObjectId,
       ref: "Team",
-      required: true 
+      required: true
     },
     role: {
       type: String,
@@ -63,11 +63,17 @@ const teamIncentiveSchema = new mongoose.Schema(
       base: Number,        // Base incentive amount
       quarterly: Number,   // Quarterly bonus amount
       annual: Number       // Annual bonus amount
-    }
+    },
+    bookingBreakdown: [
+      {
+        bookingId: { type: mongoose.Schema.Types.ObjectId, ref: "Booking" },
+        amount: Number,
+      }
+    ],
   },
   { timestamps: true }
 );
 
-teamIncentiveSchema.index({ teamId: 1, year: 1, month: 1 });
+teamIncentiveSchema.index({ userId: 1, teamId: 1, year: 1, month: 1 });
 teamIncentiveSchema.plugin(aggregatePaginate)
 module.exports = mongoose.model("TeamIncentive", teamIncentiveSchema);

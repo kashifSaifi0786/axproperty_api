@@ -726,9 +726,6 @@ const calculateSalaryCorn = async () => {
 cron.schedule("0 0 26 * *", calculateSalaryCorn, {
   timezone,
 });
-cron.schedule("0 12 26 * *", calculateSalaryCorn, {
-  timezone,
-});
 
 
 module.exports = cron;

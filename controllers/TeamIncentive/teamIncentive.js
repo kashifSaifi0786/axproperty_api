@@ -56,8 +56,9 @@ const { default: mongoose } = require("mongoose");
 
 
 
-const initialCalcTeamIncentives = async (booking) => {
+const calculateTeamIncentives = async (booking) => {
   if (!booking || !booking?.teamSnapshot) return;
+  console.log("Running TI calculation")
 
   try {
     const date = new Date(booking?.date);
@@ -73,9 +74,9 @@ const initialCalcTeamIncentives = async (booking) => {
     }
 
     const roles = {
-      "teamLead" : "team_lead", 
-      "assistantManager" : "assistant_manager", 
-      "manager" : "manager", 
+      "teamLead": "team_lead",
+      "assistantManager": "assistant_manager",
+      "manager": "manager",
       "srManager": "sr_manager"
     }
 
@@ -84,32 +85,64 @@ const initialCalcTeamIncentives = async (booking) => {
       if (!userId) continue;
 
       const result = await calculator.calculateForRole(roles[roleKey]);
+      console.log("TI result", roles[roleKey], result)
       if (!result) continue;
 
-      // Save incentive with slab information
-      await TeamIncentive.findOneAndUpdate(
-        {
-          userId,
-          teamId,
-          role: roles[roleKey],
-          month,
-          year,
-        },
-        {
-          $set: {
-            incentiveAmount: result.incentiveAmount,
-            bonusDetails: result.bonusDetails,
-            slabAchieved: result.slabAchieved, // Store slab info for TL/AM
-            hierarchySnapshot: calculator.teamSnapshot,
-            status: "in_progress",
-          },
-        },
-        { upsert: true, new: true }
+
+      // Past 
+      const existingRecord = await TeamIncentive.findOne({
+        userId,
+        teamId,
+        role: roles[roleKey],
+        month,
+        year,
+      });
+
+      const newIncentive = result.incentiveAmount;
+      const oldIncentive = existingRecord?.incentiveAmount || 0;
+
+      // Calculate delta
+      const bookingIncentive = newIncentive - oldIncentive;
+
+      const alreadyIncluded = existingRecord?.bookingBreakdown?.some(
+        entry => entry.bookingId?.toString() === booking._id?.toString()
       );
+
+      // Save incentive with slab information
+      if (!alreadyIncluded) {
+        await TeamIncentive.findOneAndUpdate(
+          {
+            userId,
+            teamId,
+            role: roles[roleKey],
+            month,
+            year,
+          },
+          {
+            $set: {
+              incentiveAmount: result.incentiveAmount,
+              bonusDetails: result.bonusDetails,
+              slabAchieved: result.slabAchieved, // Store slab info for TL/AM
+              hierarchySnapshot: calculator.teamSnapshot,
+              status: "ready_to_go",
+            },
+            $addToSet: {
+              bookingBreakdown: {
+                $each: [{
+                  bookingId: booking._id,
+                  amount: bookingIncentive,
+                }]
+              },
+            }
+          },
+          { upsert: true, new: true }
+        );
+      }
       // Cache calculated incentive for higher roles
       calculator.calculatedIncentives[userId] = result.incentiveAmount;
     }
   } catch (err) {
+    console.log("Team incentive calculation error: " + err.message)
     throw err;
   }
 };
@@ -119,21 +152,21 @@ const payTeamIncentive = async (req, res) => {
   try {
     const incentive = await TeamIncentive.findById(req.params.id);
     if (!incentive) return res.status(404).json("Not found");
-    
+
     if (incentive.status !== "ready_to_go") {
       return res.status(400).json("Incentive not ready for payout");
     }
-    
+
     const payoutAmount = incentive.incentiveAmount - incentive.paidAmount;
-    
+
     incentive.distributions.push({
       userId: req.user._id,
       amount: payoutAmount
     });
-    
+
     incentive.paidAmount = incentive.incentiveAmount;
     incentive.status = "paid_out";
-    
+
     await incentive.save();
     res.status(200).json("Payment processed");
   } catch (err) {
@@ -145,25 +178,25 @@ const getTeamIncentives = async (req, res) => {
   try {
     const { teamId, month, year, page = 1, limit = 20 } = req.query;
     const query = {};
-    
 
-    if(req.user.role !== "sup_admin" && req.user.role !== "sub_admin"){
+
+    if (req.user.role !== "sup_admin" && req.user.role !== "sub_admin") {
       query.userId = req.user._id;
     }
 
     if (teamId) query.teamId = new mongoose.Types.ObjectId(teamId);
     if (month) query.month = parseInt(month);
     if (year) query.year = parseInt(year);
-    
+
     // Parse pagination parameters
     const pageInt = parseInt(page);
     const limitInt = parseInt(limit);
     const skip = (pageInt - 1) * limitInt;
-    
+
     // Get total count for pagination
     const totalItems = await TeamIncentive.countDocuments(query);
     const totalPages = Math.ceil(totalItems / limitInt);
-    
+
     // Get paginated results
     const incentives = await TeamIncentive.find(query)
       .skip(skip)
@@ -175,7 +208,7 @@ const getTeamIncentives = async (req, res) => {
       .populate("hierarchySnapshot.assistantManager", "name")
       .populate("hierarchySnapshot.teamLead", "name")
       .populate("hierarchySnapshot.agents", "name");
-      
+
     res.status(200).json({
       totalItems,
       totalPages,
@@ -190,16 +223,16 @@ const getTeamIncentives = async (req, res) => {
     });
   } catch (err) {
     console.log(err)
-    res.status(500).json({ 
+    res.status(500).json({
       message: "Error fetching team incentives",
-      error: err.message 
+      error: err.message
     });
   }
 };
 
 const getTeamIncentiveById = async (req, res) => {
-  try{
-      const incentive = await TeamIncentive.findById(req.params.id)
+  try {
+    const incentive = await TeamIncentive.findById(req.params.id)
       .populate("userId", "name role")
       .populate("teamId", "name")
       .populate("hierarchySnapshot.srManager", "name")
@@ -207,9 +240,9 @@ const getTeamIncentiveById = async (req, res) => {
       .populate("hierarchySnapshot.assistantManager", "name")
       .populate("hierarchySnapshot.teamLead", "name")
       .populate("hierarchySnapshot.agents", "name").lean();
-      res.status(200).json({message: "Details fetched", data: incentive })
-  } catch(err){
-    res.status(500).json({message: "internal server error"})
+    res.status(200).json({ message: "Details fetched", data: incentive })
+  } catch (err) {
+    res.status(500).json({ message: "internal server error" })
   }
 }
 
@@ -233,41 +266,45 @@ const markPaid = async (req, res) => {
 
 
 // States
-const updateTeamIncentiveState = async (month, year, teamId) => {
-  // Get start/end dates for the month
-  const startDate = new Date(year, month, 1);
-  const endDate = new Date(year, month + 1, 0);
+// const updateTeamIncentiveState = async (month, year, teamId) => {
+//   // Get start/end dates for the month
+//   const startDate = new Date(year, month, 1);
+//   const endDate = new Date(year, month + 1, 0);
 
-  // Check for unpaid bookings in this team for the month
-  const unpaidCount = await Booking.countDocuments({
-    "teamSnapshot.teamId": teamId,
-    date: { $gte: startDate, $lte: endDate },
-    paymentStatus: { $ne: "received" },
-  });
+//   // Check for unpaid bookings in this team for the month
+//   const unpaidCount = await Booking.countDocuments({
+//     "teamSnapshot.teamId": teamId,
+//     date: { $gte: startDate, $lte: endDate },
+//     paymentStatus: { $ne: "received" },
+//   });
 
-  if (unpaidCount === 0) {
-    await TeamIncentive.updateMany(
-      { teamId, month, year, status: "in_progress" },
-      { $set: { status: "ready_to_go" } }
-    );
-  }
-};
+//   if (unpaidCount === 0) {
+//     await TeamIncentive.updateMany(
+//       { teamId, month, year, status: "in_progress" },
+//       { $set: { status: "ready_to_go" } }
+//     );
+//   }
+// };
 
 // after booking payment confirmation
-const handleBookingPaymentForTeamIncentive = async (booking) => {
-  if (!booking || !booking?.teamSnapshot) return;
-  const date = new Date(booking?.date);
-  const month = date.getMonth();
-  const year = date.getFullYear();
+// const handleBookingPaymentForTeamIncentive = async (booking) => {
+//   if (!booking || !booking?.teamSnapshot) return;
+//   const date = new Date(booking?.date);
+//   const month = date.getMonth();
+//   const year = date.getFullYear();
 
-  await updateTeamIncentiveState(month, year, booking.teamSnapshot.teamId);
-};
+//   await updateTeamIncentiveState(month, year, booking.teamSnapshot.teamId);
+// };
+
+
+
+
 
 module.exports = {
-  initialCalcTeamIncentives,
-  updateTeamIncentiveState,
-  handleBookingPaymentForTeamIncentive,
-  // calculateTeamIncentives,
+  // initialCalcTeamIncentives,
+  // updateTeamIncentiveState,
+  // handleBookingPaymentForTeamIncentive,
+  calculateTeamIncentives,
   payTeamIncentive,
   getTeamIncentives,
   getTeamIncentiveById,

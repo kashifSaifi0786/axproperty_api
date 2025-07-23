@@ -62,9 +62,6 @@ const {
   incentiveMoveToBooking,
 } = require("../controllers/incentive");
 const { updateBookingPayment } = require("../controllers/booking");
-const {
-  initialCalcTeamIncentives,
-} = require("../controllers/TeamIncentive/teamIncentive");
 
 let cancellationStatus = ["deal_cancelled", "rejected", "reject_timeout"];
 
@@ -2017,7 +2014,6 @@ router.post(
           setImmediate(async () => {
             try {
               await initialIncentive(booking);
-              await initialCalcTeamIncentives(booking);
             } catch (err) {
               console.error("Background incentive calculation failed:", err);
             }
@@ -2108,7 +2104,6 @@ router.post(
         setImmediate(async () => {
           try {
             await initialIncentive(booking);
-            await initialCalcTeamIncentives(booking);
           } catch (err) {
             console.error("Background incentive calculation failed:", err);
           }
