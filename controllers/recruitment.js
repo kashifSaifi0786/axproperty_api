@@ -2,6 +2,8 @@ const Recruitment = require("../model/hrms/recruitment");
 const mailService = require("../mailService");
 const { downloadRecruitmentExcel } = require("../controllers/excel");
 const { changeStatusSchema } = require("../utils/validations");
+const { dayjs } = require("../utils/commonMethod");
+const { designationObj } = require("../utils/menuItems");
 
 const addRecruitment = async (req, res) => {
   try {
@@ -15,51 +17,63 @@ const addRecruitment = async (req, res) => {
         data: null,
       });
     } else {
-      const date = new Date(req.body.date);
-
-      // Format for a specific locale and options
-      const formattedDate = date.toLocaleString("en-US", {
-        weekday: "long",
-        year: "numeric",
-        month: "long",
-        day: "numeric",
-        hour: "numeric",
-        minute: "2-digit",
-        hour12: true,
-        timeZoneName: "short", // Optional: shows time zone abbreviation
-      });
+      const date = dayjs(req.body.date);
 
       const htmlContent = `
-  <div style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f4f6f8; padding: 40px;">
+  
     <div style="max-width: 600px; margin: auto; background-color: #ffffff; border-radius: 12px; padding: 30px; box-shadow: 0 2px 12px rgba(0,0,0,0.08);">
 
-      <div style="border-bottom: 2px solid #27ae60; padding-bottom: 12px; margin-bottom: 25px;">
-        <h2 style="color: #2c3e50; font-size: 26px; margin: 0;">✅ Interview Scheduled</h2>
+      <div style="border-bottom: 2px solid #2f80ed; padding-bottom: 12px; margin-bottom: 25px;">
+        <h2 style="color: #2c3e50; font-size: 26px; margin: 0;">📩 Interview Invitation</h2>
       </div>
 
-      <p style="font-size: 16px; color: #333;">Hi <strong>${req.body.name}</strong>,</p>
+      <p style="font-size: 16px; color: #333;">Dear <strong>${
+        req.body.name
+      }</strong>,</p>
 
       <p style="font-size: 15px; color: #555; line-height: 1.6;">
-        We are pleased to inform you that your interview has been <strong style="color: #27ae60;">scheduled</strong>.
-        Please find the interview details below:
+        Greetings from <strong>AX Premium Properties</strong>!
+        <br><br>
+        Thank you for your interest in joining our team. We were impressed by your background and would like to invite you for an interview to further discuss your qualifications and the opportunity with us.
       </p>
 
       <div style="background-color: #f0f4f8; padding: 18px; border-radius: 10px; margin: 25px 0;">
-        <p style="margin: 0; font-weight: bold; color: #2c3e50;">📅 <span style="font-weight: normal;">Date & Time:</span></p>
-        <p style="margin: 5px 0 15px 0; color: #555; font-size: 15px;">${formattedDate}</p>
-
+        <p style="margin: 0; font-weight: bold; color: #2c3e50;">📌 <span style="font-weight: normal;">Interview Details:</span></p>
+        <p style="margin: 10px 0 5px; font-size: 15px; color: #555;"><strong>Position:</strong> ${
+          designationObj[req.body.designation]
+        }</p>
+        <p style="margin: 5px 0; font-size: 15px; color: #555;"><strong>Date:</strong> ${date.format(
+          "DD/MM/YYYY"
+        )}</p>
+        <p style="margin: 5px 0 10px; font-size: 15px; color: #555;"><strong>Time:</strong> ${date.format(
+          "hh:mm A"
+        )}</p>
+        <p style="margin: 10px 0 0; font-size: 15px; color: #555;">
+          <strong>Location:</strong> AX Premium Properties Office, Office #108, Real Estate International Building, Al Quoz Dubai
+          <br>
+          <a href="https://maps.app.goo.gl/PZL5SrnzR2HqTasr7" style="color: #2f80ed; text-decoration: none;" target="_blank">📍 View on Google Maps</a>
+        </p>
+      </div>
 
       <p style="font-size: 15px; color: #555;">
-        Please be prepared and reach out if you have any questions. We look forward to speaking with you.
+        Please reply to this email to confirm your availability.
+        <br>
+        If you require any changes to the proposed schedule or need further details, feel free to reach out.
+      </p>
+
+      <p style="font-size: 15px; color: #555;">
+        We look forward to meeting you and exploring the potential of having you on our team.
       </p>
 
       <p style="margin-top: 35px; font-size: 14px; color: #999;">
-        Best Regards,<br>
-        <strong style="color: #2c3e50;">HR Team</strong><br>
-        AX Property Real Estate Broker LLC
+        Best regards,<br>
+        <strong style="color: #2c3e50;">HR Department</strong><br>
+        AX Premium Properties<br>
+        <a href="mailto:recruiter@axproperties.ae" style="color: #2f80ed; text-decoration: none;">recruiter@axproperties.ae</a><br>
+        <a href="https://www.axproperty.com" style="color: #2f80ed; text-decoration: none;">www.axproperty.com</a>
       </p>
     </div>
-  </div>
+  
 `;
       const basic_Info = {
         name: req.body.name,
@@ -81,13 +95,13 @@ const addRecruitment = async (req, res) => {
         },
         progress: {
           updatedBy: req.user._id,
-          date: req.body.date,
+          date: date.toDate(),
         },
       };
       const mailOptions = {
         from: process.env.SMTP_EMAIL,
         to: basic_Info.email,
-        subject: "schedule Interview",
+        subject: "Interview Invitation – AX Premium Properties",
         html: htmlContent,
       };
       await mailService(mailOptions);
@@ -140,6 +154,9 @@ const changeStatus = async (req, res) => {
       },
       { new: true }
     );
+
+    await selectionRejMail(updatedCandidate);
+
     return res.status(200).json({
       success: true,
       message: "Status changes successfully",
@@ -154,9 +171,124 @@ const changeStatus = async (req, res) => {
     });
   }
 };
+
+const selectionRejMail = async (candidate) => {
+  try {
+    if (candidate.interview.status === "selected") {
+      const htmlContent = `
+    <div style="max-width: 600px; margin: auto; background-color: #ffffff; border-radius: 10px; padding: 30px; box-shadow: 0 0 10px rgba(0,0,0,0.08);">
+
+      <div style="border-bottom: 2px solid #27ae60; padding-bottom: 10px; margin-bottom: 20px;">
+        <h2 style="color: #2c3e50; font-size: 24px; margin: 0;">🎉 Congratulations! You're Selected</h2>
+      </div>
+
+      <p style="font-size: 16px; color: #333;">Dear <strong>${
+        candidate.name
+      }</strong>,</p>
+
+      <p style="font-size: 15px; color: #555; line-height: 1.6;">
+        Greetings from <strong>AX Premium Properties</strong>!<br><br>
+        We are pleased to inform you that after careful evaluation of your interview and profile, 
+        you have been <strong style="color: #27ae60;">selected</strong> for the position of 
+        <strong>${designationObj[candidate.designation]}</strong> with our team.
+      </p>
+
+      <p style="font-size: 15px; color: #555; line-height: 1.6;">
+        We were impressed by your skills, experience, and professionalism, and we believe you will be a valuable addition to AX Premium Properties.
+      </p>
+
+      <p style="font-size: 15px; color: #555; line-height: 1.6;">
+        Our HR team will be reaching out to you shortly with the details regarding your 
+        <strong>offer letter</strong>, <strong>onboarding process</strong>, and 
+        <strong>documentation requirements</strong>.
+      </p>
+
+      <p style="font-size: 15px; color: #555; line-height: 1.6;">
+        In the meantime, if you have any questions or need further clarification, feel free to reach out to us.
+      </p>
+
+      <p style="font-size: 15px; color: #555; line-height: 1.6;">
+        We look forward to welcoming you aboard and working together towards shared success.
+      </p>
+
+      <p style="margin-top: 30px; font-size: 14px; color: #999;">
+        Warm regards,<br>
+        <strong style="color: #2c3e50;">HR Department</strong><br>
+        AX Premium Properties<br>
+        <a href="mailto:recruiter@axproperties.ae" style="color: #2f80ed; text-decoration: none;">recruiter@axproperties.ae</a><br>
+        <a href="https://www.axproperty.com" target="_blank" style="color: #2f80ed; text-decoration: none;">www.axproperty.com</a>
+      </p>
+    </div>
+`;
+
+      const mailOptions = {
+        from: process.env.SMTP_EMAIL,
+        to: candidate.email,
+        subject: `Congratulations – You’ve Been Selected at AX Premium Properties`,
+        html: htmlContent,
+      };
+      await mailService(mailOptions);
+    } else if (candidate.interview.status === "rejected") {
+      const htmlContent = `
+        <div style="max-width: 600px; margin: auto; background-color: #ffffff; border-radius: 10px; padding: 30px; box-shadow: 0 0 10px rgba(0,0,0,0.08);">
+          
+          <div style="border-bottom: 2px solid #c0392b; padding-bottom: 10px; margin-bottom: 20px;">
+            <h2 style="color: #c0392b; font-size: 24px; margin: 0;">📬 Application Update</h2>
+          </div>
+    
+          <p style="font-size: 16px; color: #333;">Dear <strong>${
+            candidate.name
+          }</strong>,</p>
+    
+          <p style="font-size: 16px; color: #333;">
+            Thank you for taking the time to interview with AX Premium Properties and for your interest in joining our team.
+          </p>
+    
+          <p style="font-size: 16px; color: #333;">
+            We truly appreciate the effort you put into the selection process and enjoyed learning more about your background and experience.
+          </p>
+    
+          <p style="font-size: 16px; color: #333;">
+            After careful consideration, we regret to inform you that we will not be moving forward with your application for the <strong>${
+              designationObj[candidate.designation]
+            }</strong> role at this time.
+          </p>
+    
+          <p style="font-size: 16px; color: #333;">
+            Please know that this decision was not easy, as we had many strong candidates, and your profile was certainly impressive. We will keep your details on file for future opportunities that may better align with your skills and experience.
+          </p>
+    
+          <p style="font-size: 16px; color: #333;">
+            We sincerely wish you continued success in your professional journey and thank you again for considering AX Premium Properties as a potential employer.
+          </p>
+    
+          <p style="font-size: 16px; color: #333; margin-top: 30px;">Warm regards,</p>
+    
+          <p style="font-size: 16px; color: #333; line-height: 1.6;">
+            HR Department<br />
+            <strong>AX Premium Properties</strong><br />
+            📞 +971 55 627 2296<br />
+            📧 <a href="mailto:recruiter@axproperties.ae" style="color: #2980b9;">recruiter@axproperties.ae</a><br />
+            🌐 <a href="https://www.axproperty.com" target="_blank" style="color: #2980b9;">www.axproperty.com</a>
+          </p>
+        </div>
+    `;
+
+      const mailOptions = {
+        from: process.env.SMTP_EMAIL,
+        to: candidate.email,
+        subject: `Thank You for Interviewing with AX Premium Properties`,
+        html: htmlContent,
+      };
+      await mailService(mailOptions);
+    }
+  } catch (error) {
+    console.error("Error on interview mail: ", error);
+  }
+};
 const RescheduleInterview = async (req, res) => {
   try {
-    const { candidateId, stage, time, remarks } = req.body;
+    const { candidateId, stage = "reschedule", time, remarks } = req.body;
 
     const check_candidate = await Recruitment.findById(candidateId);
     if (!check_candidate) {
@@ -166,6 +298,9 @@ const RescheduleInterview = async (req, res) => {
         data: null,
       });
     }
+
+    const date = dayjs(req.body.time);
+
     const progressData = {
       stage,
       updatedBy: req.user._id,
@@ -177,65 +312,77 @@ const RescheduleInterview = async (req, res) => {
       {
         $set: {
           "interview.scheduledBy": req.user._id,
-          "interview.interviewDatetime": req.body.time,
+          "interview.interviewDatetime": date.toDate(),
           "interview.status": req.body.stage,
         },
         $push: { progress: progressData },
       },
       { new: true }
     );
-    const date = new Date(req.body.time);
-    const formattedDate = date.toLocaleString("en-US", {
-      weekday: "long",
-      year: "numeric",
-      month: "long",
-      day: "numeric",
-      hour: "numeric",
-      minute: "2-digit",
-      hour12: true,
-      timeZoneName: "short", // Optional: shows time zone abbreviation
-    });
+
     const htmlContent = `
-  <div style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f4f6f8; padding: 40px;">
     <div style="max-width: 600px; margin: auto; background-color: #ffffff; border-radius: 10px; padding: 30px; box-shadow: 0 0 10px rgba(0,0,0,0.08);">
-      <div style="border-bottom: 2px solid #3498db; padding-bottom: 10px; margin-bottom: 20px;">
-        <h2 style="color: #2c3e50; font-size: 24px; margin: 0;">🔔 Interview Rescheduled Notification</h2>
+      
+      <div style="border-bottom: 2px solid #e67e22; padding-bottom: 10px; margin-bottom: 20px;">
+        <h2 style="color: #2c3e50; font-size: 24px; margin: 0;">🔔 Interview Rescheduled</h2>
       </div>
 
       <p style="font-size: 16px; color: #333;">Dear <strong>${
-        check_candidate.name
+        updatedCandidate.name
       }</strong>,</p>
 
       <p style="font-size: 15px; color: #555; line-height: 1.6;">
-        This is to inform you that your interview has been <strong style="color: #d35400;">rescheduled</strong>. Please see the updated details below:
+        Greetings from <strong>AX Premium Properties</strong>!<br><br>
+        We hope this message finds you well. We would like to inform you that your interview has been 
+        <strong style="color: #e67e22;">rescheduled</strong>, and we appreciate your flexibility and continued interest in joining our team.
       </p>
 
-      <div style="background-color: #f9f9f9; padding: 15px; border-radius: 8px; margin: 20px 0;">
-        <p style="margin: 0; font-weight: bold; color: #2c3e50;">📅 Date & Time:</p>
-        <p style="margin: 5px 0 15px 0; color: #555;">${formattedDate}</p>
-
-        <p style="margin: 0; font-weight: bold; color: #2c3e50;">📝 Remarks:</p>
-        <p style="margin: 5px 0 0 0; color: #555;">${
-          remarks || "No additional remarks."
+      <div style="background-color: #f9f9f9; padding: 18px; border-radius: 8px; margin: 25px 0;">
+        <p style="margin: 0; font-weight: bold; color: #2c3e50;">📌 Updated Interview Details:</p>
+        <p style="margin: 10px 0 5px; font-size: 15px; color: #555;"><strong>Position:</strong> ${
+          designationObj[updatedCandidate.designation]
         }</p>
+        <p style="margin: 5px 0; font-size: 15px; color: #555;"><strong>New Date:</strong> ${date.format(
+          "DD/MM/YYYY"
+        )}</p>
+        <p style="margin: 5px 0 10px; font-size: 15px; color: #555;"><strong>New Time:</strong> ${date.format(
+          "hh:mm A"
+        )}</p>
+        <p style="margin: 10px 0 0; font-size: 15px; color: #555;">
+          <strong>Location:</strong> AX Premium Properties Office, Office #108, Real Estate International Building, Al Quoz Dubai
+          <br>
+          <a href="https://maps.app.goo.gl/PZL5SrnzR2HqTasr7" style="color: #2f80ed; text-decoration: none;" target="_blank">📍 View on Google Maps</a>
+        </p>
       </div>
 
+      ${
+        remarks
+          ? `<p style="font-size: 15px; color: #555;"><strong>Remarks:</strong> ${remarks}</p>`
+          : ""
+      }
+
       <p style="font-size: 15px; color: #555;">
-        If you have any questions or would like to further discuss the new schedule, feel free to reach out.
+        Kindly reply to this email to confirm your availability for the new schedule. If you have any questions or need to propose an alternate time, feel free to let us know — we’ll be happy to accommodate.
+      </p>
+
+      <p style="font-size: 15px; color: #555;">
+        We look forward to speaking with you and learning more about your potential fit with our dynamic team.
       </p>
 
       <p style="margin-top: 30px; font-size: 14px; color: #999;">
-        Best Regards,<br>
-        <strong style="color: #2c3e50;">HR Team</strong><br>
-        AX Property Real Estate Broker LLC
+        Warm regards,<br>
+        <strong style="color: #2c3e50;">HR Department</strong><br>
+        AX Premium Properties<br>
+        <a href="mailto:recruiter@axproperties.ae" style="color: #2f80ed; text-decoration: none;">recruiter@axproperties.ae</a><br>
+        <a href="https://www.axproperty.com" style="color: #2f80ed; text-decoration: none;">www.axproperty.com</a>
       </p>
     </div>
-  </div>
 `;
+
     const mailOptions = {
       from: process.env.SMTP_EMAIL,
       to: check_candidate.email,
-      subject: "Reschedule Interview",
+      subject: "Interview Rescheduling – AX Premium Properties",
       html: htmlContent,
     };
     await mailService(mailOptions);

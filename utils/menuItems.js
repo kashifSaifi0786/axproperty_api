@@ -180,7 +180,32 @@ const referralType = {
   brokerReferral: "brokerReferral",
 };
 
+const designationObj = {
+  portfolio_manager: "Portfolio Manager",
+  sr_portfolio_manager: "Sr. Portfolio Manager",
+  area_manager: "Area Manager",
+  sr_area_manager: "Sr. Area Manager",
+  regional_manager: "Regional Manager",
+  sr_regional_manager: "Sr. Regional Manager",
+  vice_president_sales: "Vice President Sales",
+  director: "Director",
+  ceo: "CEO",
+  it_manager: "IT Manager",
+  it_executive: "IT Executive",
+  marketing_manager: "Marketing Manager",
+  marketing_executive: "Marketing Executive",
+  accountant: "Accountant",
+  finance_executive: "Finance Executive",
+  finance_manager: "Finance Manager",
+  hr_manager: "HR Manager",
+  recruiter: "Recruiter",
+  administrator: "Administrator",
+  receptionist: "Receptionist",
+  content_creator: "Content Creator",
+};
+
 module.exports = {
+  designationObj,
   referralType,
   leadTypeObj,
   statusObj,
