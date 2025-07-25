@@ -1,6 +1,7 @@
+const { default: mongoose } = require("mongoose");
 const ExtraAllowance = require("../../model/payroll/extraAllowance");
 const User = require("../../model/user");
-
+const { paginationKeys } = require("../../utils/commonMethod");
 
 const addExtraAllowance = async (req, res) => {
   try {
@@ -55,61 +56,105 @@ const allowanceDetail = async (req, res) => {
 
 const fetchAllowance = async (req, res) => {
   try {
-    const { search, userId, departmentId, page = 1, limit = 10 } = req.query;
+    const { search, groupId,  page = 1, limit = 10 } = req.query;
+    // let query = {};
 
-    const currentPage = Number(page);
-    const perPage = Number(limit);
-    let query = {};
+    const pipeline = [
+      { $sort: { updatedAt: -1 } }
+    ];
 
-    if (userId) {
-      query.user = userId;
+    if(groupId){
+      pipeline.push({
+        $match: {
+          group: new mongoose.Types.ObjectId(groupId)
+        }
+      })
     }
 
-    if (departmentId) {
-      const usersInDept = await User.find({ department: departmentId }).select(
-        "_id"
-      );
-      const userIds = usersInDept.map((user) => user._id);
-      query.user = { $in: userIds };
-    }
 
-    let allowanceQuery = ExtraAllowance.find(query).populate([
-      { path: "user", select: "name lastName role department" },
-      { path: "group", select: "name" },
-      { path: "createdBy", select: "name" },
-    ]);
+    pipeline.push(
+      {
+        $lookup: {
+          from: "allowancegroups",
+          localField: "group",
+          foreignField: "_id",
+          as: "group",
+          pipeline: [
+            { $project: { name: 1 } }
+          ]
+        }
+      },
+      {
+        $unwind: {
+          path: "$group",
+          preserveNullAndEmptyArrays: true
+        }
+      },
+      {
+        $lookup: {
+          from: "users",
+          localField: "user",
+          foreignField: "_id",
+          as: "user",
+          pipeline: [
+            { $project: { name: 1, lastName: 1, role: 1, department: 1 } }
+          ]
+        }
+      },
+      {
+        $unwind: {
+          path: "$user",
+          preserveNullAndEmptyArrays: true
+        }
+      },
+      {
+        $lookup: {
+          from: "departments",
+          localField: "user.department",
+          foreignField: "_id",
+          as: "user.department",
+          pipeline: [
+            { $project: { name: 1 } }
+          ]
+        }
+      },
+      {
+        $unwind: {
+          path: "$user.department",
+          preserveNullAndEmptyArrays: true
+        }
+      }
+    )
 
-    let allData = await allowanceQuery.exec();
 
     if (search) {
-      const searchRegex = new RegExp(search, "i");
-      allData = allData.filter((a) => searchRegex.test(a.group?.name));
+      const searchRegex = { $regex: search, $options: "i" };
+      pipeline.push(
+        {
+          $match: {
+            $or: [
+              { "group.name": searchRegex },
+              { "user.name": searchRegex },
+              { "user.department.name": searchRegex },
+            ]
+          }
+        }
+      )
     }
 
-    const totalItem = allData.length;
-    const totalPages = Math.ceil(totalItem / perPage);
-    const hasNext = currentPage < totalPages;
-    const hasPrev = currentPage > 1;
-
-    const paginatedData = allData.slice(
-      (currentPage - 1) * perPage,
-      currentPage * perPage
+    const results = await ExtraAllowance.aggregatePaginate(
+      ExtraAllowance.aggregate(pipeline),
+      {
+        page: parseInt(page),
+        limit: parseInt(limit),
+        customLabels: paginationKeys()
+      }
     );
+
     return res.status(200).json({
       success: true,
       message: "Allowance data here",
-      data: paginatedData,
-      pagination: {
-        currentPage,
-        hasNext,
-        hasPrev,
-        limit: perPage,
-        next: hasNext ? currentPage + 1 : null,
-        prev: hasPrev ? currentPage - 1 : null,
-        pageCounter: currentPage,
-        totalItem,
-        totalPages,
-      },
+      ...results
     });
   } catch (error) {
     return res.status(500).json({
@@ -135,7 +180,7 @@ const updateExtraAllowance = async (req, res) => {
     if (!updated) {
       return res.status(404).json({ message: 'Allowance not found' });
     }
-    return res.status(200).json({...updated, message: "Allowance updated successfully"});
+    return res.status(200).json({ ...updated, message: "Allowance updated successfully" });
   } catch (err) {
     return res.status(500).json({ message: 'Failed to update allowance', details: err.message });
   }

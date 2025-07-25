@@ -2,6 +2,7 @@ const Booking = require("../../model/booking");
 const Expense = require("../../model/expenseSchema");
 const User = require("../../model/user");
 const Incentive = require("../../model/incentive");
+const TeamIncentive = require("../../model/teamIncentive");
 
 // Team incentive slabs for TL and AM
 const monthlyTeamIncentiveSlabPercentageForTLandAM = [
@@ -207,11 +208,11 @@ class TeamIncentiveCalculator {
     }
 
     return {
-      incentiveAmount: baseAmount + quarterlyAmount + annualAmount,
+      incentiveAmount: parseFloat((baseAmount + quarterlyAmount + annualAmount).toFixed(2)),
       bonusDetails: {
-        base: baseAmount,
-        quarterly: quarterlyAmount,
-        annual: annualAmount
+        base: parseFloat(baseAmount.toFixed(2)),
+        quarterly: parseFloat(quarterlyAmount.toFixed(2)),
+        annual: parseFloat(annualAmount.toFixed(2))
       },
       slabAchieved: {
         from: slab.from,
@@ -251,6 +252,8 @@ class TeamIncentiveCalculator {
 
         value = revenue - salaries - incentivesPaid;
         ratio = agentSalaries > 0 ? revenue / agentSalaries : 0;
+
+        console.log("tl-", revenue, salaries, incentivesPaid, revenue / agentSalaries )
 
         if (ratio < 0.05) return null;
         return this.applySlabRules(value, ratio, userId, role);
@@ -312,9 +315,9 @@ class TeamIncentiveCalculator {
         //   slabAchieved: null,
         // };
         return {
-          incentiveAmount: managerAmount,
+          incentiveAmount: parseFloat(managerAmount.toFixed(2)),
           bonusDetails: {
-            base: managerAmount,
+            base: parseFloat(managerAmount.toFixed(2)),
             quarterly: 0,
             annual: 0
           },
@@ -360,9 +363,9 @@ class TeamIncentiveCalculator {
         // };
         const srManagerAmount = value * 0.25;
         return {
-          incentiveAmount: srManagerAmount,
+          incentiveAmount: parseFloat(srManagerAmount.toFixed(2)),
           bonusDetails: {
-            base: srManagerAmount,
+            base: parseFloat(srManagerAmount.toFixed(2)),
             quarterly: 0,
             annual: 0
           },

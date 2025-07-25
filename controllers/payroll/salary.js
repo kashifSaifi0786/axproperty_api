@@ -51,9 +51,137 @@ const monthIndices = {
   11: "Dec",
 };
 
+
+const calculateSalaryWithoutDeduction = async (user, month, year, returnResp = false, status = "Unpaid") => {
+  const prevMonth = month === 0 ? 11 : month - 1;
+  const prevYear = month === 0 ? year - 1 : year;
+  const start = dayjs.tz(`${prevYear}-${String(prevMonth + 1).padStart(2, '0')}-26`, "Asia/Dubai");
+  const end = dayjs.tz(`${year}-${String(month + 1).padStart(2, '0')}-25`, "Asia/Dubai");
+
+  const baseSalary = Number.isNaN(parseFloat(user?.salary))
+    ? 0
+    : parseFloat(user?.salary);
+
+  const extraAllowances = await ExtraAllowance.find({
+    user: user?._id,
+    date: {
+      $gte: start.toDate(),
+      $lte: end.toDate(),
+    },
+  })
+    .select("_id amount")
+    .lean();
+
+  const allowanceAmount = extraAllowances?.reduce(
+    (acc, itm) => Number(itm?.amount) + acc,
+    0
+  );
+
+  const salaryData = {
+    user: user?._id,
+    status,
+    month,
+    year,
+    deduction: {
+      fullDayleaves: {
+        total: 0,
+        deductionAmount: 0,
+      },
+      halfDayleaves: {
+        total: 0,
+        deductionAmount: 0,
+      },
+      missingAttendance: {
+        total: 0,
+        deductionAmount: 0,
+      },
+    },
+    salary: {
+      base: baseSalary,
+      extraAllowances: extraAllowances?.map((itm) => itm?._id),
+    },
+  };
+
+  salaryData.total = parseFloat(
+    (baseSalary + allowanceAmount).toFixed(2)
+  );
+
+  if (returnResp) {
+    const savedSalary = await Salary.findOneAndUpdate(
+      {
+        user: user?._id,
+        month: month,
+        year: year,
+      },
+      {
+        $set: salaryData,
+      },
+      {
+        new: true,
+        upsert: true,
+      }
+    )
+      .populate({ path: "user", select: "_id name role empCode" })
+      .populate({ path: "department", select: "_id name" })
+      .populate({
+        path: "team",
+        select: "_id name",
+        populate: [
+          {
+            path: "srManager",
+            select: "name role",
+          },
+          {
+            path: "manager",
+            select: "name role",
+          },
+          {
+            path: "assistantManager",
+            select: "name role",
+          },
+          {
+            path: "teamLead",
+            select: "name role",
+          },
+          {
+            path: "agents",
+            select: "name role",
+          },
+        ],
+      })
+      .populate({
+        path: "salary.extraAllowances",
+        select: "_id group date amount",
+        populate: {
+          path: "group",
+          select: "name",
+        },
+      })
+      .lean();
+    return savedSalary;
+  } else {
+    await Salary.findOneAndUpdate(
+      {
+        user: user?._id,
+        month: month,
+        year: year,
+      },
+      {
+        $set: salaryData,
+      },
+      {
+        new: true,
+        upsert: true,
+      }
+    );
+  }
+};
+
 const calculateSalary = async (userId, month, year, returnResp = false, status = "Unpaid") => {
-  const start = dayjs.tz(`${year}-${month}-25`, "Asia/Dubai");
-  const end = start.add(1, "month").date(25);
+  const prevMonth = month === 0 ? 11 : month - 1;
+  const prevYear = month === 0 ? year - 1 : year;
+  const start = dayjs.tz(`${prevYear}-${String(prevMonth + 1).padStart(2, '0')}-26`, "Asia/Dubai");
+  const end = dayjs.tz(`${year}-${String(month + 1).padStart(2, '0')}-25`, "Asia/Dubai");
 
   const user = await User.findById(userId)
     .populate("department")
@@ -61,19 +189,21 @@ const calculateSalary = async (userId, month, year, returnResp = false, status =
       path: "shift.detail",
       strictPopulate: false,
     })
-    .populate("excludedHolidays")
-    .populate("customHolidays.holiday");
+
+  const deptName = user?.department?.name?.toLowerCase();
+
+  if (deptName?.includes("higher") || user?.role === "sup_admin" || user?.role === "sub_admin") {
+    return await calculateSalaryWithoutDeduction(user, month, year, returnResp, status);
+  }
 
   const department = await Department.findById(user?.department?._id)
-    .populate("excludedHolidays")
-    .populate({
-      path: "shift.detail",
-      strictPopulate: false,
-    })
-    .populate("customHolidays.holiday");
+  .populate({
+    path: "shift.detail",
+    strictPopulate: false,
+  })
 
-  const effectiveShift = user?.shift?.type ? user?.shift : department?.shift;
-  const effectiveOffDays = user?.offDays?.type
+  let effectiveShift = user?.shift?.type ? user?.shift : department?.shift;
+  let effectiveOffDays = user?.offDays?.type
     ? user?.offDays
     : department?.offDays;
 
@@ -101,7 +231,7 @@ const calculateSalary = async (userId, month, year, returnResp = false, status =
   });
 
   let days = [];
-  for (let d = start.clone(); d.isBefore(end); d = d.add(1, "day")) {
+  for (let d = start.clone(); d.isSameOrBefore(end); d = d.add(1, "day")) {
     days.push({
       date: d,
       isOffDay: false,
@@ -111,6 +241,23 @@ const calculateSalary = async (userId, month, year, returnResp = false, status =
       expectedLogin: null,
       expectedLogout: null,
     });
+  }
+
+
+  if(!effectiveOffDays){
+        if (deptName?.includes("sales")) {
+      effectiveOffDays = {
+        type: "every",
+        days: ["Monday"]
+      }
+    } else if (deptName?.includes("support")) {
+      effectiveOffDays = {
+        type: "every",
+        days: ["Sunday"]
+      }
+    } else {
+      return `Off days are unavailable, neither in it's department nor in the user`;
+    }
   }
 
   // Apply offDays
@@ -123,18 +270,25 @@ const calculateSalary = async (userId, month, year, returnResp = false, status =
     });
   } else if (effectiveOffDays?.type === "custom") {
     effectiveOffDays.customDays.forEach(({ week, day }) => {
-      days.forEach((d, idx) => {
-        if (d.date.format("dddd") === day) {
-          const weekOfMonth = Math.ceil(d.date.date() / 7);
-          if (
-            week === `${weekOfMonth}th` ||
-            (week === "Last" && idx >= days.length - 7)
-          ) {
-            d.isOffDay = true;
-            d.isWorkingDay = false;
-          }
-        }
-      });
+      const matchingDays = days.filter(d => d.date.format("dddd") === day);
+      let targetIndex = -1;
+      if (week === "Last") {
+        targetIndex = matchingDays.length - 1;
+      } else {
+        const weekNumberMap = {
+          "1st": 0,
+          "2nd": 1,
+          "3rd": 2,
+          "4th": 3,
+        };
+        targetIndex = weekNumberMap[week];
+      }
+      // Mark the matched day as off
+      const targetDay = matchingDays[targetIndex];
+      if (targetDay) {
+        targetDay.isOffDay = true;
+        targetDay.isWorkingDay = false;
+      }
     });
   }
 
@@ -170,8 +324,19 @@ const calculateSalary = async (userId, month, year, returnResp = false, status =
     missingAttendance = 0;
 
   if (!effectiveShift) {
-    const msg = `Shift time unavailable, neither in it's department nor in the user`;
-    return `Shift time unavailable, neither in it's department nor in the user`;
+    if (deptName?.includes("sales")) {
+      effectiveShift = {
+        startTime: "09:30",
+        endTime: "19:00"
+      }
+    } else if (deptName?.includes("support")) {
+      effectiveShift = {
+        startTime: "09:30",
+        endTime: "18:30"
+      }
+    } else {
+      return `Shift time unavailable, neither in it's department nor in the user`;
+    }
   }
 
   let shiftStart;
@@ -261,9 +426,9 @@ const calculateSalary = async (userId, month, year, returnResp = false, status =
     }
   });
 
-  const baseSalary = Number.isNaN(parseFloat(user.salary))
+  const baseSalary = Number.isNaN(parseFloat(user?.salary))
     ? 0
-    : parseFloat(user.salary);
+    : parseFloat(user?.salary);
   const totalDaysInMonth = end.diff(start, "day");
   const salaryPerDay = baseSalary / totalDaysInMonth;
   const halfDaySalary = salaryPerDay / 2;
@@ -373,7 +538,7 @@ const calculateSalary = async (userId, month, year, returnResp = false, status =
       .lean();
     return savedSalary;
   } else {
-    Salary.findOneAndUpdate(
+    await Salary.findOneAndUpdate(
       {
         user: new mongoose.Types.ObjectId(userId),
         month: month,
@@ -555,8 +720,8 @@ const getAllSalaries = async (req, res) => {
   const page = parseInt(req.query.page) || 1;
   const limit = parseInt(req.query.limit) || 10;
 
-  const month = parseInt(req.query.month) ?? null;
-  const year = parseInt(req.query.year) ?? null;
+  const month = !isNaN(req.query.month) && req.query.month !== "" ? parseInt(req.query.month) : null;
+  const year = !isNaN(req.query.year) && req.query.year !== "" ? parseInt(req.query.year) : null;
 
   let {
     srManager,
@@ -690,11 +855,11 @@ const getAllSalaries = async (req, res) => {
       pipeline.push({ $match: { [dateKey]: dateFilter } });
     }
 
-    if (month && month != "undefined") {
+    if (month != null) {
       pipeline.push({ $match: { month } });
     }
 
-    if (year) {
+    if (year != null) {
       pipeline.push({ $match: { year } });
     }
 
@@ -967,7 +1132,7 @@ const downloadSalarySlip = async (req, res) => {
     const salary = await Salary.findById(id)
       .populate({
         path: "user",
-        select: "_id name role empCode offDays dateOfJoining",
+        select: "_id name role empCode offDays dateOfJoining designation",
       })
       .populate({ path: "department", select: "_id name offDays" })
       .populate({
