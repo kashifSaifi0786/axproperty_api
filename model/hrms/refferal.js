@@ -16,7 +16,6 @@ const RefferalSchema = new mongoose.Schema(
     type: {
       type: String,
       required: true,
-      enum: ["clientLoyality", "bookingRefferal"],
     },
     referralAmount: { type: Number, required: false },
     status: {

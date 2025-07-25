@@ -1,5 +1,6 @@
 const booking = require("../model/booking");
 const Refferal = require("../model/hrms/refferal");
+const { referralType } = require("../utils/menuItems");
 
 const addRefferal = async (req, res) => {
   try {
@@ -8,28 +9,37 @@ const addRefferal = async (req, res) => {
     if (!check_booking) {
       return res.status(400).json({
         success: false,
-        message: "booking is not found",
+        message: "Booking not found.",
         data: null,
       });
     }
-    let referralStatus = "";
     let referralAmount;
-    if (status === "clientLoyality") {
-      referralStatus = "clientLoyality";
+    if (status === referralType.clientLoyalty) {
       referralAmount = check_booking.clientLoyalty || 0;
-    } else if (status === "bookingRefferal") {
-      referralStatus = "bookingRefferal";
+    } else if (status === referralType.brokerReferral) {
       referralAmount = check_booking.brokerReferral || 0;
     } else {
       return res.status(400).json({
         success: false,
-        message:
-          "Invalid status provided. Must be 'clientLoyality' or 'bookingRefferal'.",
+        message: `Invalid status provided. Must be ${referralType.brokerReferral} or  ${referralType.clientLoyalty} .`,
         data: null,
       });
     }
+
+    const exist = await Refferal.findOne({
+      bookingId: booking_id,
+      type: status,
+    });
+
+    if (!!exist)
+      return res.status(401).json({
+        success: false,
+        message: `Referral Already Created`,
+        data: null,
+      });
+
     const referralData = {
-      bookingId: req.body.bookingId,
+      bookingId: booking_id,
       clientName: req.body.clientName,
       mobile: req.body.mobile,
       email: req.body.email,
@@ -40,7 +50,7 @@ const addRefferal = async (req, res) => {
       projectNumber: req.body.projectNumber,
       unitName: req.body.unitName,
       developerName: req.body.developerName,
-      type: referralStatus,
+      type: status,
       referralAmount: referralAmount,
       status: req.body.status,
       passportDocument: req.body.passportDocument,
@@ -50,7 +60,7 @@ const addRefferal = async (req, res) => {
     const data = await Refferal.create(referralData);
     return res.status(200).json({
       success: true,
-      message: "refferal add successfully",
+      message: "Refferal add successfully",
       data: data,
     });
   } catch (error) {

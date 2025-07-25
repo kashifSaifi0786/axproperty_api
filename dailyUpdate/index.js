@@ -711,7 +711,6 @@ const calculateSalaryCorn = async () => {
     const date = new Date()
     const month = date.getMonth(); // 0 based index
     const year = date.getFullYear();
-
     // console.log(users)
     const promises = users.map((usr) =>
       calculateSalary(usr?._id?.toString(), month, year)
@@ -724,7 +723,7 @@ const calculateSalaryCorn = async () => {
 }
 
 // "*/1 * * * *"
-cron.schedule("0 1 27 * *", calculateSalaryCorn, {
+cron.schedule("0 0 26 * *", calculateSalaryCorn, {
   timezone,
 });
 

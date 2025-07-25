@@ -22,5 +22,6 @@ const allowanceGroupSchema = new mongoose.Schema(
   }
 );
 
+allowanceGroupSchema.index({ name: 1 });
 allowanceGroupSchema.plugin(aggregatePaginate)
 module.exports = mongoose.model('AllowanceGroup', allowanceGroupSchema);

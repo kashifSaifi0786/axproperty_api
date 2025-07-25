@@ -2,7 +2,7 @@ const Booking = require("../model/booking");
 const { paymentStatusKeys } = require("../utils/menuItems");
 const { incentiveMoveToBooking } = require("./incentive");
 const {
-  handleBookingPaymentForTeamIncentive,
+  calculateTeamIncentives,
 } = require("./TeamIncentive/teamIncentive");
 
 const validPaymentStatus = [
@@ -34,7 +34,10 @@ const updateBookingPayment = async (req, res) => {
       setImmediate(async () => {
         try {
           await incentiveMoveToBooking(booking);
-          await handleBookingPaymentForTeamIncentive(booking);
+          setTimeout(async () => {
+            await calculateTeamIncentives(booking);
+          }, 10000)
+          
         } catch (err) {
           console.error("Background incentive calculation after payment failed:", err);
         }
