@@ -239,7 +239,9 @@ const getTeamIncentiveById = async (req, res) => {
       .populate("hierarchySnapshot.manager", "name")
       .populate("hierarchySnapshot.assistantManager", "name")
       .populate("hierarchySnapshot.teamLead", "name")
-      .populate("hierarchySnapshot.agents", "name").lean();
+      .populate("hierarchySnapshot.agents", "name")
+      .populate("bookingBreakdown.bookingId", "clientName projectName")
+      .populate("distributions.userId", "name").lean();
     res.status(200).json({ message: "Details fetched", data: incentive })
   } catch (err) {
     res.status(500).json({ message: "internal server error" })

@@ -197,10 +197,10 @@ const calculateSalary = async (userId, month, year, returnResp = false, status =
   }
 
   const department = await Department.findById(user?.department?._id)
-  .populate({
-    path: "shift.detail",
-    strictPopulate: false,
-  })
+    .populate({
+      path: "shift.detail",
+      strictPopulate: false,
+    })
 
   let effectiveShift = user?.shift?.type ? user?.shift : department?.shift;
   let effectiveOffDays = user?.offDays?.type
@@ -244,8 +244,8 @@ const calculateSalary = async (userId, month, year, returnResp = false, status =
   }
 
 
-  if(!effectiveOffDays){
-        if (deptName?.includes("sales")) {
+  if (!effectiveOffDays) {
+    if (deptName?.includes("sales")) {
       effectiveOffDays = {
         type: "every",
         days: ["Monday"]
@@ -1521,6 +1521,159 @@ const getPnLAndOverview = async (req, res) => {
   }
 };
 
+
+
+// get my off days
+const calculateOffDays = async (userId, startDate = '', endDate = '') => {
+  console.log("calc-started")
+  let start, end;
+  if (startDate && endDate) {
+    start = dayjs.tz(startDate, "Asia/Dubai").startOf("day");
+    end = dayjs.tz(endDate, "Asia/Dubai").endOf("day");
+  } else {
+    // Fallback to a wide range if no dates are given
+    start = dayjs.tz("2024-01-01", "Asia/Dubai").startOf("day");
+    end = dayjs().tz("Asia/Dubai").endOf("day");
+  }
+
+  const user = await User.findById(userId)
+    .populate("department")
+    .populate({
+      path: "shift.detail",
+      strictPopulate: false,
+    })
+
+  const deptName = user?.department?.name?.toLowerCase();
+
+  const department = await Department.findById(user?.department?._id)
+    .populate({
+      path: "shift.detail",
+      strictPopulate: false,
+    })
+
+  let effectiveOffDays = user?.offDays?.type
+    ? user?.offDays
+    : department?.offDays;
+
+  const excludedHolidayIds = new Set([
+    ...(user?.excludedHolidays || []).map((h) => h.toString()),
+    ...(department?.excludedHolidays || []).map((h) => h.toString()),
+  ]);
+
+  const customHolidayMap = new Map();
+  (department?.customHolidays || []).forEach((h) => {
+    if (!excludedHolidayIds.has(h.holiday.toString())) {
+      customHolidayMap.set(h.holiday.toString(), h);
+    }
+  });
+
+  (user?.customHolidays || []).forEach((h) => {
+    if (!excludedHolidayIds.has(h.holiday.toString())) {
+      customHolidayMap.set(h.holiday.toString(), h); // override department if exists
+    }
+  });
+
+  const holidays = await Holiday.find({
+    startDate: { $lte: end.toDate() },
+    endDate: { $gte: start.toDate() },
+  });
+
+  let days = [];
+  for (let d = start.clone(); d.isSameOrBefore(end); d = d.add(1, "day")) {
+    days.push({
+      date: d,
+      isOffDay: false,
+      isHoliday: false,
+      isOnLeave: false,
+      isWorkingDay: true,
+    });
+  }
+
+  if (!effectiveOffDays) {
+    if (deptName?.includes("sales")) {
+      effectiveOffDays = {
+        type: "every",
+        days: ["Monday"]
+      }
+    } else if (deptName?.includes("support")) {
+      effectiveOffDays = {
+        type: "every",
+        days: ["Sunday"]
+      }
+    }
+  }
+
+  // Apply offDays
+  if (effectiveOffDays?.type === "every") {
+    days.forEach((day) => {
+      if (effectiveOffDays.days.includes(day.date.format("dddd"))) {
+        day.isOffDay = true;
+        day.isWorkingDay = false;
+      }
+    });
+  } else if (effectiveOffDays?.type === "custom") {
+    effectiveOffDays.customDays.forEach(({ week, day }) => {
+      const matchingDays = days.filter(d => d.date.format("dddd") === day);
+      let targetIndex = -1;
+      if (week === "Last") {
+        targetIndex = matchingDays.length - 1;
+      } else {
+        const weekNumberMap = {
+          "1st": 0,
+          "2nd": 1,
+          "3rd": 2,
+          "4th": 3,
+        };
+        targetIndex = weekNumberMap[week];
+      }
+      // Mark the matched day as off
+      const targetDay = matchingDays[targetIndex];
+      if (targetDay) {
+        targetDay.isOffDay = true;
+        targetDay.isWorkingDay = false;
+      }
+    });
+  }
+
+  // Apply holidays
+  holidays.forEach((holiday) => {
+    if (excludedHolidayIds.has(holiday._id.toString())) return;
+    const custom = customHolidayMap.get(holiday._id.toString());
+    const hStart = dayjs(custom?.changedStartDate || holiday.startDate);
+    const hEnd = dayjs(custom?.changedEndDate || holiday.endDate);
+
+    for (let d = hStart.clone(); d.isSameOrBefore(hEnd); d = d.add(1, "day")) {
+      const match = days.find((m) => m.date.isSame(d, "day"));
+      if (match) {
+        match.isHoliday = true;
+        match.isWorkingDay = false;
+      }
+    }
+  });
+
+  const leaves = await Leave.find({
+    user: userId,
+    startDate: { $lte: end.toDate() },
+    endDate: { $gte: start.toDate() },
+    status: "approved",
+  });
+
+  // apply leaves
+  leaves.forEach((leave) => {
+    const lStart = dayjs(leave?.startDate);
+    const lEnd = dayjs(leave?.endDate);
+    for (let d = lStart.clone(); d.isSameOrBefore(lEnd); d = d.add(1, "day")) {
+      const match = days.find((m) => m.date.isSame(d, "day"));
+      if (match) {
+        match.isOnLeave = true;
+        match.isWorkingDay = false;
+      }
+    }
+  });
+  console.log("calc-ended")
+  return days.filter(d => !d.isWorkingDay).map(d => d.date.toDate());
+};
+
 module.exports = {
   reCalculateSalary,
   calculateSalary,
@@ -1529,4 +1682,5 @@ module.exports = {
   updateSalaryStatus,
   downloadSalarySlip,
   getPnLAndOverview,
+  calculateOffDays,
 };
