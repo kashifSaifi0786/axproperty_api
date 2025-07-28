@@ -25,6 +25,8 @@ const timezone = require("dayjs/plugin/timezone");
 const { deductLeaves } = require("../../controllers/leave");
 const { leavePayTypes, leaveTypes } = require("../../utils/menuItems");
 const HrmsAdminSettings = require("../../model/hrms/hrmsAdminSettings");
+const { calculateOffDays } = require("../../controllers/payroll/salary");
+const { default: pLimit } = require("p-limit");
 
 //timezone update
 dayjs.extend(utc);
@@ -41,7 +43,7 @@ router.get("/", verifyToken, async (req, res) => {
   const userId = req.query.userId || null;
   const startDate = req.query.startDate || null;
   const endDate = req.query.endDate || null;
-  const per_page = 10;
+  const per_page = 20;
   let query = {};
 
   if (!issue) {
@@ -126,13 +128,42 @@ router.get("/", verifyToken, async (req, res) => {
     const isNextPage = page != pageCount;
     const isPrevPage = page != 1;
 
-    const leaves = await Att.find({ ...query, isApproved: { $ne: false } })
+    const attendances = await Att.find({ ...query, isApproved: { $ne: false } })
       .sort({ [issue ? "updatedAt" : "createdAt"]: -1 })
       .limit(page === "all" ? null : per_page)
       .skip(page === "all" ? null : skip);
 
+    // filter out
+    const users = [...new Set((attendances ?? []).map(i => i.user?.toString()))];
+    const todayStart = today ? dayjs().startOf("day") : startDate;
+    const todayEnd = today ? todayStart.add(1, "day") : endDate;
+    const limit = pLimit(50)
+    const userOffDayResults = await Promise.all(
+      users.map(userId =>
+        limit(() => calculateOffDays(userId, todayStart, todayEnd))
+      )
+    );
+    // Build map: { userId: Set<YYYY-MM-DD> }
+    const userOffDaysMap = {};
+    users.forEach((user, index) => {
+      userOffDaysMap[user] = new Set(
+        userOffDayResults[index].map(d => dayjs(d).format("YYYY-MM-DD"))
+      );
+    });
+
+    const filteredAttendances = attendances.filter(att => {
+      const userId = att.user?.toString();
+      const offDates = userOffDaysMap[userId];
+      if (!offDates) return true;
+
+      const dateField = issue ? att.updatedAt : att.createdAt;
+      const attendanceDate = dayjs(dateField).format("YYYY-MM-DD");
+      return !offDates.has(attendanceDate);
+    });
+
+
     res.status(200).json({
-      data: leaves,
+      data: filteredAttendances,
       ...(page !== "all" && {
         pagination: {
           isNextPage,
@@ -471,7 +502,7 @@ router.get(
       const userId = req.query.userId || null;
       const startDate = req.query.startDate || null;
       const endDate = req.query.endDate || null;
-      const per_page = 10;
+      const per_page = 20;
       let query = {};
 
       if (today) {
@@ -536,8 +567,35 @@ router.get(
         .limit(page === "all" ? null : per_page)
         .skip(page === "all" ? null : skip);
 
+      // filter out
+      const users = [...new Set((attendances ?? []).map(i => i.user?.toString()))];
+      // console.log("users to apply filters", users)
+      const todayStart = today ? dayjs().startOf("day") : startDate;
+      const todayEnd = today ? todayStart.add(1, "day") : endDate;
+      const limit = pLimit(50)
+      const userOffDayResults = await Promise.all(
+        users.map(userId =>
+          limit(() => calculateOffDays(userId, todayStart, todayEnd))
+        )
+      );
+      // Build map: { userId: Set<YYYY-MM-DD> }
+      const userOffDaysMap = {};
+      users.forEach((user, index) => {
+        userOffDaysMap[user] = new Set(
+          userOffDayResults[index].map(d => dayjs(d).format("YYYY-MM-DD"))
+        );
+      });
+      const filteredAttendances = attendances.filter(att => {
+        const userId = att.user?.toString();
+        const offDates = userOffDaysMap[userId];
+        if (!offDates) return true;
+        const dateField = att.createdAt;
+        const attendanceDate = dayjs(dateField).format("YYYY-MM-DD");
+        return !offDates.has(attendanceDate);
+      });
+
       res.status(200).json({
-        data: attendances,
+        data: filteredAttendances,
         ...(page !== "all" && {
           pagination: {
             isNextPage,
