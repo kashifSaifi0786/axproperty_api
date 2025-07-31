@@ -1525,14 +1525,14 @@ const getPnLAndOverview = async (req, res) => {
 
 // get my off days
 const calculateOffDays = async (userId, startDate = '', endDate = '') => {
-  console.log("calc-started")
+  // console.log("calc-started")
   let start, end;
   if (startDate && endDate) {
     start = dayjs.tz(startDate, "Asia/Dubai").startOf("day");
     end = dayjs.tz(endDate, "Asia/Dubai").endOf("day");
   } else {
     // Fallback to a wide range if no dates are given
-    start = dayjs.tz("2024-01-01", "Asia/Dubai").startOf("day");
+    start = dayjs.tz("2025-01-01", "Asia/Dubai").startOf("day");
     end = dayjs().tz("Asia/Dubai").endOf("day");
   }
 
@@ -1670,7 +1670,7 @@ const calculateOffDays = async (userId, startDate = '', endDate = '') => {
       }
     }
   });
-  console.log("calc-ended")
+  // console.log("calc-ended")
   return days.filter(d => !d.isWorkingDay).map(d => d.date.toDate());
 };
 
