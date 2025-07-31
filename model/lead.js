@@ -85,6 +85,12 @@ const leadSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+leadSchema.pre("save", function (next) {
+  this.isPooled = false;
+
+  next();
+});
+
 leadSchema.index({ updatedAt: -1 });
 leadSchema.plugin(aggregatePaginate);
 
