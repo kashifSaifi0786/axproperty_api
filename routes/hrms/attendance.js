@@ -26,7 +26,7 @@ const { deductLeaves } = require("../../controllers/leave");
 const { leavePayTypes, leaveTypes } = require("../../utils/menuItems");
 const HrmsAdminSettings = require("../../model/hrms/hrmsAdminSettings");
 const { calculateOffDays } = require("../../controllers/payroll/salary");
-// const { default: pLimit } = require("p-limit");
+
 
 //timezone update
 dayjs.extend(utc);
@@ -43,7 +43,7 @@ router.get("/", verifyToken, async (req, res) => {
   const userId = req.query.userId || null;
   const startDate = req.query.startDate || null;
   const endDate = req.query.endDate || null;
-  const per_page = 20;
+  const per_page = 15;
   let query = {};
 
   if (!issue) {
@@ -139,11 +139,10 @@ router.get("/", verifyToken, async (req, res) => {
     ];
     const todayStart = today ? dayjs().startOf("day") : startDate;
     const todayEnd = today ? todayStart.add(1, "day") : endDate;
-    const limit = pLimit(50);
+
     const userOffDayResults = await Promise.all(
-      users.map((userId) =>
-        limit(() => calculateOffDays(userId, todayStart, todayEnd))
-      )
+      users.map(userId => calculateOffDays(userId, todayStart, todayEnd))
+
     );
     // Build map: { userId: Set<YYYY-MM-DD> }
     const userOffDaysMap = {};
@@ -503,7 +502,7 @@ router.get(
       const userId = req.query.userId || null;
       const startDate = req.query.startDate || null;
       const endDate = req.query.endDate || null;
-      const per_page = 20;
+      const per_page = 15;
       let query = {};
 
       if (today) {
@@ -575,11 +574,10 @@ router.get(
       // console.log("users to apply filters", users)
       const todayStart = today ? dayjs().startOf("day") : startDate;
       const todayEnd = today ? todayStart.add(1, "day") : endDate;
-      const limit = pLimit(50);
+
       const userOffDayResults = await Promise.all(
-        users.map((userId) =>
-          limit(() => calculateOffDays(userId, todayStart, todayEnd))
-        )
+        users.map(userId => calculateOffDays(userId, todayStart, todayEnd))
+
       );
       // Build map: { userId: Set<YYYY-MM-DD> }
       const userOffDaysMap = {};
