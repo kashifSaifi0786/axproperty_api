@@ -26,7 +26,7 @@ const { deductLeaves } = require("../../controllers/leave");
 const { leavePayTypes, leaveTypes } = require("../../utils/menuItems");
 const HrmsAdminSettings = require("../../model/hrms/hrmsAdminSettings");
 const { calculateOffDays } = require("../../controllers/payroll/salary");
-const { default: pLimit } = require("p-limit");
+// const { default: pLimit } = require("p-limit");
 
 //timezone update
 dayjs.extend(utc);
@@ -134,12 +134,14 @@ router.get("/", verifyToken, async (req, res) => {
       .skip(page === "all" ? null : skip);
 
     // filter out
-    const users = [...new Set((attendances ?? []).map(i => i.user?.toString()))];
+    const users = [
+      ...new Set((attendances ?? []).map((i) => i.user?.toString())),
+    ];
     const todayStart = today ? dayjs().startOf("day") : startDate;
     const todayEnd = today ? todayStart.add(1, "day") : endDate;
-    const limit = pLimit(50)
+    const limit = pLimit(50);
     const userOffDayResults = await Promise.all(
-      users.map(userId =>
+      users.map((userId) =>
         limit(() => calculateOffDays(userId, todayStart, todayEnd))
       )
     );
@@ -147,11 +149,11 @@ router.get("/", verifyToken, async (req, res) => {
     const userOffDaysMap = {};
     users.forEach((user, index) => {
       userOffDaysMap[user] = new Set(
-        userOffDayResults[index].map(d => dayjs(d).format("YYYY-MM-DD"))
+        userOffDayResults[index].map((d) => dayjs(d).format("YYYY-MM-DD"))
       );
     });
 
-    const filteredAttendances = attendances.filter(att => {
+    const filteredAttendances = attendances.filter((att) => {
       const userId = att.user?.toString();
       const offDates = userOffDaysMap[userId];
       if (!offDates) return true;
@@ -160,7 +162,6 @@ router.get("/", verifyToken, async (req, res) => {
       const attendanceDate = dayjs(dateField).format("YYYY-MM-DD");
       return !offDates.has(attendanceDate);
     });
-
 
     res.status(200).json({
       data: filteredAttendances,
@@ -568,13 +569,15 @@ router.get(
         .skip(page === "all" ? null : skip);
 
       // filter out
-      const users = [...new Set((attendances ?? []).map(i => i.user?.toString()))];
+      const users = [
+        ...new Set((attendances ?? []).map((i) => i.user?.toString())),
+      ];
       // console.log("users to apply filters", users)
       const todayStart = today ? dayjs().startOf("day") : startDate;
       const todayEnd = today ? todayStart.add(1, "day") : endDate;
-      const limit = pLimit(50)
+      const limit = pLimit(50);
       const userOffDayResults = await Promise.all(
-        users.map(userId =>
+        users.map((userId) =>
           limit(() => calculateOffDays(userId, todayStart, todayEnd))
         )
       );
@@ -582,10 +585,10 @@ router.get(
       const userOffDaysMap = {};
       users.forEach((user, index) => {
         userOffDaysMap[user] = new Set(
-          userOffDayResults[index].map(d => dayjs(d).format("YYYY-MM-DD"))
+          userOffDayResults[index].map((d) => dayjs(d).format("YYYY-MM-DD"))
         );
       });
-      const filteredAttendances = attendances.filter(att => {
+      const filteredAttendances = attendances.filter((att) => {
         const userId = att.user?.toString();
         const offDates = userOffDaysMap[userId];
         if (!offDates) return true;
